@@ -1195,6 +1195,15 @@ async function keepAwake() { try { if ('wakeLock' in navigator && document.visib
 document.addEventListener('visibilitychange', keepAwake);
 addEventListener('pointerdown', () => { if (!wake || wake.released) keepAwake(); }, { once: false });
 keepAwake();
+// 가로 고정: 설치한 앱은 manifest 로, 브라우저에서는 처음 터치할 때 전체화면 + 가로 잠금을 시도한다.
+async function lockLandscape() {
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch (e) { }
+}
+try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
+addEventListener('pointerdown', lockLandscape, { once: true });
 addEventListener('orientationchange', () => setTimeout(resize, 200));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 </script>
