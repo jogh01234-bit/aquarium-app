@@ -282,10 +282,13 @@ const SP = {
   cheetah: { bs: 0.8, hw: 70, hh: 95, walk: 60, run: 430, carn: true },
   meerkat: { bs: 0.95, hw: 20, hh: 58, walk: 40, flee: 210 },
 };
-function nearThreat(b, range) {
-  let best = null, bd = range;
-  for (const o of beasts) if (o.sp.carn && (o.st === 'chase' || o.st === 'eat' || o.st === 'dash') && o.meat !== undefined && (o.st !== 'dash' || o.meat)) { const dx = Math.abs(o.x - b.x); if (dx < bd) { bd = dx; best = o; } }
-  return best;
+// 육식동물이 고기를 먹는 곳 주변 ZR 안쪽이 초식동물에게 위험 구역이다
+const ZR = 300; let ZONES = [];
+const nearZone = x => { let best = null, bd = ZR; for (const z of ZONES) { const d = Math.abs(z - x); if (d < bd) { bd = d; best = z; } } return best; };
+const inZone = x => nearZone(x) !== null;
+function herdRun() {   // 얼룩말 무리가 같이 달린다
+  const dir = Math.random() < 0.5 ? 1 : -1, tx = dir > 0 ? W * 0.86 : W * 0.14;
+  for (const b of beasts) if (b.id === 'zebra' && ['idle', 'graze', 'walk'].includes(b.st)) { b.dashV = 230 + rand(0, 50); b.dir = dir; b.go(tx + rand(-80, 80), clamp(b.d + rand(-0.15, 0.15), 0, 1), 'dash'); b.then = null; }
 }
 const groundY = d => GY0 + d * (GY1 - GY0);
 class Beast {
@@ -297,11 +300,22 @@ class Beast {
   get sc() { return this.sp.bs * this.k * (0.78 + 0.32 * this.d); }
   get react() { return this.rt > 0 ? this.rt / this.rd : 0; }
   go(x, d, st) { this.tx = clamp(x, 30, W - 30); this.td = clamp(d, 0, 1); this.st = st; }
+  roamX() { const M = W * 0.08; for (let i = 0; i < 6; i++) { const x = Math.random() < 0.5 ? clamp(this.x + rand(-300, 300), M, W - M) : rand(M, W - M); if (!inZone(x)) return x; } return null; }
   pick() {
-    const r = Math.random(), sp = this.sp;
-    if (this.id === 'meerkat') { if (r < 0.5) { this.alert = 1; this.st = 'idle'; this.tm = rand(1.5, 3.5); } else { this.alert = 0; this.go(scene.mound.x + rand(-90, 60), rand(0.0, 0.4), 'walk'); } return; }
-    if (r < 0.5) this.go(this.x + rand(-260, 260), rand(0.05, 0.95), 'walk');
-    else if (r < 0.75 && sp.graze) { this.st = 'graze'; this.tm = rand(2, 4.5); }
+    const r = Math.random(), sp = this.sp, id = this.id;
+    if (id === 'meerkat') {
+      if (r < 0.35) { this.go(scene.mound.x + rand(-6, 6), 0.05, 'walk'); this.then = 'hide'; }
+      else if (r < 0.6) { this.alert = 1; this.st = 'idle'; this.tm = rand(1.5, 3.5); }
+      else { this.alert = 0; this.go(scene.mound.x + rand(-110, 70), rand(0.0, 0.45), 'walk'); }
+      return;
+    }
+    if (id === 'zebra' && r < 0.08 && ZONES.length === 0) { herdRun(); return; }
+    if (['elephant', 'giraffe', 'zebra', 'rhino'].includes(id) && r > 0.78) {   // 호수 가에서 물 마시기, 코뿔소는 진흙 목욕
+      const lk = scene.lake, x = lk.x + rand(-0.8, 0.8) * lk.rx;
+      if (!inZone(x)) { this.then = id === 'rhino' ? 'mud' : 'drink'; this.go(x, rand(0, 0.06), 'walk'); return; }
+    }
+    if (r < 0.62) { const x = this.roamX(); if (x !== null) { this.go(x, rand(0.05, 0.95), 'walk'); return; } }
+    if (r < 0.8 && sp.graze) { this.st = 'graze'; this.tm = rand(2, 4.5); }
     else { this.st = 'idle'; this.tm = rand(1.5, 4); }
   }
   update(dt, t) {
@@ -309,18 +323,28 @@ class Beast {
     this.blink = ((t * 0.7 + this.ph) % 4) < 0.14 ? 1 : 0;
     this.rt = Math.max(0, this.rt - dt);
     let headT = 0, mvT = 0, mouthT = 0;
-    this.fleeCd = Math.max(0, (this.fleeCd || 0) - dt);
-    if (sp.flee && this.fleeCd <= 0 && (this.st === 'idle' || this.st === 'graze' || this.st === 'walk')) { const th = nearThreat(this, 430); if (th) this.startFlee(th); }
+    this.fleeCd = Math.max(0, (this.fleeCd || 0) - dt); this.bangCd = Math.max(0, (this.bangCd || 0) - dt);
+    if (sp.flee && this.fleeCd <= 0 && ['idle', 'graze', 'walk', 'happy', 'react'].includes(this.st)) { const zx = nearZone(this.x); if (zx !== null) this.startFlee(zx); }
+    if (this.regroupT > 0) {   // 위험이 끝나면 무리가 중앙 쪽으로 돌아온다
+      this.regroupT -= dt;
+      if (this.regroupT <= 0) {
+        if (ZONES.length) this.regroupT = 1.5;
+        else if (['idle', 'graze', 'walk'].includes(this.st)) { this.fast = 2.2; this.then = null; this.go(W * rand(0.25, 0.75), rand(0.1, 0.9), 'walk'); burst('star', this.x, this.y - this.sp.hh * this.sc * 0.7, 3, 60, { r: 6 }); if (this.id === 'zebra') this.hopT = 0.7; }
+      }
+    }
+    if (this.mud) { if (this.st !== 'react') this.mud = false; else if (Math.random() < dt * 14) spawn('puff', this.x + rand(-40, 40) * this.sc, this.y - rand(0, 25) * this.sc, { r: 7, max: 0.7, c: 'rgba(120,85,50,.8)', vy: -20 }); }
     switch (this.st) {
+      case 'hidden': this.tm -= dt; if (this.tm <= 0) { if (ZONES.length && this.fled) this.tm = 0.6; else { this.st = 'idle'; this.alert = 1; this.tm = rand(1.5, 3); this.hopT = 0.7; this.fled = false; burst('puff', this.x, this.y, 4, 50, { r: 5, max: 0.5 }); } } break;
       case 'flee': {
         mvT = 1; this.at -= dt;
-        if (this.at <= 0) { this.at = 0.3; const th = nearThreat(this, 470); if (th) this.fleeFrom(th); else this.calm = (this.calm || 0) + 0.3; if (th) this.calm = 0; }
-        if (this.calm > 1.2) { this.calm = 0; this.st = 'idle'; this.tm = rand(1, 2.5); this.fleeCd = 1; break; }
-        this.step(dt, sp.flee); break;
+        if (this.at <= 0) { this.at = 0.4; const zx = nearZone(this.x); if (zx !== null) this.fleeFrom(zx); }
+        if (this.st === 'flee') this.step(dt, sp.flee); break;
       }
       case 'idle': this.tm -= dt; if (this.tm <= 0) this.pick(); break;
       case 'graze': headT = 1; this.tm -= dt; if (this.tm <= 0) { this.st = 'idle'; this.tm = rand(1, 2.5); } break;
-      case 'walk': mvT = 1; this.step(dt, sp.walk); break;
+      case 'walk':
+        if (sp.flee && ZONES.length && !(this.fast > 1) && inZone(this.tx)) { this.st = 'idle'; this.tm = 1; this.then = null; break; }
+        mvT = 1; this.step(dt, sp.walk * (this.fast || 1)); break;
       case 'chase': mvT = 1; this.step(dt, sp.run); break;
       case 'dash': mvT = 1; this.step(dt, this.dashV); break;
       case 'react': this.tm -= dt; if (this.tm <= 0) { this.st = 'idle'; this.tm = rand(1, 2.5); } mouthT = this.id.startsWith('lion') ? 1 : 0; break;
@@ -339,12 +363,17 @@ class Beast {
     if (this.id === 'elephant' && this.rt > 0 && Math.random() < dt * 20) { const tp = this.tipWorld(); spawn('drop', tp[0], tp[1], { vx: rand(-40, 40), vy: rand(-170, -80), r: 5, max: 0.9, drag: 0.99 }); }
     if ((this.st === 'dash' || this.st === 'chase' || this.st === 'flee') && Math.random() < dt * 12) spawn('puff', this.x - this.dir * 30 * this.sc, this.y, { r: 6, max: 0.6, vx: rand(-15, 15), vy: rand(-15, 0) });
   }
-  startFlee(th) { this.calm = 0; this.at = 0; this.alert = 0; spawn('bang', this.x, this.y - this.sp.hh * this.sc - 8, { r: 8, max: 0.9, vy: -14 }); if (this.id === 'zebra' || this.id === 'giraffe') SFX.zebra_flee?.(); this.fleeFrom(th); this.st = 'flee'; }
-  fleeFrom(th) {
-    if (this.id === 'meerkat') { this.go(scene.mound.x - 20 + rand(-30, 30), 0.05, 'flee'); return; }
-    const away = this.x >= th.x ? 1 : -1; let tx = this.x + away * 340;
-    if (tx < 60 || tx > W - 60) { tx = clamp(tx, 60, W - 60); if (Math.abs(tx - this.x) < 40) { this.st = 'idle'; this.tm = 1.5; this.fleeCd = 2.5; this.alert = 1; return; } }
-    this.go(tx, clamp(this.d + rand(-0.15, 0.15), 0, 1), 'flee');
+  startFlee(zx) {
+    this.at = 0; this.alert = 0; this.then = null; this.fast = 1; this.regroupT = 0;
+    if (!(this.bangCd > 0)) { spawn('bang', this.x, this.y - this.sp.hh * this.sc - 8, { r: 8, max: 0.9, vy: -14 }); this.bangCd = 5; }
+    this.fleeFrom(zx);
+  }
+  fleeFrom(zx) {
+    if (this.id === 'meerkat') { this.go(scene.mound.x + rand(-8, 8), 0.05, 'flee'); return; }
+    const M = W * 0.08, away = this.x >= zx ? 1 : -1, c1 = zx + away * (ZR + 90), c2 = zx - away * (ZR + 90);
+    let tx = [c1, c2].find(c => c >= M && c <= W - M); if (tx === undefined) tx = clamp(c1, M, W - M);
+    if (Math.abs(tx - this.x) < 30) { this.st = 'idle'; this.tm = rand(1, 2); this.alert = 1; this.fleeCd = 0.8; return; }
+    this.go(tx, clamp(this.d + rand(-0.12, 0.12), 0, 1), 'flee');
   }
   tipWorld() { const l = this.tipLocal || [150, -60]; return [this.x + l[0] * this.dir * this.sc, this.y + l[1] * this.sc]; }
   step(dt, speed) {
@@ -356,14 +385,21 @@ class Beast {
     this.walk += v * 0.12 / this.sc;
   }
   arrive() {
-    if (this.st === 'flee') { this.st = 'idle'; this.tm = 1.2; this.fleeCd = 2.5; this.alert = 1; return; }
-    if (this.st === 'chase') { if (this.meat && !this.meat.gone) { this.st = 'eat'; this.ct = 0.3; this.dir = this.meat.x > this.x ? 1 : -1; } else { this.st = 'idle'; this.meat = null; } }
-    else { this.st = 'idle'; this.tm = rand(1, 3); }
+    if (this.st === 'flee') {
+      if (this.id === 'meerkat') { this.st = 'hidden'; this.fled = true; this.tm = 2; burst('puff', this.x, this.y, 4, 50, { r: 5, max: 0.5 }); return; }
+      this.st = 'idle'; this.tm = rand(1, 2); this.fleeCd = 0.8; this.alert = 1; return;
+    }
+    if (this.st === 'chase') { if (this.meat && !this.meat.gone) { this.st = 'eat'; this.ct = 0.3; this.dir = this.meat.x > this.x ? 1 : -1; } else { this.st = 'idle'; this.meat = null; } return; }
+    const th = this.then, wasDash = this.st === 'dash'; this.then = null; this.fast = 1;
+    if (th === 'drink') { if (this.id === 'elephant') { this.st = 'react'; this.rd = this.rt = this.tm = 2.4; } else { this.st = 'graze'; this.tm = rand(3, 5); } }
+    else if (th === 'mud') { this.st = 'react'; this.rd = this.rt = this.tm = 2; this.mud = true; }
+    else if (th === 'hide') { this.st = 'hidden'; this.fled = false; this.tm = rand(2, 4); burst('puff', this.x, this.y, 4, 50, { r: 5, max: 0.5 }); }
+    else { this.st = 'idle'; this.tm = rand(1, 3); if (wasDash && this.id === 'zebra') this.hopT = 0.7; }
   }
   chomp(m) {
     m.amt -= 0.07; burst('crumb', m.x, m.y - 10, 3, 90, { r: 3, max: 0.7, vy: -60 }); if (Math.random() < 0.5) SFX.chomp();
   }
-  hit(px, py) { const s = this.sc; return Math.abs(px - this.x) < this.sp.hw * s * 0.8 && py > this.y - this.sp.hh * s && py < this.y + 10; }
+  hit(px, py) { if (this.st === 'hidden') return false; const s = this.sc; return Math.abs(px - this.x) < this.sp.hw * s * 0.8 && py > this.y - this.sp.hh * s && py < this.y + 10; }
   tap() {
     const id = this.id; SFX[id === 'lioness' ? 'lion' : id]?.();
     const x = this.x, y = this.y - this.sp.hh * this.sc * 0.6;
@@ -380,6 +416,7 @@ class Beast {
     }
   }
   render(t) {
+    if (this.st === 'hidden') return;
     const sc = this.sc; fillPath('rgba(70,45,10,.22)', () => ell(this.x, this.y + 2, this.sp.hw * sc * 0.75, 8 * sc));
     ctx.save(); ctx.translate(this.x, this.y - this.hop); ctx.scale(this.dir * sc, sc); DRAW[this.id](this, t); ctx.restore();
   }
@@ -535,6 +572,7 @@ function updMeat(dt) {
       m.gone = true; meats.splice(i, 1);
       for (const e of m.eaters) { if (e instanceof Beast) { e.meat = null; e.st = 'happy'; e.tm = 1.6; burst('heart', e.x, e.y - e.sp.hh * e.sc * 0.8, 3, 50, { r: 7 }); } else { e.meat = null; e.mode = 'return'; } }
       if (m.eaters.some(e => e.id === 'lion')) SFX.burp();
+      for (const b of beasts) if (b.sp.flee && b.id !== 'meerkat') b.regroupT = rand(1.5, 5);
     }
   }
 }
@@ -663,6 +701,7 @@ function init() {
   swimmers = [new Swimmer('hippo', -0.38), new Swimmer('croc', 0.4)];
 }
 function update(dt, t) {
+  ZONES = []; for (const m of meats) if (!m.gone && m.eaters.some(e => e instanceof Beast)) ZONES.push(m.x);
   for (const b of beasts) b.update(dt, t);
   for (const v of vultures) v.update(dt, t);
   for (const w of swimmers) w.update(dt, t);
