@@ -119,6 +119,26 @@ function noise(dur, o = {}) {
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.05);
 }
+// 목소리: 톱니파를 입·목 모양(포먼트) 필터로 걸러 울음소리처럼 만든다
+// fm: [[중심 주파수, Q, 세기, 끝 주파수]...]  growl: [떨림 속도, 깊이(0.5 이하)]
+function voice(f0, f1, dur, o = {}) {
+  const a = audio(); if (!a || muted) return;
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), env = a.createGain();
+  osc.type = o.type ?? 'sawtooth';
+  osc.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * (o.bend ?? 1));
+  if (o.vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t0); l.stop(t0 + dur + 0.1); }
+  for (const [fq, q, gn, fq2] of (o.fm ?? [[800, 4, 1]])) {
+    const bp = a.createBiquadFilter(), bg = a.createGain(); bp.type = 'bandpass'; bp.Q.value = q;
+    bp.frequency.setValueAtTime(fq, t0); if (fq2) bp.frequency.exponentialRampToValueAtTime(fq2, t0 + dur);
+    bg.gain.value = gn * 4; osc.connect(bp); bp.connect(bg); bg.connect(env);
+  }
+  let node = env;
+  if (o.growl) { const am = a.createGain(), l = a.createOscillator(), lg = a.createGain(); am.gain.value = 1 - o.growl[1]; l.frequency.value = o.growl[0]; lg.gain.value = o.growl[1]; l.connect(lg); lg.connect(am.gain); l.start(t0); l.stop(t0 + dur + 0.1); env.connect(am); node = am; }
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.02, dur * 0.5);
+  env.gain.setValueAtTime(0.0001, t0); env.gain.exponentialRampToValueAtTime(v, t0 + at); env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  node.connect(master); osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
 const midi = n => 440 * Math.pow(2, (n - 69) / 12);
 function arp(notes, step, o = {}) { notes.forEach((n, i) => tone(midi(n), midi(n), o.dur ?? 0.25, Object.assign({ type: 'triangle', vol: 0.2 }, o, { at: (o.at ?? 0) + i * step }))); }
 function bubbles(n, at = 0, spread = 0.5) { for (let i = 0; i < n; i++) { const f = rand(350, 750); tone(f, f * 2.6, 0.08, { at: at + Math.random() * spread, vol: 0.16 }); } }
@@ -171,23 +191,42 @@ function drawParticle(p) {
 
 // ───────── 소리 ─────────
 const SFX = {
-  giraffe: () => { tone(300, 400, 0.6, { type: 'triangle', vol: 0.22, vib: [5, 10], att: 0.1 }); arp([79, 83, 86], 0.1, { at: 0.5, type: 'sine', vol: 0.12 }); },
-  elephant: () => { tone(250, 760, 0.35, { type: 'sawtooth', vol: 0.15, vib: [22, 40] }); tone(760, 520, 0.55, { at: 0.35, type: 'sawtooth', vol: 0.15, vib: [22, 40] }); noise(0.6, { at: 0.45, f0: 2200, q: 1, vol: 0.1 }); },
-  rhino: () => { noise(0.14, { f0: 500, q: 1, vol: 0.4 }); noise(0.14, { at: 0.18, f0: 450, q: 1, vol: 0.4 }); tone(120, 60, 0.4, { at: 0.35, type: 'sawtooth', vol: 0.14 }); },
-  zebra: () => { tone(500, 950, 0.16, { type: 'sawtooth', vol: 0.1, vib: [20, 30] }); tone(950, 420, 0.45, { at: 0.16, type: 'sawtooth', vol: 0.1, vib: [20, 30] }); },
-  lion: () => { tone(120, 75, 1.2, { type: 'sawtooth', vol: 0.28, vib: [24, 14], att: 0.12 }); noise(1.1, { filter: 'lowpass', f0: 1000, f1: 250, vol: 0.3, att: 0.15 }); tone(62, 48, 1.0, { at: 0.2, type: 'triangle', vol: 0.3 }); },
-  cheetah: () => { for (let i = 0; i < 3; i++) tone(900, 1700, 0.1, { at: i * 0.13, type: 'triangle', vol: 0.18 }); noise(0.8, { at: 0.45, f0: 400, f1: 2500, q: 1.5, vol: 0.2, att: 0.2 }); },
-  meerkat: () => { for (let i = 0; i < 3; i++) tone(1900, 2700, 0.07, { at: i * 0.1, vol: 0.14 }); },
-  vulture: () => { for (const at of [0, 0.28]) tone(720, 380, 0.22, { at, type: 'sawtooth', vol: 0.13 }); },
+  // 기린: 낮게 웅웅거리는 소리와 콧김
+  giraffe: () => { voice(150, 125, 0.9, { vol: 0.2, att: 0.15, vib: [5, 6], fm: [[350, 5, 1], [700, 4, 0.5]] }); noise(0.4, { at: 0.05, f0: 1800, q: 0.7, vol: 0.06 }); voice(210, 170, 0.5, { at: 0.9, vol: 0.14, vib: [6, 8], fm: [[420, 5, 1]] }); },
+  // 코끼리: 코를 높이 들고 부는 나팔 소리 + 낮은 울림
+  elephant: () => { voice(330, 880, 0.35, { vol: 0.3, att: 0.05, vib: [14, 26], fm: [[1100, 6, 1], [2300, 8, 0.7]], growl: [34, 0.3] }); voice(880, 620, 0.7, { at: 0.35, vol: 0.3, vib: [14, 22], fm: [[1100, 6, 1], [2300, 8, 0.7]], growl: [34, 0.3] }); noise(0.9, { at: 0.2, f0: 2500, q: 0.8, vol: 0.12, att: 0.1 }); voice(48, 40, 1.2, { vol: 0.35, att: 0.15, fm: [[90, 2, 1]] }); },
+  // 코뿔소: 씩씩거리는 콧김과 낮은 으르렁
+  rhino: () => { noise(0.18, { f0: 700, q: 0.8, vol: 0.4 }); noise(0.2, { at: 0.24, f0: 600, q: 0.8, vol: 0.4 }); voice(100, 62, 0.55, { at: 0.5, vol: 0.3, growl: [20, 0.4], fm: [[250, 3, 1], [600, 3, 0.6]] }); },
+  // 얼룩말: 히힝 하는 울음 (높게 올라갔다 떨리며 내려옴)
+  zebra: () => { voice(520, 1050, 0.18, { vol: 0.22, att: 0.03, fm: [[1000, 5, 1], [2200, 6, 0.6]] }); voice(1050, 600, 0.5, { at: 0.18, vol: 0.22, vib: [24, 55], fm: [[1000, 5, 1], [2200, 6, 0.6]] }); for (let i = 0; i < 3; i++) voice(420, 330, 0.1, { at: 0.75 + i * 0.13, vol: 0.18, fm: [[800, 4, 1], [1600, 5, 0.5]] }); },
+  // 수사자·암사자: 으르렁 거리는 포효
+  lion: () => { voice(105, 160, 0.4, { vol: 0.45, att: 0.12, growl: [26, 0.45], fm: [[420, 3, 1], [900, 4, 0.8], [1700, 5, 0.4]] }); voice(160, 58, 1.5, { at: 0.4, vol: 0.45, growl: [26, 0.45], fm: [[380, 3, 1], [850, 4, 0.7], [1500, 5, 0.3]] }); noise(1.6, { filter: 'lowpass', f0: 900, f1: 220, vol: 0.28, att: 0.2 }); for (let i = 0; i < 3; i++) voice(70, 50, 0.25, { at: 1.9 + i * 0.3, vol: 0.3, growl: [20, 0.4], fm: [[200, 3, 1]] }); },
+  // 치타: 새처럼 짹 하는 울음과 그르릉
+  cheetah: () => { for (let i = 0; i < 4; i++) tone(1300 + i * 80, 2400, 0.12, { at: i * 0.17, type: 'sine', vol: 0.2, vib: [30, 60] }); voice(38, 34, 1.0, { at: 0.75, vol: 0.4, att: 0.1, growl: [22, 0.5], fm: [[120, 2, 1], [260, 3, 0.6]] }); },
+  // 미어캣: 짧고 날카로운 짖음
+  meerkat: () => { for (let i = 0; i < 4; i++) voice(1700, 2500, 0.07, { at: i * 0.1, vol: 0.32, fm: [[2600, 7, 1], [4200, 6, 0.5]] }); },
+  // 독수리: 거칠고 날카로운 비명
+  vulture: () => { for (const at of [0, 0.45]) { voice(1300, 800, 0.4, { at, vol: 0.2, growl: [60, 0.4], fm: [[1600, 5, 1], [3200, 5, 0.7]] }); noise(0.35, { at, f0: 3500, q: 0.7, vol: 0.1 }); } },
   land: () => { tone(210, 70, 0.16, { vol: 0.35 }); noise(0.1, { f0: 600, q: 1, vol: 0.2 }); },
   chomp: () => { noise(0.05, { f0: 750, q: 3, vol: 0.28 }); tone(190, 120, 0.06, { type: 'square', vol: 0.05 }); },
-  burp: () => { tone(150, 85, 0.35, { type: 'sawtooth', vol: 0.12, vib: [14, 12] }); sparkle(3, 0.4); },
+  burp: () => { voice(160, 80, 0.4, { vol: 0.25, growl: [18, 0.4], fm: [[300, 3, 1], [700, 4, 0.5]] }); sparkle(3, 0.4); },
   alert: () => { tone(900, 1200, 0.08, { vol: 0.1 }); },
-  hippo: () => { tone(130, 90, 0.5, { type: 'sawtooth', vol: 0.22, vib: [12, 14], att: 0.08 }); tone(95, 70, 0.7, { at: 0.5, type: 'sawtooth', vol: 0.22, vib: [10, 12] }); noise(0.5, { at: 0.3, filter: 'lowpass', f0: 800, f1: 300, vol: 0.2 }); },
-  flamingo: () => { for (const at of [0, 0.16, 0.34]) tone(620 + at * 300, 420, 0.13, { at, type: 'sawtooth', vol: 0.09, vib: [18, 40] }); },
+  // 하마: 후와하하 하는 큰 울음
+  hippo: () => { for (let i = 0; i < 4; i++) voice(125 - i * 6, 85, 0.3, { at: i * 0.34, vol: 0.38, att: 0.04, growl: [30, 0.4], fm: [[450, 3, 1], [1000, 4, 0.8], [1900, 5, 0.3]] }); noise(0.6, { at: 0.2, filter: 'lowpass', f0: 800, f1: 300, vol: 0.16 }); },
+  // 플라밍고: 거위처럼 빽빽 우는 소리
+  flamingo: () => { for (const at of [0, 0.17, 0.36, 0.5]) voice(640 - at * 200, 480, 0.14, { at, vol: 0.2, att: 0.02, vib: [40, 50], fm: [[1000, 5, 1], [2000, 6, 0.6]] }); },
+  // 타조: 낮게 쿵쿵 울리는 소리와 쉬익 소리
+  ostrich: () => { for (const at of [0, 0.55]) voice(68, 54, 0.45, { at, vol: 0.45, att: 0.08, fm: [[110, 2, 1], [220, 3, 0.4]] }); noise(0.5, { at: 1.1, f0: 3000, q: 0.8, vol: 0.12 }); },
+  // 누: 코맹맹이 소리로 그으응 하고 우는 소리
+  wildebeest: () => { for (const at of [0, 0.5]) voice(135, 105, 0.42, { at, vol: 0.4, att: 0.05, growl: [16, 0.35], fm: [[500, 5, 1], [1250, 7, 0.9], [2400, 6, 0.4]] }); },
+  // 가젤: 염소처럼 메에 우는 소리
+  gazelle: () => { for (const at of [0, 0.32]) voice(520, 440, 0.28, { at, vol: 0.25, vib: [34, 40], fm: [[900, 6, 1], [2000, 7, 0.7]] }); },
+  // 멧돼지: 꿀꿀 거리는 소리
+  warthog: () => { for (let i = 0; i < 4; i++) voice(95, 70, 0.16, { at: i * 0.2, vol: 0.38, growl: [40, 0.4], fm: [[300, 3, 1], [700, 4, 0.7]] }); noise(0.25, { at: 0.85, f0: 1500, q: 0.8, vol: 0.14 }); },
   splash: () => { noise(0.45, { f0: 1400, f1: 500, q: 0.8, vol: 0.22 }); bubbles(4, 0.05, 0.4); },
   rustle: () => { noise(0.6, { f0: 3200, f1: 1800, q: 0.6, vol: 0.14, att: 0.08 }); for (const at of [0.15, 0.3]) tone(2100, 2900, 0.07, { at, vol: 0.08 }); },
-  croc: () => { for (const at of [0, 0.3, 0.6]) { noise(0.05, { at, f0: 1800, q: 4, vol: 0.4 }); tone(150, 90, 0.08, { at, type: 'square', vol: 0.08 }); } noise(0.5, { at: 0.8, f0: 3000, q: 1, vol: 0.12 }); },
+  // 악어: 쉬익 하는 소리와 낮은 으르렁
+  croc: () => { noise(0.7, { filter: 'highpass', f0: 3500, q: 0.7, vol: 0.18, att: 0.05 }); voice(62, 48, 1.1, { at: 0.5, vol: 0.4, growl: [24, 0.45], fm: [[150, 3, 1], [380, 4, 0.6]] }); },
 };
 
 // ───────── 장면 (배경) ─────────
@@ -287,6 +326,11 @@ const SP = {
   lioness: { bs: 0.76, hw: 72, hh: 105, walk: 45, run: 200, carn: true },
   cheetah: { bs: 0.8, hw: 70, hh: 95, walk: 60, run: 430, carn: true },
   meerkat: { bs: 0.95, hw: 20, hh: 58, walk: 40, flee: 210 },
+  // 화면을 지나가는 손님들
+  ostrich: { bs: 0.82, hw: 60, hh: 195, walk: 60, run: 380 },
+  wildebeest: { bs: 0.82, hw: 68, hh: 110, walk: 50, run: 300 },
+  gazelle: { bs: 0.78, hw: 50, hh: 100, walk: 70, run: 420 },
+  warthog: { bs: 0.78, hw: 50, hh: 68, walk: 60, run: 320 },
 };
 // 육식동물이 고기를 먹는 곳 주변 ZR 안쪽이 초식동물에게 위험 구역이다
 const ZR = 300; let ZONES = [];
@@ -297,6 +341,9 @@ function herdRun() {   // 얼룩말 무리가 같이 달린다
   for (const b of beasts) if (b.id === 'zebra' && ['idle', 'graze', 'walk'].includes(b.st)) { b.dashV = 230 + rand(0, 50); b.dir = dir; b.go(tx + rand(-80, 80), clamp(b.d + rand(-0.15, 0.15), 0, 1), 'dash'); b.then = null; }
 }
 const groundY = d => GY0 + d * (GY1 - GY0);
+// 화면에 보이는 큰 동물 수 (미어캣 제외). 이 수를 넘으면 새로 들어오지 않고, 너무 적으면 나가지 않는다.
+const MAX_ACTIVE = 6, MIN_ACTIVE = 3;
+const activeCount = () => { let n = 0; for (const b of beasts) if (b.id !== 'meerkat' && b.st !== 'away' && b.st !== 'exit') n++; return n; };
 class Beast {
   constructor(id, x, d, o = {}) {
     this.id = id; this.sp = SP[id]; this.x = x; this.d = d; this.dir = Math.random() < 0.5 ? 1 : -1; this.st = 'idle'; this.tm = rand(0.5, 3);
@@ -307,8 +354,18 @@ class Beast {
   get react() { return this.rt > 0 ? this.rt / this.rd : 0; }
   go(x, d, st) { this.tx = clamp(x, 30, W - 30); this.td = clamp(d, 0, 1); this.st = st; }
   roamX() { const M = W * 0.08; for (let i = 0; i < 6; i++) { const x = Math.random() < 0.5 ? clamp(this.x + rand(-300, 300), M, W - M) : rand(M, W - M); if (!inZone(x)) return x; } return null; }
+  leave() {   // 화면 밖으로 걸어 나갔다가 한참 뒤에 다시 들어온다
+    const side = this.x < W / 2 ? -1 : 1; this.tx = side < 0 ? -170 : W + 170; this.td = this.d; this.st = 'exit'; this.then = null; this.fast = 1; this.alert = 0;
+  }
+  comeBack() {
+    const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -170 : W + 170; this.d = rand(0.1, 0.9); this.dir = side < 0 ? 1 : -1;
+    for (let i = 0; i < 6; i++) { this.tx = W * rand(0.15, 0.85); if (!inZone(this.tx)) break; }
+    this.td = this.d; this.st = 'enter'; this.fast = 1;
+  }
   pick() {
     const r = Math.random(), sp = this.sp, id = this.id;
+    // 화면이 붐비면 더 자주 나가고, 한산해지면 거의 안 나간다 (동시에 약 4~6마리만 보인다)
+    if (id !== 'meerkat' && !this.visitor && ZONES.length === 0 && activeCount() > MIN_ACTIVE && Math.random() < (activeCount() > 5 ? 0.18 : 0.07)) { this.leave(); return; }
     if (id === 'meerkat') {
       if (r < 0.35) { this.go(scene.mound.x + rand(-6, 6), 0.05, 'walk'); this.then = 'hide'; }
       else if (r < 0.6) { this.alert = 1; this.st = 'idle'; this.tm = rand(1.5, 3.5); }
@@ -346,6 +403,13 @@ class Beast {
         if (this.at <= 0) { this.at = 0.4; const zx = nearZone(this.x); if (zx !== null) this.fleeFrom(zx); }
         if (this.st === 'flee') this.step(dt, sp.flee); break;
       }
+      case 'cross':   // 손님: 화면을 가로질러 지나간다
+        mvT = 1; this.step(dt, this.crossV);
+        if (this.id === 'gazelle' && !(this.hopT > 0)) this.hop = Math.abs(Math.sin(this.walk * 0.55 + this.ph)) * 28;
+        if (this.id === 'ostrich' && Math.random() < dt * 0.15) this.hopT = 0.7;
+        break;
+      case 'exit': case 'enter': mvT = 1; this.step(dt, sp.walk * 1.25); break;
+      case 'away': this.tm -= dt; if (this.tm <= 0) { if (ZONES.length || activeCount() >= MAX_ACTIVE) this.tm = 3; else this.comeBack(); } break;
       case 'idle': this.tm -= dt; if (this.tm <= 0) this.pick(); break;
       case 'graze': headT = 1; this.tm -= dt; if (this.tm <= 0) { this.st = 'idle'; this.tm = rand(1, 2.5); } break;
       case 'walk':
@@ -367,7 +431,7 @@ class Beast {
     if (this.st === 'idle' && this.rt > 0) headT = this.id === 'giraffe' ? 1 : 0;
     this.head += (headT - this.head) * Math.min(1, dt * 4); this.mv += (mvT - this.mv) * Math.min(1, dt * 6); this.mouth += (mouthT - this.mouth) * Math.min(1, dt * 12);
     if (this.id === 'elephant' && this.rt > 0 && Math.random() < dt * 20) { const tp = this.tipWorld(); spawn('drop', tp[0], tp[1], { vx: rand(-40, 40), vy: rand(-170, -80), r: 5, max: 0.9, drag: 0.99 }); }
-    if ((this.st === 'dash' || this.st === 'chase' || this.st === 'flee') && Math.random() < dt * 12) spawn('puff', this.x - this.dir * 30 * this.sc, this.y, { r: 6, max: 0.6, vx: rand(-15, 15), vy: rand(-15, 0) });
+    if ((this.st === 'dash' || this.st === 'chase' || this.st === 'flee' || (this.st === 'cross' && this.crossV > 150)) && Math.random() < dt * 12) spawn('puff', this.x - this.dir * 30 * this.sc, this.y, { r: 6, max: 0.6, vx: rand(-15, 15), vy: rand(-15, 0) });
   }
   startFlee(zx) {
     this.at = 0; this.alert = 0; this.then = null; this.fast = 1; this.regroupT = 0;
@@ -388,9 +452,12 @@ class Beast {
     const v = Math.min(speed * dt, dist), ux = dx / dist, uy = dy / dist;
     this.x += ux * v; this.d = clamp(this.d + (uy * v / 1.5) / (GY1 - GY0), 0, 1);
     if (Math.abs(ux) > 0.15) this.dir = ux > 0 ? 1 : -1;
-    this.walk += v * 0.12 / this.sc;
+    this.walk += Math.min(v * 0.12 / this.sc, 0.9);
   }
   arrive() {
+    if (this.st === 'cross') { this.gone = true; return; }
+    if (this.st === 'exit') { this.st = 'away'; this.tm = rand(15, 45); return; }
+    if (this.st === 'enter') { this.st = 'idle'; this.tm = rand(1, 3); return; }
     if (this.st === 'flee') {
       if (this.id === 'meerkat') { this.st = 'hidden'; this.fled = true; this.tm = 2; burst('puff', this.x, this.y, 4, 50, { r: 5, max: 0.5 }); return; }
       this.st = 'idle'; this.tm = rand(1, 2); this.fleeCd = 0.8; this.alert = 1; return;
@@ -405,11 +472,12 @@ class Beast {
   chomp(m) {
     m.amt -= 0.07; burst('crumb', m.x, m.y - 10, 3, 90, { r: 3, max: 0.7, vy: -60 }); if (Math.random() < 0.5) SFX.chomp();
   }
-  hit(px, py) { if (this.st === 'hidden') return false; const s = this.sc; return Math.abs(px - this.x) < this.sp.hw * s * 0.8 && py > this.y - this.sp.hh * s && py < this.y + 10; }
+  hit(px, py) { if (this.st === 'hidden' || this.st === 'away') return false; const s = this.sc; return Math.abs(px - this.x) < this.sp.hw * s * 0.8 && py > this.y - this.sp.hh * s && py < this.y + 10; }
   tap() {
     const id = this.id; SFX[id === 'lioness' ? 'lion' : id]?.();
     const x = this.x, y = this.y - this.sp.hh * this.sc * 0.6;
-    if (this.st === 'eat' || this.st === 'chase' || this.st === 'flee') return;
+    if (this.visitor) { this.hopT = 0.7; burst(id === 'ostrich' ? 'heart' : 'star', x, y, 4, 70, { r: 7 }); if (id === 'ostrich') this.crossV *= 1.25; return; }
+    if (['eat', 'chase', 'flee', 'exit', 'enter'].includes(this.st)) return;
     this.st = 'react'; this.rd = 1.3; this.rt = 1.3; this.tm = 1.3;
     switch (id) {
       case 'giraffe': this.rd = this.rt = this.tm = 2; burst('heart', x, y - 60, 4, 60, { r: 8 }); break;
@@ -422,7 +490,7 @@ class Beast {
     }
   }
   render(t) {
-    if (this.st === 'hidden') return;
+    if (this.st === 'hidden' || this.st === 'away') return;
     const sc = this.sc; fillPath('rgba(70,45,10,.22)', () => ell(this.x, this.y + 2, this.sp.hw * sc * 0.75, 8 * sc));
     ctx.save(); ctx.translate(this.x, this.y - this.hop); ctx.scale(this.dir * sc, sc); DRAW[this.id](this, t); ctx.restore();
   }
@@ -546,7 +614,70 @@ function drawMeerkat(b, t) {
   ctx.restore();
 }
 function Fd0() { return '#a8845a'; }
-const DRAW = { zebra: drawZebra, giraffe: drawGiraffe, elephant: drawElephant, rhino: drawRhino, lion: drawLion, lioness: drawLion, cheetah: drawCheetah, meerkat: drawMeerkat };
+function drawOstrich(b, t) {
+  const Bk = '#3b3440', Bk2 = '#564d60', Wh = '#f6f1e8', Sk = '#eeb0a6', Sd = '#d9928a', f = sw(b, 0) * 1.4, g = sw(b, Math.PI) * 1.4, bob = Math.sin(b.walk * 2) * 2.5 * b.mv;
+  leg(-4, -88, 90, 9, g, Sd, '#c9847c'); leg(10, -88, 90, 9, f, Sk, '#c9847c');
+  ctx.save(); ctx.translate(0, bob);
+  fillPath(Wh, () => ell(-44, -116, 24, 14, -0.45)); fillPath('#e9e1d2', () => ell(-48, -112, 14, 8, -0.45));
+  fillPath(Bk, () => ell(0, -118, 46, 31)); fillPath(Bk2, () => ell(-6, -130, 34, 14, -0.1));
+  fillPath(Wh, () => ell(-18, -106, 22, 11, -0.2));
+  const sway = Math.sin(t * 2.2 + b.ph) * 3 + (b.hop > 0 ? -8 : 0);
+  taper(curve([28, -132], [46 + sway, -156], [42 + sway, -186], 10), 15, 9, Sk);
+  taper(curve([24, -130], [42 + sway, -152], [38 + sway, -184], 10), 5, 4, Sd);
+  const hx = 44 + sway, hy = -190;
+  fillPath(Sk, () => ell(hx, hy, 12, 9.5)); fillPath('#f3d3b8', () => ell(hx + 15, hy + 2, 11, 4.2));
+  fillPath(Sd, () => ell(hx + 22, hy + 2, 4, 3.2));
+  if (b.react > 0 || b.hop > 0) happyEye(hx - 1, hy - 3, 4.5); else eye(hx - 1, hy - 3, 5, b.blink);
+  cheek(hx + 6, hy + 4, 4);
+  ctx.restore();
+}
+function drawWildebeest(b, t) {
+  const G = '#747985', Gd = '#575c68', Mn = '#2f2b33', f = sw(b, 0), g = sw(b, Math.PI);
+  taper(curve([-50, -72], [-66, -56], [-64 + Math.sin(t * 3 + b.ph) * 5, -26], 8), 6, 4, Mn); fillPath(Mn, () => ell(-64, -22, 5, 9));
+  leg(-30, -48, 48, 10, g, Gd, Mn); leg(32, -48, 48, 10, f, Gd, Mn);
+  clipFill(() => { ctx.beginPath(); ell(0, -68, 52, 25); ctx.fillStyle = G; ctx.fill(); }, () => { ctx.fillStyle = Gd; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(14 + i * 8, -70, 1.8, 17, 0.1, 0, TAU); ctx.fill(); } });
+  fillPath('#8a8f9b', () => ell(-4, -82, 34, 8));
+  leg(-26, -48, 48, 10, f, G, Mn); leg(36, -48, 48, 10, g, G, Mn);
+  taper(curve([26, -78], [50, -94], [70, -84], 8), 32, 22, G);
+  fillPath(Mn, () => ell(40, -96, 22, 10, -0.45));
+  ctx.save(); ctx.translate(74, -84); ctx.rotate(0.5);
+  fillPath(G, () => ell(8, 0, 24, 13)); fillPath('#45414d', () => ell(28, 4, 11, 9)); fillPath(K, () => ell(32, 1, 1.8, 1.8));
+  taper([[6, 8], [3, 22], [1, 32]], 9, 3, Mn);
+  for (const s of [-1, 1]) { taper(curve([-4 + s * 2, -10], [-6 + s * 14, -26], [4 + s * 20, -30], 6), 5, 3, '#efe6d2'); }
+  fillPath(Gd, () => ell(-8, -8, 8, 4, -0.5));
+  if (b.react > 0 || b.hop > 0) happyEye(4, -3, 4.6); else eye(4, -3, 4.8, b.blink); cheek(14, 4, 4);
+  ctx.restore();
+}
+function drawGazelle(b, t) {
+  const T = '#dc9c56', Td = '#b97a3a', Wt = '#fff4e0', f = sw(b, 0) * 1.3, g = sw(b, Math.PI) * 1.3;
+  taper([[-38, -60], [-46, -56], [-48, -48]], 6, 4, K);
+  leg(-26, -46, 46, 6, g, Td, K); leg(26, -46, 46, 6, f, Td, K);
+  clipFill(() => { ctx.beginPath(); ell(0, -60, 40, 18); ctx.fillStyle = T; ctx.fill(); }, () => { ctx.fillStyle = Wt; ctx.beginPath(); ctx.ellipse(0, -44, 46, 9, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(-40, -60, 8, 14, 0, 0, TAU); ctx.fill(); ctx.fillStyle = K; ctx.beginPath(); ctx.ellipse(0, -55, 40, 2.4, 0, 0, TAU); ctx.fill(); });
+  leg(-21, -46, 46, 6, f, T, K); leg(31, -46, 46, 6, g, T, K);
+  taper(curve([26, -68], [40, -82], [48, -96], 6), 15, 10, T);
+  ctx.save(); ctx.translate(50, -98); ctx.rotate(0.3);
+  taper(curve([-2, -6], [-12, -24], [0, -40], 6), 4.5, 2, '#3a2a22'); taper(curve([4, -6], [-4, -24], [8, -38], 6), 4, 2, '#4a382e');
+  fillPath(T, () => ell(6, 0, 14, 8)); fillPath(Wt, () => ell(16, 3, 6, 5)); fillPath(K, () => ell(21, 1, 2.2, 2));
+  fillPath(Td, () => ell(-4, -5, 9, 3, -0.6)); fillPath(K, () => ell(8, 3, 11, 0.9));
+  if (b.react > 0 || b.hop > 0) happyEye(5, -2, 3.4); else eye(5, -2, 3.8, b.blink);
+  ctx.restore();
+}
+function drawWarthog(b, t) {
+  const G = '#957f6e', Gd = '#6f5c4e', Mn = '#4a3a30', f = sw(b, 0) * 1.3, g = sw(b, Math.PI) * 1.3;
+  taper(curve([-34, -44], [-48, -64], [-40, -78], 6), 3.5, 2.5, Gd); fillPath(Mn, () => ell(-40, -82, 4, 7, 0.2));
+  leg(-22, -26, 28, 9, g, Gd, Mn); leg(24, -26, 28, 9, f, Gd, Mn);
+  fillPath(G, () => ell(0, -38, 38, 20)); fillPath('#a8927f', () => ell(2, -46, 26, 8));
+  taper(curve([-30, -50], [0, -66], [30, -54], 8), 9, 6, Mn);
+  leg(-17, -26, 28, 9, f, G, Mn); leg(29, -26, 28, 9, g, G, Mn);
+  ctx.save(); ctx.translate(36, -38); ctx.rotate(0.12);
+  fillPath(G, () => ell(10, 0, 22, 17)); fillPath('#b19a86', () => ell(30, 5, 12, 10)); fillPath(K, () => ell(38, 2, 2.2, 2.2));
+  taper(curve([24, 9], [34, 14], [36, -2], 6), 5, 2.4, '#f6efe0');
+  fillPath(Gd, () => ell(10, -9, 4.5, 3)); fillPath(Gd, () => ell(18, 8, 3, 2.4));
+  fillPath(G, () => ell(-4, -15, 6, 9, -0.3)); fillPath('#f4b3b8', () => ell(-4, -14, 3, 5.5, -0.3));
+  if (b.react > 0 || b.hop > 0) happyEye(14, -5, 3.6); else eye(14, -5, 4, b.blink); cheek(20, 3, 3.5);
+  ctx.restore();
+}
+const DRAW = { ostrich: drawOstrich, wildebeest: drawWildebeest, gazelle: drawGazelle, warthog: drawWarthog, zebra: drawZebra, giraffe: drawGiraffe, elephant: drawElephant, rhino: drawRhino, lion: drawLion, lioness: drawLion, cheetah: drawCheetah, meerkat: drawMeerkat };
 
 // ───────── 고기 ─────────
 function dropMeat(px, py) {
@@ -759,6 +890,9 @@ function init() {
     new Beast('cheetah', W * 0.4, 0.5), new Beast('cheetah', W * 0.78, 0.25),
     new Beast('meerkat', scene.mound.x - 50, 0.1), new Beast('meerkat', scene.mound.x - 80, 0.2, { k: 0.9 }),
   ];
+  // 처음에는 5마리만 보이고, 나머지는 화면 밖에서 차례를 기다린다
+  const big = beasts.filter(b => b.id !== 'meerkat').sort(() => Math.random() - 0.5);
+  big.slice(5).forEach((b, i) => { b.st = 'away'; b.x = -170; b.tm = 8 + i * rand(5, 9); });
   vultures = [new Vulture(0), new Vulture(1)];
   swimmers = [new Swimmer('hippo', -0.38), new Swimmer('croc', 0.4)];
   flamingos = [new Flamingo(-0.78, -0.88, -0.62, 0.9), new Flamingo(-0.64, -0.88, -0.62, 0.78), new Flamingo(0.78, 0.64, 0.9, 0.85)];
@@ -783,9 +917,30 @@ function sceneTap(x, y) {
   }
   return false;
 }
+// ───────── 지나가는 손님: 타조, 누 떼, 가젤 떼, 멧돼지 가족 ─────────
+let nextVisit = 8;
+const VISITS = ['ostrich', 'wildebeest', 'gazelle', 'warthog', 'wildebeest', 'ostrich'];
+function startVisit(kind) {
+  const dir = Math.random() < 0.5 ? 1 : -1, x0 = dir > 0 ? -170 : W + 170, x1 = dir > 0 ? W + 190 : -190;
+  const guests = kind === 'ostrich' ? 2 : kind === 'warthog' ? 3 : 5;   // 손님이 오면 화면이 붐비지 않게 기존 동물이 자리를 비운다
+  let room = activeCount() + guests - 6;
+  for (const b of beasts.slice().sort(() => Math.random() - 0.5)) { if (room <= 0) break; if (!b.visitor && b.id !== 'meerkat' && ['idle', 'graze', 'walk', 'happy'].includes(b.st)) { b.leave(); room--; } }
+  const add = (id, back, d, v, k = 1) => { const b = new Beast(id, x0 - dir * back, clamp(d, 0.05, 0.95), { k }); b.visitor = true; b.dir = dir; b.st = 'cross'; b.crossV = v; b.tx = x1; b.td = b.d; b.walk = rand(0, 9); beasts.push(b); };
+  if (kind === 'ostrich') { const n = Math.random() < 0.5 ? 1 : 2; for (let i = 0; i < n; i++) add('ostrich', i * rand(90, 140), rand(0.2, 0.85), rand(300, 400), rand(0.92, 1.05)); }
+  else if (kind === 'wildebeest') { const n = Math.floor(rand(3, 6)); for (let i = 0; i < n; i++) add('wildebeest', i * rand(40, 90), rand(0.1, 0.92), rand(95, 130), rand(0.88, 1.08)); }
+  else if (kind === 'gazelle') { const n = Math.floor(rand(3, 5)); for (let i = 0; i < n; i++) add('gazelle', i * rand(30, 70), rand(0.1, 0.9), rand(300, 380), rand(0.85, 1)); }
+  else if (kind === 'warthog') { const d = rand(0.3, 0.85), v = rand(105, 130); add('warthog', 0, d, v, 1); add('warthog', 80, d + 0.03, v, 0.6); add('warthog', 125, d - 0.03, v, 0.55); }
+}
+function director(dt) {
+  nextVisit -= dt; if (nextVisit > 0) return;
+  if (beasts.some(b => b.visitor)) { nextVisit = 4; return; }
+  nextVisit = rand(30, 60); startVisit(VISITS[Math.floor(Math.random() * VISITS.length)]);
+}
 function update(dt, t) {
+  director(dt);
   ZONES = []; for (const m of meats) if (!m.gone && m.eaters.some(e => e instanceof Beast)) ZONES.push(m.x);
   for (const b of beasts) b.update(dt, t);
+  if (beasts.some(b => b.gone)) beasts = beasts.filter(b => !b.gone);
   for (const v of vultures) v.update(dt, t);
   for (const w of swimmers) w.update(dt, t);
   for (const f of flamingos) f.update(dt, t);
@@ -828,7 +983,7 @@ function resize() {
   cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
   S = cv.height / H; W = cv.width / S;
   const first = !scene; buildScene(); layerBack = null;
-  if (first) init(); else for (const b of beasts) { b.x = clamp(b.x, 30, W - 30); b.tx = clamp(b.tx, 30, W - 30); }
+  if (first) init(); else for (const b of beasts) { if (b.visitor || ['exit', 'enter', 'away'].includes(b.st)) continue; b.x = clamp(b.x, 30, W - 30); b.tx = clamp(b.tx, 30, W - 30); }
 }
 addEventListener('resize', resize); resize();
 cv.addEventListener('pointerdown', e => {
@@ -856,6 +1011,7 @@ clock(); setInterval(clock, 10000);
 let last = performance.now();
 (function loop(now) { requestAnimationFrame(loop); if (now - last < 31) return; const dt = Math.min(0.08, (now - last) / 1000); last = now; T += dt; update(dt, T); render(T); })(last);
 window.__sv = { beasts: () => beasts, vultures: () => vultures, meats, dropMeat, get W() { return W; } };
+{ const v = new URLSearchParams(location.search).get('visit'); if (v) setTimeout(() => { nextVisit = 1e9; startVisit(v); const ff = +(new URLSearchParams(location.search).get('ff') || 0); for (let i = 0; i < ff * 30; i++) update(1 / 30, T); }, 200); }
 if (new URLSearchParams(location.search).get('demo') === 'scene') setTimeout(() => { const lk = scene.lake; sceneTap(lk.x, lk.y); sceneTap(scene.trees[3].x + scene.trees[3].lean * scene.trees[3].s, scene.trees[3].y - 90 * scene.trees[3].s); flamingos[0].tap(); }, 600);
 if (new URLSearchParams(location.search).get('demo') === 'meat') setTimeout(() => { dropMeat(W * 0.5, 520); }, 600);
 
