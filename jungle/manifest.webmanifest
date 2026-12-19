@@ -3,7 +3,7 @@
   "short_name": "정글",
   "description": "바나나를 던져 주면 원숭이가 모여들고 호랑이가 지나가는 정글",
   "start_url": "./index.html",
-  "scope": "./",
+  "scope": "../",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",

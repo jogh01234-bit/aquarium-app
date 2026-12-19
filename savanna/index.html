@@ -177,25 +177,9 @@ let sfxN = 0, ambG = null, ambNext = 0;
 function ambInit() {
   if (ambG || !AC) return;
   const a = AC; ambG = a.createGain(); ambG.gain.value = 0; ambG.connect(master);
-  const L = a.sampleRate * 4, F = Math.floor(a.sampleRate * 0.4), x = new Float32Array(L + F);
-  let b = 0; for (let i = 0; i < x.length; i++) { b = (b + 0.03 * (Math.random() * 2 - 1)) / 1.03; x[i] = b * 6; }
-  const buf = a.createBuffer(1, L, a.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < L; i++) d[i] = i >= F ? x[i] : x[i] * (i / F) + x[L + i] * (1 - i / F);
-  const src = a.createBufferSource(), lp = a.createBiquadFilter(), wg = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
-  src.buffer = buf; src.loop = true; lp.type = AMB.windType ?? 'lowpass'; lp.frequency.value = AMB.windF; lp.Q.value = AMB.windQ ?? 0.5;
-  wg.gain.value = AMB.windV; lfo.frequency.value = 0.07; lg.gain.value = AMB.windV * 0.55; lfo.connect(lg); lg.connect(wg.gain);
-  src.connect(lp); lp.connect(wg); wg.connect(ambG); src.start(); lfo.start();
-  // 느린 화음 (네 박자쯤 길게 바뀐다)
-  const pad = a.createGain(), pl = a.createBiquadFilter(), tl = a.createOscillator(), tg = a.createGain();
-  pad.gain.value = AMB.padV; pl.type = 'lowpass'; pl.frequency.value = AMB.padF ?? 900;
-  tl.frequency.value = 0.09; tg.gain.value = AMB.padV * 0.4; tl.connect(tg); tg.connect(pad.gain);
-  pad.connect(pl); pl.connect(ambG); tl.start();
-  const oscs = [0, 1, 2, 3].map(i => { const o = a.createOscillator(); o.type = i === 3 ? 'triangle' : 'sine'; o.detune.value = (i - 1.5) * 4; o.connect(pad); o.start(); return o; });
-  let ci = 0; const setChord = () => { const ch = AMB.chords[ci++ % AMB.chords.length]; oscs.forEach((o, i) => o.frequency.setTargetAtTime(midi(ch[i]), a.currentTime, 2.5)); };
-  setChord(); setInterval(setChord, 14000);
+
   if (AMB.init) AMB.init(a, ambG);
   ambSync(); ambNext = a.currentTime + 3;
-  setInterval(ambTick, 1000);
 }
 function ambSync() { if (ambG) ambG.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.5); }
 // 잔잔한 멜로디: 오르골/칼림바 같은 음 몇 개가 드문드문 (작은 스피커에서도 들리도록 중고음)
@@ -211,7 +195,7 @@ function ambMelody() {
   }
   sfxN = keep; melNext = AC.currentTime + rand(5, 10);
 }
-setInterval(ambMelody, 700);function ambTick() {
+function ambTick() {
   if (!AC || muted || document.hidden || AC.currentTime < ambNext) return;
   try { AMB.event(AC); } catch (e) { }
   ambNext = AC.currentTime + rand(AMB.gap[0], AMB.gap[1]);
