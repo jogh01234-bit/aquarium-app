@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2f7a3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>정글 동물원</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2f7a3a; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
+  html.rot #stage { width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #clock { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); color: #fff; font: 800 clamp(34px, 12.7vmin, 76px)/1 sans-serif; text-align: right; text-shadow: 0 0 10px rgba(0, 30, 10, .8), 0 0 3px rgba(0, 30, 10, .9); pointer-events: none; }
+  #clock small { display: block; font-size: clamp(13px, 4vmin, 24px); font-weight: 700; margin-top: 6px; }
+  #snd { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); padding: 12px 20px; min-height: 24px; border-radius: 22px; background: rgba(255, 255, 255, .75); color: #123; font: 700 18px sans-serif; z-index: 2; user-select: none; }
+  #hint { position: absolute; left: 18px; bottom: 12px; color: #fff; font: 14px sans-serif; text-shadow: 0 1px 3px rgba(60, 30, 0, .7); pointer-events: none; transition: opacity 2s; }
+  #pick { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); display: flex; gap: 6px; z-index: 3; }
+  #pick a { padding: 10px 18px; border-radius: 22px; background: rgba(255, 255, 255, .75); color: #123; font: 700 17px sans-serif; text-decoration: none; }
+  #pick a.on { background: #2a8bd8; color: #fff; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="c"></canvas>
+<div id="pick"><a href="../">바다</a><a href="../savanna/">초원</a><a href="./" class="on">정글</a></div>
+<div id="clock"></div>
+<div id="snd"></div>
+<div id="hint">빈 곳을 누르면 바나나가 떨어져요 · 동물·폭포·연못·덩굴·나무를 누르면 반응해요</div>
+</div>
+<script>
+'use strict';
+const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+let seed = 1; const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+let W = 1000, H = 600, S = 1, DPR = 1, T = 0, night = 0, ROT = false;
+function fillPath(color, fn) { ctx.beginPath(); fn(); ctx.fillStyle = color; ctx.fill(); }
+function ell(x, y, rx, ry, rot = 0) { ctx.ellipse(x, y, Math.abs(rx) + 0.01, Math.abs(ry) + 0.01, rot, 0, TAU); }
+function taper(pts, w0, w1, color) {   // 점을 따라 굵기가 줄어드는 띠
+  const n = pts.length, L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    const w = lerp(w0, w1, i / (n - 1)) / 2;
+    L.push([pts[i][0] - dy * w, pts[i][1] + dx * w]); R.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
+  }
+  ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+  for (const q of L) ctx.lineTo(q[0], q[1]);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  const e = pts[n - 1]; ctx.beginPath(); ctx.arc(e[0], e[1], w1 / 2, 0, TAU); ctx.fill();
+}
+function blob(pts) {   // 점 사이를 곡선으로 이은 닫힌 모양
+  const n = pts.length, m = i => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2];
+  ctx.beginPath(); const s = m(0); ctx.moveTo(s[0], s[1]);
+  for (let i = 1; i <= n; i++) { const p = pts[i % n], q = m(i); ctx.quadraticCurveTo(p[0], p[1], q[0], q[1]); }
+  ctx.closePath();
+}
+function eye(x, y, r, blink = 0, lx = 0.25, ly = 0.05) {
+  ctx.save(); ctx.translate(x, y);
+  if (blink > 0.6) {
+    ctx.beginPath(); ctx.arc(0, -r * 0.2, r * 0.8, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.strokeStyle = '#2a1a22'; ctx.lineWidth = Math.max(1.5, r * 0.28); ctx.lineCap = 'round'; ctx.stroke();
+  } else {
+    ctx.scale(1, 1 - blink);
+    fillPath('#ffffff', () => ell(0, 0, r, r));
+    fillPath('#1d1a24', () => ell(r * lx, r * ly, r * 0.64, r * 0.68));
+    fillPath('#ffffff', () => ell(r * (lx + 0.22), r * (ly - 0.3), r * 0.25, r * 0.25));
+    fillPath('rgba(255,255,255,.8)', () => ell(r * (lx - 0.12), r * (ly + 0.3), r * 0.1, r * 0.1));
+  }
+  ctx.restore();
+}
+function happyEye(x, y, r) {   // ^ 모양 웃는 눈
+  ctx.beginPath(); ctx.arc(x, y + r * 0.3, r * 0.75, 1.15 * Math.PI, 1.85 * Math.PI);
+  ctx.strokeStyle = '#2a1a22'; ctx.lineWidth = Math.max(1.5, r * 0.3); ctx.lineCap = 'round'; ctx.stroke();
+}
+function smile(x, y, r, open = 0, color = '#3a1620') {
+  if (open > 0.1) { fillPath(color, () => ell(x, y + r * 0.2, r * 0.6, r * 0.55 * open + r * 0.15)); return; }
+  ctx.beginPath(); ctx.arc(x, y, r, 0.18 * Math.PI, 0.82 * Math.PI);
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.6, r * 0.32); ctx.lineCap = 'round'; ctx.stroke();
+}
+const cheek = (x, y, r) => fillPath('rgba(255,110,140,.45)', () => ell(x, y, r, r * 0.6));
+
+let AC = null, master = null, noiseBuf = null, muted = false;
+function audio() {
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    AC = new C(); master = AC.createGain(); master.gain.value = 0.6; loadClips();
+    const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination); ambInit();
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+// f0 → f1 로 미끄러지는 음 하나
+function tone(f0, f1, dur, o = {}) {
+  const a = audio(); if (!a || muted) return; sfxN++;
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), g = a.createGain();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * (o.bend ?? 1));
+  if (o.vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t0); l.stop(t0 + dur + 0.05); }
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.01, dur * 0.5);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g); g.connect(master); osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+// 쉬익, 퓨슉 같은 바람/물 소리
+function noise(dur, o = {}) {
+  const a = audio(); if (!a || muted) return; sfxN++;
+  if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = noiseBuf; src.loop = true; f.type = o.filter ?? 'bandpass'; f.Q.value = o.q ?? 1;
+  f.frequency.setValueAtTime(o.f0 ?? 1000, t0); if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t0 + dur);
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.005, dur * 0.5);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.05);
+}
+// 목소리: 톱니파를 입·목 모양(포먼트) 필터로 걸러 울음소리처럼 만든다
+// fm: [[중심 주파수, Q, 세기, 끝 주파수]...]  growl: [떨림 속도, 깊이(0.5 이하)]
+function voice(f0, f1, dur, o = {}) {
+  const a = audio(); if (!a || muted) return; sfxN++;
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), env = a.createGain();
+  osc.type = o.type ?? 'sawtooth';
+  osc.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * (o.bend ?? 1));
+  if (o.vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t0); l.stop(t0 + dur + 0.1); }
+  for (const [fq, q, gn, fq2] of (o.fm ?? [[800, 4, 1]])) {
+    const bp = a.createBiquadFilter(), bg = a.createGain(); bp.type = 'bandpass'; bp.Q.value = q;
+    bp.frequency.setValueAtTime(fq, t0); if (fq2) bp.frequency.exponentialRampToValueAtTime(fq2, t0 + dur);
+    bg.gain.value = gn * 4; osc.connect(bp); bp.connect(bg); bg.connect(env);
+  }
+  let node = env;
+  if (o.growl) { const am = a.createGain(), l = a.createOscillator(), lg = a.createGain(); am.gain.value = 1 - o.growl[1]; l.frequency.value = o.growl[0]; lg.gain.value = o.growl[1]; l.connect(lg); lg.connect(am.gain); l.start(t0); l.stop(t0 + dur + 0.1); env.connect(am); node = am; }
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.02, dur * 0.5);
+  env.gain.setValueAtTime(0.0001, t0); env.gain.exponentialRampToValueAtTime(v, t0 + at); env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  node.connect(master); osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+// ───────── 진짜 동물 녹음 (sounds 폴더). 파일이 없거나 아직 못 불러왔으면 합성음으로 대신한다 ─────────
+const CLIPS = {};
+const clipBuf = {}; let clipsLoading = false;
+function loadClips() {
+  if (clipsLoading || !AC) return; clipsLoading = true;
+  for (const names of Object.values(CLIPS)) for (const n of names) fetch('../sounds/' + n + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => AC.decodeAudioData(b)).then(buf => { clipBuf[n] = buf; }).catch(() => { });
+}
+function playClip(key, o = {}) {
+  const names = (CLIPS[key] || []).filter(n => clipBuf[n]); if (!names.length) return false;
+  const a = audio(); if (!a || muted) return true; sfxN++;
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = clipBuf[names[Math.floor(Math.random() * names.length)]]; src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08); g.gain.value = o.vol ?? 0.9;
+  src.connect(g); g.connect(master); src.start(); return true;
+}const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+function arp(notes, step, o = {}) { notes.forEach((n, i) => tone(midi(n), midi(n), o.dur ?? 0.25, Object.assign({ type: 'triangle', vol: 0.2 }, o, { at: (o.at ?? 0) + i * step }))); }
+function bubbles(n, at = 0, spread = 0.5) { for (let i = 0; i < n; i++) { const f = rand(350, 750); tone(f, f * 2.6, 0.08, { at: at + Math.random() * spread, vol: 0.16 }); } }
+function sparkle(n, at = 0) { for (let i = 0; i < n; i++) { const f = midi(84 + [0, 4, 7, 12, 16][i % 5]); tone(f, f, 0.2, { at: at + i * 0.06, vol: 0.07 }); } }
+
+// ───────── 배경음: 파일 없이 만드는 잔잔한 배경 (바람·물 바탕 + 느린 화음 + 가끔 자연 소리). '소리 켜짐/꺼짐' 버튼으로 같이 끄고 켠다 ─────────
+let sfxN = 0, ambG = null, ambNext = 0;
+function ambInit() {
+  if (ambG || !AC) return;
+  const a = AC; ambG = a.createGain(); ambG.gain.value = 0; ambG.connect(master);
+  const L = a.sampleRate * 4, F = Math.floor(a.sampleRate * 0.4), x = new Float32Array(L + F);
+  let b = 0; for (let i = 0; i < x.length; i++) { b = (b + 0.03 * (Math.random() * 2 - 1)) / 1.03; x[i] = b * 6; }
+  const buf = a.createBuffer(1, L, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < L; i++) d[i] = i >= F ? x[i] : x[i] * (i / F) + x[L + i] * (1 - i / F);
+  const src = a.createBufferSource(), lp = a.createBiquadFilter(), wg = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+  src.buffer = buf; src.loop = true; lp.type = AMB.windType ?? 'lowpass'; lp.frequency.value = AMB.windF; lp.Q.value = AMB.windQ ?? 0.5;
+  wg.gain.value = AMB.windV; lfo.frequency.value = 0.07; lg.gain.value = AMB.windV * 0.55; lfo.connect(lg); lg.connect(wg.gain);
+  src.connect(lp); lp.connect(wg); wg.connect(ambG); src.start(); lfo.start();
+  // 느린 화음 (네 박자쯤 길게 바뀐다)
+  const pad = a.createGain(), pl = a.createBiquadFilter(), tl = a.createOscillator(), tg = a.createGain();
+  pad.gain.value = AMB.padV; pl.type = 'lowpass'; pl.frequency.value = AMB.padF ?? 900;
+  tl.frequency.value = 0.09; tg.gain.value = AMB.padV * 0.4; tl.connect(tg); tg.connect(pad.gain);
+  pad.connect(pl); pl.connect(ambG); tl.start();
+  const oscs = [0, 1, 2, 3].map(i => { const o = a.createOscillator(); o.type = i === 3 ? 'triangle' : 'sine'; o.detune.value = (i - 1.5) * 4; o.connect(pad); o.start(); return o; });
+  let ci = 0; const setChord = () => { const ch = AMB.chords[ci++ % AMB.chords.length]; oscs.forEach((o, i) => o.frequency.setTargetAtTime(midi(ch[i]), a.currentTime, 2.5)); };
+  setChord(); setInterval(setChord, 14000);
+  if (AMB.init) AMB.init(a, ambG);
+  ambSync(); ambNext = a.currentTime + 3;
+  setInterval(ambTick, 1000);
+}
+function ambSync() { if (ambG) ambG.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.5); }
+// 잔잔한 멜로디: 오르골/칼림바 같은 음 몇 개가 드문드문 (작은 스피커에서도 들리도록 중고음)
+let melI = 3, melNext = 0;
+function ambMelody() {
+  if (!AC || muted || document.hidden || AC.currentTime < melNext || !AMB.scale) return;
+  const n = 2 + Math.floor(Math.random() * 3), sc = AMB.scale, keep = sfxN;
+  for (let i = 0; i < n; i++) {
+    melI = Math.max(0, Math.min(sc.length - 1, melI + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+    const f = midi(sc[melI]), at = i * rand(0.55, 0.9), v = AMB.melV ?? 0.07;
+    tone(f, f, 2.2, { at, vol: v, att: 0.012, type: AMB.melType ?? 'sine' });
+    tone(f * 2, f * 2, 0.9, { at, vol: v * 0.25, att: 0.01 });
+  }
+  sfxN = keep; melNext = AC.currentTime + rand(5, 10);
+}
+setInterval(ambMelody, 700);function ambTick() {
+  if (!AC || muted || document.hidden || AC.currentTime < ambNext) return;
+  try { AMB.event(AC); } catch (e) { }
+  ambNext = AC.currentTime + rand(AMB.gap[0], AMB.gap[1]);
+}
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else if (!muted) AC.resume(); });
+// 터치했는데 아무 소리도 안 났다면 작은 소리를 하나 낸다 (모든 터치에 소리가 나도록)
+let sfxMark = 0;
+cv.addEventListener('pointerdown', () => { sfxMark = sfxN; }, true);
+cv.addEventListener('pointerdown', () => { setTimeout(() => { if (sfxN === sfxMark) AMB.tap(); }, 0); });
+
+
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+muted = store.get('jgMute') === '1';
+const K = '#2a1a22';
+const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixc = (a, b, t) => { const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const bez = (p0, c, p2, s) => [(1 - s) * (1 - s) * p0[0] + 2 * s * (1 - s) * c[0] + s * s * p2[0], (1 - s) * (1 - s) * p0[1] + 2 * s * (1 - s) * c[1] + s * s * p2[1]];
+const curve = (p0, c, p2, n = 8) => Array.from({ length: n + 1 }, (_, i) => bez(p0, c, p2, i / n));
+function rr(x, y, w, h, r, col) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); }
+function leg(x, top, len, w, ang, col, hoof) { ctx.save(); ctx.translate(x, top); ctx.rotate(ang); rr(-w / 2, 0, w, len, w * 0.45, col); if (hoof) rr(-w / 2, len - w * 0.5, w, w * 0.5, w * 0.25, hoof); ctx.restore(); }
+const sw = (b, off) => Math.sin(b.walk + off) * 0.5 * b.mv;
+function clipFill(drawBody, fn) { drawBody(); ctx.save(); ctx.clip(); fn(); ctx.restore(); }
+
+// ───────── 반짝이·먼지·고기 부스러기 ─────────
+const P = [];
+function spawn(type, x, y, o = {}) { P.push(Object.assign({ type, x, y, vx: 0, vy: 0, life: 0, max: 1.2, r: 8, rot: 0, vr: 0, drag: 0.92 }, o)); }
+function burst(type, x, y, n, sp, o = {}) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(sp * 0.4, sp); spawn(type, x, y, Object.assign({}, o, { vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: (o.r ?? 8) * rand(0.7, 1.25), rot: rand(0, TAU), vr: rand(-3, 3), max: (o.max ?? 1.2) * rand(0.8, 1.2) })); } }
+function updParticles(dt) {
+  for (let i = P.length - 1; i >= 0; i--) {
+    const p = P[i]; p.life += dt; const k = Math.pow(p.drag, dt * 60); p.vx *= k; p.vy *= k;
+    if (p.type === 'heart' || p.type === 'note') p.vy -= 25 * dt;
+    if (p.type === 'leaf' || p.type === 'feather') { p.vy += 55 * dt; p.vx += Math.sin(p.life * 6 + p.rot) * 140 * dt; }
+    if (p.type === 'puff') { p.r += dt * 16; p.vy -= 6 * dt; }
+    if (p.type === 'ring') p.r += dt * 110;
+    if (p.type === 'crumb' || p.type === 'drop') p.vy += 420 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    if (p.life >= p.max) P.splice(i, 1);
+  }
+}
+function drawParticle(p) {
+  const a = clamp(1 - p.life / p.max, 0, 1) * Math.min(1, p.life * 8);
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(p.x, p.y); ctx.rotate(p.rot); const r = p.r;
+  switch (p.type) {
+    case 'heart': ctx.beginPath(); ctx.moveTo(0, r * 0.9); ctx.bezierCurveTo(-r * 1.4, -r * 0.1, -r * 0.7, -r * 1.2, 0, -r * 0.45); ctx.bezierCurveTo(r * 0.7, -r * 1.2, r * 1.4, -r * 0.1, 0, r * 0.9); ctx.fillStyle = p.c ?? '#ff6f9a'; ctx.fill(); break;
+    case 'star': ctx.beginPath(); for (let i = 0; i < 4; i++) { const an = i / 4 * TAU; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); ctx.quadraticCurveTo(0, 0, Math.cos(an + TAU / 4) * r, Math.sin(an + TAU / 4) * r); } ctx.fillStyle = p.c ?? '#fff59a'; ctx.fill(); break;
+    case 'ring': ctx.beginPath(); ell(0, 0, r, r * 0.55); ctx.strokeStyle = p.c ?? '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); break;
+    case 'puff': fillPath(p.c ?? 'rgba(225,190,130,.75)', () => ell(0, 0, r, r * 0.8)); break;
+    case 'crumb': fillPath(p.c ?? '#c4343f', () => ell(0, 0, r, r * 0.8)); break;
+    case 'leaf': fillPath(p.c ?? '#7db043', () => ell(0, 0, r, r * 0.45)); break;
+    case 'feather': fillPath(p.c ?? '#ff9bb3', () => ell(0, 0, r * 1.3, r * 0.4)); break;
+    case 'drop': fillPath('#8fdcff', () => ell(0, 0, r * 0.7, r)); break;
+    case 'bang': ctx.rotate(-p.rot); fillPath('#ffffff', () => { ctx.rect(-3, -r * 1.4, 6, r * 1.1); }); fillPath('#ffffff', () => ell(0, 0, 3.5, 3.5)); ctx.strokeStyle = '#7a4a10'; ctx.lineWidth = 1; break;
+  }
+  ctx.restore();
+}
+
+
+// ───────── 소리 ─────────
+const SFX = {
+  monkey: () => { for (let i = 0; i < 4; i++) voice(650 + i * 70, 1000 + i * 60, 0.11, { at: i * 0.14, vol: 0.2, vib: [28, 40], fm: [[1200, 5, 1], [2600, 6, 0.6]] }); voice(900, 450, 0.45, { at: 0.65, vol: 0.2, vib: [14, 40], fm: [[1100, 5, 1], [2400, 6, 0.5]] }); },
+  scare: () => { for (let i = 0; i < 6; i++) voice(1000 + (i % 2) * 300, 1500, 0.1, { at: i * 0.1, vol: 0.2, vib: [30, 60], fm: [[1500, 5, 1], [2900, 6, 0.6]] }); },
+  sloth: () => { tone(900, 1250, 0.8, { vol: 0.12, att: 0.2, vib: [6, 30] }); tone(1200, 900, 0.9, { at: 0.95, vol: 0.1, att: 0.2, vib: [6, 30] }); },
+  parrot: () => { for (const [at, a, b] of [[0, 1000, 1700], [0.2, 1700, 900]]) voice(a, b, 0.17, { at, vol: 0.2, growl: [55, 0.4], fm: [[1800, 6, 1], [3200, 6, 0.6]] }); voice(600, 850, 0.14, { at: 0.55, vol: 0.18, fm: [[1500, 6, 1]] }); voice(850, 520, 0.2, { at: 0.72, vol: 0.18, fm: [[1500, 6, 1]] }); },
+  tiger: () => { voice(120, 190, 0.35, { vol: 0.45, att: 0.1, growl: [28, 0.45], fm: [[400, 3, 1], [850, 4, 0.8], [1600, 5, 0.4]] }); voice(190, 70, 1.3, { at: 0.35, vol: 0.45, growl: [28, 0.45], fm: [[380, 3, 1], [800, 4, 0.7], [1500, 5, 0.3]] }); noise(1.3, { filter: 'lowpass', f0: 1000, f1: 240, vol: 0.25, att: 0.15 }); },
+  frog: () => { for (let i = 0; i < 3; i++) voice(250 + i * 15, 190, 0.14, { at: i * 0.18, vol: 0.28, growl: [55, 0.5], fm: [[520, 5, 1], [1100, 6, 0.5]] }); },
+  capy: () => { tone(1300, 1900, 0.12, { vol: 0.14, vib: [30, 60] }); tone(1500, 2100, 0.12, { at: 0.18, vol: 0.14 }); voice(150, 120, 0.25, { at: 0.4, vol: 0.2, fm: [[350, 4, 1]] }); },
+  bat: () => { for (let i = 0; i < 6; i++) tone(5200 + i * 200, 8000, 0.05, { at: i * 0.07, vol: 0.09 }); },
+  croc: () => { noise(0.7, { filter: 'highpass', f0: 3500, q: 0.7, vol: 0.18, att: 0.05 }); voice(62, 48, 1.1, { at: 0.5, vol: 0.4, growl: [24, 0.45], fm: [[150, 3, 1], [380, 4, 0.6]] }); },
+  snap: () => { noise(0.05, { f0: 1200, q: 2, vol: 0.3 }); tone(160, 90, 0.08, { type: 'square', vol: 0.08 }); },
+  splash: () => { noise(0.45, { f0: 1400, f1: 500, q: 0.8, vol: 0.22 }); bubbles(4, 0.05, 0.4); },
+  rustle: () => { noise(0.6, { f0: 3200, f1: 1800, q: 0.6, vol: 0.14, att: 0.08 }); for (const at of [0.15, 0.3]) tone(2100, 2900, 0.07, { at, vol: 0.08 }); },
+  plop: () => { tone(520, 160, 0.12, { vol: 0.25 }); noise(0.08, { f0: 900, q: 1, vol: 0.12 }); },
+  chomp: () => { noise(0.05, { f0: 750, q: 3, vol: 0.28 }); tone(190, 120, 0.06, { type: 'square', vol: 0.05 }); },
+  happy: () => { voice(700, 1100, 0.15, { vol: 0.2, vib: [20, 40], fm: [[1200, 5, 1], [2600, 6, 0.6]] }); sparkle(3, 0.15); },
+  fall: () => { noise(0.9, { f0: 2500, f1: 1500, q: 0.5, vol: 0.2, att: 0.1 }); bubbles(3, 0.1, 0.6); },
+  twinkle: () => { sparkle(6, 0); },
+  swing: () => { noise(0.35, { f0: 1500, f1: 700, q: 0.8, vol: 0.12, att: 0.05 }); tone(300, 220, 0.2, { vol: 0.06 }); },
+};
+const AMB = {
+  scale: [64,67,69,71,74,76,79,81], melV: 0.08, melType: 'triangle',
+  windF: 520, windQ: 0.6, windV: 0.06, padV: 0.014, padF: 850, gap: [2.2, 5],
+  chords: [[52, 59, 64, 67], [48, 55, 60, 64], [50, 57, 62, 66], [47, 54, 59, 63]],
+  init(a, g) {
+    const nb = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), gg = a.createGain(); s.buffer = nb; s.loop = true; f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = 0.4; gg.gain.value = 0; s.connect(f); f.connect(gg); gg.connect(g); s.start(); rainG = gg;
+  },
+  event() {
+    const r = Math.random();
+    if (night < 0.5 && rain < 0.2) {
+      if (r < 0.5) { const f = rand(2400, 3400), n = 3 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) tone(f + (i % 2) * 300, f * 1.25, 0.06, { at: i * 0.09, vol: 0.032, vib: [30, 80] }); }
+      else if (r < 0.75) { tone(rand(1200, 1500), 900, 0.07, { vol: 0.04 }); tone(rand(1200, 1500), 850, 0.07, { at: 0.18, vol: 0.035 }); }
+      else if (r < 0.9) { for (let i = 0; i < 2; i++) voice(240, 200, 0.12, { at: i * 0.16, vol: 0.05, growl: [55, 0.5], fm: [[520, 5, 1], [1100, 6, 0.5]] }); }
+      else { for (let i = 0; i < 3; i++) tone(rand(700, 800) + i * 90, 1100, 0.1, { at: i * 0.13, vol: 0.03 }); }
+    } else {
+      if (r < 0.6) { for (let i = 0; i < 8; i++) tone(4100, 4100, 0.035, { at: i * 0.07, vol: 0.02 }); }
+      else if (r < 0.9) { for (let i = 0; i < 3 + Math.floor(Math.random() * 3); i++) voice(250 + i * 12, 190, 0.12, { at: i * 0.17, vol: 0.06, growl: [55, 0.5], fm: [[520, 5, 1], [1100, 6, 0.5]] }); }
+      else { for (const at of [0, 0.55]) tone(380, 320, 0.4, { at, vol: 0.045, att: 0.1 }); }
+    }
+    if (rain > 0.2 && Math.random() < 0.5) tone(rand(1200, 1700), 900, 0.05, { vol: 0.04 });
+  },
+  tap() { tone(330, 200, 0.12, { type: 'triangle', vol: 0.2 }); noise(0.05, { f0: 900, q: 2, vol: 0.1 }); }
+};
+
+// ───────── 정글 장면 ─────────
+const HZ = 372, GY0 = 462, GY1 = 580;
+let scene = null, layerBack = null, layerNight = -1, rain = 0, rainT = rand(70, 130), rainG = null;
+const sm = v => v * v * (3 - 2 * v);
+const flies = [], bflies = [];
+function leafShape(x, y, len, ang, c1, c2, wid = 0.28) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  fillPath(c1, () => { ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.45, -len * wid, len, 0); ctx.quadraticCurveTo(len * 0.45, len * wid, 0, 0); });
+  ctx.strokeStyle = c2; ctx.lineWidth = Math.max(1.2, len * 0.025); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len * 0.92, 0); ctx.stroke();
+  ctx.restore();
+}
+function buildScene() {
+  const old = scene; seed = 11; const perches = [], trunks = [], rocks = [], ferns = [], flowers = [], vines = [], far = [];
+  const TR = [
+    { x: 0.2, w: 44, br: [[300, 1, 170, 38], [215, -1, 120, 30], [385, -1, 110, 24]] },
+    { x: 0.5, w: 40, br: [[255, -1, 150, 34], [345, 1, 150, 28], [180, 1, 110, 22]] },
+    { x: 0.83, w: 44, br: [[290, -1, 160, 34], [205, 1, 100, 24], [392, -1, 110, 20]] },
+  ];
+  TR.forEach((tr, ti) => {
+    const tx = W * tr.x, br = [];
+    for (const [by, dir, len, rise] of tr.br) {
+      const ex = tx + dir * len, ey = by - rise, c = [tx + dir * len * 0.5, by - rise - 8];
+      br.push({ x0: tx, y0: by, c, ex, ey });
+      for (const u of [0.5, 0.85]) { const p = bez([tx, by], c, [ex, ey], u); if (p[0] > 40 && p[0] < W - 40) perches.push({ x: p[0], y: p[1] - 7, u, used: null, tree: ti, by }); }
+    }
+    trunks.push({ x: tx, w: tr.w, lean: (srand() - 0.5) * 30, br });
+  });
+  if (old) perches.forEach((p, i) => { if (old.perches[i]) p.used = old.perches[i].used; });
+  for (let i = 0; i < 12; i++) far.push({ x: (i + srand() * 0.6) / 12 * W, h: 150 + srand() * 140, w: 12 + srand() * 12, c: srand() });
+  for (let i = 0; i < 14; i++) rocks.push({ x: srand() * W, y: GY0 + 8 + srand() * 100, s: 0.5 + srand() * 0.8 });
+  for (let i = 0; i < 26; i++) ferns.push({ x: srand() * W, y: HZ + 40 + srand() * (H - HZ - 40), s: 0.6 + srand() * 0.8, a: srand() });
+  for (let i = 0; i < 30; i++) flowers.push({ x: srand() * W, y: GY0 + srand() * (H - GY0 - 6), c: ['#ff7aa8', '#ffd24a', '#fff', '#ff9a4a', '#b78cff'][Math.floor(srand() * 5)], r: 2.5 + srand() * 3 });
+  for (const f of [0.06, 0.34, 0.62, 0.92]) vines.push({ x: W * f + (srand() - 0.5) * 30, len: 150 + srand() * 130, ph: srand() * 9, kick: 0 });
+  const pond = { x: W * 0.66, y: 526, rx: W * 0.15, ry: 30 };
+  const pads = [[-0.55, 0.15], [-0.2, 0.45], [0.25, 0.25], [0.58, 0.05], [0.05, -0.35]].map(([fx, fy]) => ({ x: pond.x + fx * pond.rx, y: pond.y + fy * pond.ry, used: null }));
+  if (old) pads.forEach((p, i) => { p.used = old.pads[i]?.used ?? null; });
+  const fall = { x: W * 0.1, top: 120, bot: HZ + 26, w: 56 };
+  scene = { perches, trunks, rocks, ferns, flowers, vines, far, pond, pads, fall };
+  if (!flies.length) for (let i = 0; i < 26; i++) flies.push({ x: rand(0, 1), y: rand(0.3, 0.95), sp: rand(0.5, 1.4), ph: rand(0, 9), gx: null, gy: null });
+}
+function drawBackLayer() {
+  const n = night, dusk = Math.sin(clamp(n, 0, 1) * Math.PI);
+  const g = ctx.createLinearGradient(0, 0, 0, HZ + 20); g.addColorStop(0, mixc('#7fd0c0', '#0a1c2c', n)); g.addColorStop(1, mixc(mixc('#e6f6c8', '#173f3c', n), '#ffb870', dusk * 0.4));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, HZ + 24);
+  if (n > 0.4) { ctx.globalAlpha = clamp((n - 0.4) * 2, 0, 1); fillPath('#fdf6d8', () => ell(W * 0.3, 70, 28, 28)); fillPath('#e9e0b8', () => ell(W * 0.3 - 8, 64, 6, 6)); ctx.globalAlpha = 1; }
+  // 먼 숲
+  for (const f of scene.far) {
+    const col = mixc(mixc('#6fb596', '#8fcba6', f.c), '#0d2b33', n * 0.85);
+    taper([[f.x, HZ + 20], [f.x + 4, HZ - f.h * 0.5], [f.x, HZ - f.h]], f.w, f.w * 0.6, mixc(col, '#3c5a4a', 0.35));
+    fillPath(col, () => ell(f.x, HZ - f.h, 52 + f.c * 20, 24)); fillPath(mixc(col, '#ffffff', 0.12), () => ell(f.x - 8, HZ - f.h - 6, 36, 13));
+  }
+  // 빛줄기
+  if (n < 0.7) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const [x, w] of [[0.3, 90], [0.46, 60], [0.74, 100], [0.9, 50]]) { const gx = ctx.createLinearGradient(W * x, 0, W * x + 120, HZ); gx.addColorStop(0, `rgba(255,248,190,${0.2 * (1 - n)})`); gx.addColorStop(1, 'rgba(255,248,190,0)'); ctx.fillStyle = gx; ctx.beginPath(); ctx.moveTo(W * x, 0); ctx.lineTo(W * x + w, 0); ctx.lineTo(W * x + w + 150, HZ + 40); ctx.lineTo(W * x + 40, HZ + 40); ctx.closePath(); ctx.fill(); } ctx.restore(); }
+  const mist = ctx.createLinearGradient(0, HZ - 60, 0, HZ + 40); mist.addColorStop(0, 'rgba(255,255,255,0)'); mist.addColorStop(0.6, `rgba(230,250,240,${0.45 * (1 - n * 0.7)})`); mist.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = mist; ctx.fillRect(0, HZ - 60, W, 100);
+  // 폭포 절벽
+  const fl = scene.fall, cx = fl.x;
+  fillPath(mixc('#6f7d6c', '#17262c', n * 0.8), () => { ctx.moveTo(cx - 110, HZ + 30); ctx.quadraticCurveTo(cx - 100, fl.top + 30, cx - 70, fl.top + 6); ctx.lineTo(cx + 70, fl.top + 6); ctx.quadraticCurveTo(cx + 104, fl.top + 40, cx + 112, HZ + 30); ctx.closePath(); });
+  fillPath(mixc('#8c9b86', '#1f3238', n * 0.8), () => { ctx.moveTo(cx - 100, HZ + 30); ctx.quadraticCurveTo(cx - 92, fl.top + 36, cx - 66, fl.top + 14); ctx.lineTo(cx - 40, fl.top + 14); ctx.quadraticCurveTo(cx - 62, fl.top + 100, cx - 60, HZ + 30); ctx.closePath(); });
+  fillPath(mixc('#4f9a45', '#12331f', n * 0.8), () => ell(cx - 30, fl.top + 4, 60, 14)); fillPath(mixc('#66b254', '#1a4228', n * 0.8), () => ell(cx + 36, fl.top + 2, 50, 12));
+  // 땅
+  const gg = ctx.createLinearGradient(0, HZ, 0, H); gg.addColorStop(0, mixc('#6fa24a', '#16352c', n * 0.8)); gg.addColorStop(0.5, mixc('#4d8838', '#10281f', n * 0.8)); gg.addColorStop(1, mixc('#3a6e2d', '#0a1d18', n * 0.8)); ctx.fillStyle = gg; ctx.fillRect(0, HZ + 16, W, H - HZ);
+  fillPath(mixc('#8dc067', '#1a3d2e', n * 0.7), () => ell(W * 0.35, HZ + 36, W * 0.36, 16));
+  // 폭포 아래 작은 못
+  fillPath(mixc('#5bc3cb', '#123a4a', n * 0.8), () => ell(cx, HZ + 30, 120, 16)); fillPath('rgba(255,255,255,.35)', () => ell(cx, HZ + 28, 70, 5));
+  // 줄기와 가지
+  for (const tr of scene.trunks) {
+    const tx = tr.x, base = '#5d3d25', hi = '#7b5333';
+    const pts = curve([tx, GY0 - 6], [tx + tr.lean * 0.5, 250], [tx + tr.lean, -30], 10);
+    taper(pts, tr.w * 1.3, tr.w * 0.8, mixc(base, '#0a1612', n * 0.7)); taper(pts.map(p => [p[0] - tr.w * 0.18, p[1]]), tr.w * 0.38, tr.w * 0.22, mixc(hi, '#16282a', n * 0.7));
+    for (let k = 0; k < 9; k++) { const yy = 80 + k * 42, xx = bez([tx, GY0 - 6], [tx + tr.lean * 0.5, 250], [tx + tr.lean, -30], (GY0 - yy) / (GY0 + 30))[0]; ctx.strokeStyle = mixc('#3e2616', '#050a0c', n * 0.7); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xx - 8, yy); ctx.quadraticCurveTo(xx, yy + 10, xx + 8, yy + 2); ctx.stroke(); }
+    fillPath(mixc(base, '#0a1612', n * 0.7), () => { ctx.moveTo(tx - tr.w * 0.9, GY0 + 6); ctx.quadraticCurveTo(tx - 6, GY0 - 40, tx - 4, GY0 - 60); ctx.lineTo(tx + 6, GY0 - 60); ctx.quadraticCurveTo(tx + 8, GY0 - 40, tx + tr.w * 0.9, GY0 + 6); ctx.closePath(); });
+    for (const b of tr.br) {
+      taper(curve([b.x0, b.y0], b.c, [b.ex, b.ey], 8), 24, 8, mixc('#654329', '#0c1612', n * 0.7));
+      for (const [dx, dy, r] of [[0, 0, 26], [-18, 8, 18], [16, -8, 20]]) fillPath(mixc('#3f8a3e', '#0f3022', n * 0.8), () => ell(b.ex + dx, b.ey + dy, r * 1.2, r * 0.7));
+      fillPath(mixc('#62b04e', '#17402a', n * 0.8), () => ell(b.ex + 4, b.ey - 6, 20, 9));
+    }
+  }
+  // 연못
+  const pd = scene.pond; fillPath(mixc('#7a6a45', '#1d2a22', n * 0.7), () => ell(pd.x, pd.y + 4, pd.rx + 14, pd.ry + 8));
+  const wg = ctx.createLinearGradient(0, pd.y - pd.ry, 0, pd.y + pd.ry); wg.addColorStop(0, mixc('#7fdfd8', '#14485a', n * 0.8)); wg.addColorStop(1, mixc('#2f9aa8', '#0c2d40', n * 0.8)); fillPath(wg, () => ell(pd.x, pd.y, pd.rx, pd.ry));
+  for (let i = 0; i < 8; i++) fillPath('rgba(255,255,255,.35)', () => ell(pd.x - pd.rx * 0.7 + i * pd.rx * 0.2, pd.y - 8 + (i % 3) * 8, 20 + (i % 4) * 6, 1.8));
+  for (const p of scene.pads) { fillPath(mixc('#3f9a45', '#0f3a24', n * 0.8), () => ell(p.x, p.y, 22, 7)); fillPath(mixc('#5fbf55', '#17502f', n * 0.8), () => ell(p.x - 2, p.y - 1, 17, 5)); }
+  fillPath('#ff9fc8', () => ell(scene.pads[1].x + 10, scene.pads[1].y - 5, 5, 3)); fillPath('#fff', () => ell(scene.pads[3].x + 6, scene.pads[3].y - 5, 4, 3));
+  // 바위, 고사리, 꽃
+  for (const r of scene.rocks) { fillPath(mixc('#7b8678', '#16242a', n * 0.8), () => ell(r.x, r.y, 36 * r.s, 16 * r.s)); fillPath(mixc('#98a595', '#223338', n * 0.8), () => ell(r.x - 6 * r.s, r.y - 5 * r.s, 22 * r.s, 8 * r.s)); fillPath(mixc('#58a042', '#12331f', n * 0.8), () => ell(r.x + 8 * r.s, r.y - 9 * r.s, 18 * r.s, 5 * r.s)); }
+  for (const f of scene.ferns) for (let k = -2; k <= 2; k++) leafShape(f.x, f.y, 40 * f.s, -Math.PI / 2 + k * 0.5, mixc(f.a < 0.5 ? '#4f9a3c' : '#68b04a', '#10301f', n * 0.8), mixc('#2d6a2c', '#0b2018', n * 0.8), 0.18);
+  for (const f of scene.flowers) fillPath(f.c, () => ell(f.x, f.y, f.r, f.r));
+  // 천장 잎사귀
+  for (let i = 0; i < 22; i++) { const x = (i + 0.5) / 22 * W; fillPath(mixc(i % 2 ? '#2f7a3a' : '#3f9444', '#0b2a1d', n * 0.8), () => ell(x, 8 + (i % 3) * 8, 56, 34)); }
+  for (let i = 0; i < 16; i++) leafShape((i + 0.3) / 16 * W, 20 + (i % 3) * 8, 70 + (i % 4) * 14, Math.PI / 2 + (i % 2 ? 0.5 : -0.5) * (0.4 + (i % 3) * 0.2), mixc(i % 2 ? '#3f9444' : '#56ab4c', '#0b2a1d', n * 0.8), mixc('#256a30', '#08181a', n * 0.8), 0.22);
+}
+function makeLayer(fn) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const keep = ctx; ctx = c.getContext('2d'); ctx.setTransform(S, 0, 0, S, 0, 0); fn(); ctx = keep; return c; }
+function drawVine(v, t) {
+  const pts = []; for (let j = 0; j <= 9; j++) { const s = j / 9; pts.push([v.x + Math.sin(t * 1.1 + v.ph + s * 2) * 6 * s * s + v.kick * Math.sin(t * 9 - s * 4) * s * 14, -6 + v.len * s]); }
+  taper(pts, 7, 4, '#3d7a33'); for (let j = 2; j <= 9; j += 2) { const p = pts[j]; leafShape(p[0], p[1], 20, j % 4 ? 0.4 : Math.PI - 0.4, '#5fb04a', '#2f6a2c'); }
+  const e = pts[9]; fillPath('#ff7aa8', () => ell(e[0], e[1] + 4, 5, 5));
+}
+function drawFall(t) {
+  const fl = scene.fall, a = 1 - night * 0.5;
+  ctx.save(); ctx.globalAlpha = a;
+  fillPath('rgba(235,252,255,.75)', () => { ctx.moveTo(fl.x - fl.w / 2, fl.top + 6); ctx.lineTo(fl.x + fl.w / 2, fl.top + 6); ctx.lineTo(fl.x + fl.w / 2 - 4, fl.bot); ctx.lineTo(fl.x - fl.w / 2 + 4, fl.bot); ctx.closePath(); });
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) { const x = fl.x - fl.w / 2 + 6 + i * (fl.w - 12) / 6, o = ((t * 1.3 + i * 0.37) % 1); ctx.beginPath(); ctx.moveTo(x, fl.top + 10 + o * (fl.bot - fl.top) * 0.7); ctx.lineTo(x, fl.top + 10 + o * (fl.bot - fl.top) * 0.7 + 40); ctx.stroke(); }
+  for (let i = 0; i < 5; i++) fillPath('rgba(255,255,255,.6)', () => ell(fl.x + Math.sin(t * 2 + i * 1.7) * 30, fl.bot + 4 + Math.sin(t * 3 + i) * 3, 22 + (i % 3) * 6, 8));
+  ctx.restore();
+}
+function drawFront(t) {   // 맨 앞의 큰 잎사귀 (살랑살랑)
+  const sw = Math.sin(t * 0.9) * 0.05;
+  for (const [x, y, a, c] of [[-10, H + 6, -1.0, 0], [60, H + 14, -1.3, 1], [W + 10, H + 6, -2.1, 0], [W - 60, H + 14, -1.85, 1], [-8, 10, 0.9, 1], [W + 8, 12, 2.2, 0]])
+    leafShape(x, y, 190, a + sw * (c ? 1 : -1), c ? '#2f8a3a' : '#3f9e45', '#1c5a2a', 0.22);
+  for (const [x, y, a] of [[-6, H + 8, -0.7], [W + 6, H + 8, -2.4]]) leafShape(x, y, 150, a - sw, '#255f2f', '#164a22', 0.25);
+}
+
+
+// ───────── 동물 공통 ─────────
+const SIDE = x => (x < W / 2 ? -1 : 1);
+const freePerch = (near) => { const f = scene.perches.filter(p => !p.used); if (!f.length) return null; if (near) f.sort((a, b) => Math.abs(a.x - near) - Math.abs(b.x - near)); return near ? f[Math.floor(Math.random() * Math.min(3, f.length))] : f[Math.floor(Math.random() * f.length)]; };
+function routeTo(x0, y0, x1, y1, step = 190) { const n = Math.max(1, Math.ceil(Math.abs(x1 - x0) / step)), r = []; for (let i = 1; i <= n; i++) r.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n + (i < n ? -rand(0, 18) : 0)]); return r; }
+const bananas = [];
+
+// ───────── 원숭이: 가지를 건너뛰며 들어오고 나간다. 바나나가 있으면 땅으로 내려온다 ─────────
+class Monkey {
+  constructor(k) { this.k = k; this.col = k ? '#7a4f2e' : '#8d5b34'; this.sc = k ? 0.88 : 1; this.present = false; this.on = false; this.x = -99; this.y = 0; this.dir = 1; this.ph = rand(0, 9); this.st = 'perch'; this.perch = null; this.route = []; this.hop = null; this.tm = 3; this.rt = 0; this.act = 0; this.actK = ''; this.mouth = 0; this.scare = 0; this.banana = null; this.blink = 0; }
+  release() { if (this.perch) { this.perch.used = null; this.perch = null; } }
+  take(p) { this.release(); this.perch = p; p.used = this; }
+  begin(quiet) {
+    const p = freePerch(); this.present = true; this.on = true; this.hop = null; this.banana = null; this.act = 0; this.rt = 0;
+    if (!p) { this.present = false; return; }
+    this.take(p);
+    if (quiet) { this.x = p.x; this.y = p.y; this.st = 'perch'; this.route = []; this.tm = rand(1, 4); return; }
+    const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -50 : W + 50; this.y = p.y - rand(0, 30); this.st = 'enter'; this.route = routeTo(this.x, this.y, p.x, p.y);
+  }
+  finish() {
+    if (this.st === 'exit') return; this.on = false; this.release(); this.banana = null;
+    const side = SIDE(this.x), ox = side < 0 ? -60 : W + 60; this.st = 'exit'; this.route = routeTo(this.x, this.y, ox, this.y - 10);
+  }
+  nextHop() { const p = this.route.shift(); const dx = p[0] - this.x, dist = Math.hypot(dx, p[1] - this.y); this.hop = { x0: this.x, y0: this.y, x1: p[0], y1: p[1], t: 0, dur: 0.5 + dist / 650, h: 34 + Math.min(40, dist * 0.18) }; if (Math.abs(dx) > 4) this.dir = dx > 0 ? 1 : -1; if (Math.random() < 0.35) SFX.swing(); }
+  hopTo(x, y, h) { this.route = []; const dx = x - this.x; this.hop = { x0: this.x, y0: this.y, x1: x, y1: y, t: 0, dur: 0.55 + Math.hypot(dx, y - this.y) / 600, h: h ?? 50 }; if (Math.abs(dx) > 4) this.dir = dx > 0 ? 1 : -1; }
+  claim(b) { this.banana = b; b.eaters.push(this); this.release(); this.st = 'toGround'; this.hopTo(b.x + (b.x < this.x ? 30 : -30), b.ly, 70); }
+  update(dt, t) {
+    this.blink = ((t * 0.7 + this.ph) % 4) < 0.13 ? 1 : 0; this.rt = Math.max(0, this.rt - dt); this.scare = Math.max(0, this.scare - dt); this.mouth += ((this.rt > 0 || this.st === 'eat' ? 0.7 : 0) - this.mouth) * Math.min(1, dt * 8);
+    if (this.hop) {
+      const h = this.hop; h.t += dt / h.dur; const k = Math.min(1, h.t);
+      this.x = h.x0 + (h.x1 - h.x0) * k; this.y = h.y0 + (h.y1 - h.y0) * k - Math.sin(k * Math.PI) * h.h;
+      if (k >= 1) { this.hop = null; this.x = h.x1; this.y = h.y1; if (this.route.length) this.nextHop(); else this.arrive(); }
+      return;
+    }
+    if (this.route.length) { this.nextHop(); return; }
+    if (this.act > 0) this.act -= dt;
+    if (this.st === 'perch') {
+      if (this.scare > 0) return;
+      const b = bananas.find(b => b.landed && b.amt > 0 && b.eaters.length < 2); if (b && this.on) { this.claim(b); return; }
+      this.tm -= dt; if (this.tm > 0) return; this.tm = rand(3, 6);
+      const r = Math.random();
+      if (r < 0.3) { this.act = 1.4; this.actK = 'scratch'; }
+      else if (r < 0.5) { this.act = 2.2; this.actK = 'eat'; }
+      else if (r < 0.85) { const p = freePerch(this.x); if (p) { this.take(p); this.st = 'move'; this.hopTo(p.x, p.y, 60); } }
+    } else if (this.st === 'eat') {
+      const b = this.banana; if (!b || b.amt <= 0) { this.banana = null; this.goHome(); return; }
+      b.amt -= dt * 0.1; this.tm -= dt; if (this.tm <= 0) { this.tm = 0.5; SFX.chomp(); burst('crumb', this.x + this.dir * 24, this.y - 50 * this.sc, 2, 50, { r: 3, max: 0.5, vy: -40, c: '#f6cf3a' }); }
+    }
+  }
+  goHome() { const p = freePerch(this.x) ?? null; if (!p) { this.finish(); return; } this.take(p); this.st = 'back'; this.route = routeTo(this.x, this.y, p.x, p.y, 230); }
+  arrive() {
+    if (this.st === 'enter' || this.st === 'move' || this.st === 'back') { this.st = 'perch'; this.tm = rand(2, 5); }
+    else if (this.st === 'toGround') { this.st = 'eat'; this.tm = 0.4; this.dir = this.banana && this.banana.x > this.x ? 1 : -1; }
+    else if (this.st === 'exit') { this.present = false; }
+  }
+  hit(px, py) { return this.present && Math.abs(px - this.x) < 34 * this.sc && py > this.y - 90 * this.sc && py < this.y + 8; }
+  tap() {
+    SFX.monkey(); this.rt = 1.3; burst('star', this.x, this.y - 70 * this.sc, 4, 70, { r: 6 });
+    if (this.st === 'perch') { const p = freePerch(this.x); if (p && Math.random() < 0.7) { this.take(p); this.st = 'move'; this.hopTo(p.x, p.y, 70); } else { this.hopTo(this.x, this.y, 46); this.st = 'move'; } }
+  }
+  render(t) {
+    const m = this, dark = mixc(m.col, '#000000', 0.28), face = '#f0cfa0', belly = '#e6bd8e', air = !!m.hop, eat = m.st === 'eat' || (m.act > 0 && m.actK === 'eat'), scratch = m.act > 0 && m.actK === 'scratch';
+    const sc = m.scare > 0 ? Math.sin(t * 40) * 1.4 : 0;
+    fillPath('rgba(0,0,0,.18)', () => ell(m.x, m.perch ? m.perch.y + 3 : m.y + 3, 22 * m.sc, 4 * m.sc));
+    ctx.save(); ctx.translate(m.x + sc, m.y); ctx.scale(m.dir * m.sc, m.sc);
+    const tw = Math.sin(t * 2.2 + m.ph) * 8 + (air ? 12 : 0);
+    taper(curve([-10, -12], [-48, -8 + tw], [-40, -60 + tw * 0.5], 8), 9, 5, dark);
+    fillPath(m.col, () => ell(-4, -14, 14, 11)); fillPath(dark, () => ell(air ? -22 : -12, air ? -8 : -3, 10, 5)); fillPath(dark, () => ell(air ? 24 : 12, air ? -6 : -3, 9, 5));
+    fillPath(m.col, () => ell(0, -31, 17, 21)); fillPath(belly, () => ell(5, -29, 10, 14));
+    const up = air || m.rt > 0 || m.scare > 0;
+    taper(up ? [[-6, -42], [-18, -62], [-22, -82]] : [[-6, -42], [-20, -30], [-22, -16]], 7, 6, m.col); fillPath(dark, () => ell(up ? -22 : -22, up ? -84 : -14, 5, 5));
+    if (eat) { taper([[8, -42], [20, -46], [24, -58]], 7, 6, m.col); ctx.save(); ctx.translate(27, -62); ctx.rotate(-0.5); ctx.strokeStyle = '#d9a82a'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-8, 0); ctx.quadraticCurveTo(0, 6, 9, -2); ctx.stroke(); ctx.strokeStyle = '#f6cf3a'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-8, 0); ctx.quadraticCurveTo(0, 5, 9, -2); ctx.stroke(); ctx.restore(); }
+    else if (scratch) { taper([[8, -42], [22, -58], [10, -76]], 7, 6, m.col); }
+    else if (up) taper([[8, -42], [22, -62], [26, -82]], 7, 6, m.col); else taper([[8, -42], [20, -30], [21, -16]], 7, 6, m.col);
+    fillPath(m.col, () => ell(7, -58, 17, 15)); fillPath(dark, () => ell(-7, -60, 6.5, 6.5)); fillPath('#f0b79a', () => ell(-7, -60, 3.4, 3.4));
+    fillPath(face, () => ell(12, -55, 12.5, 10)); fillPath(dark, () => ell(10, -67, 10, 3));
+    eye(16, -60, 4.4, m.blink); eye(6, -60, 3.7, m.blink);
+    fillPath(dark, () => ell(18, -54, 1.2, 1.6)); fillPath(dark, () => ell(14, -54, 1.2, 1.6));
+    smile(14, m.scare > 0 ? -48 : -49, 4.5, m.scare > 0 ? 1 : m.mouth); cheek(20, -52, 3);
+    ctx.restore();
+  }
+}
+
+// ───────── 앵무새: 날아와서 가지에 앉고, 날아서 나간다 ─────────
+class Parrot {
+  constructor(k) { this.k = k; this.body = k ? '#f1b72b' : '#e23b3a'; this.wing = k ? '#2a6dd0' : '#2d6fd6'; this.stripe = k ? '#58c06a' : '#f3c531'; this.present = false; this.on = false; this.x = -99; this.y = 0; this.dir = 1; this.ph = rand(0, 9); this.st = 'perch'; this.perch = null; this.fl = null; this.tm = 3; this.rt = 0; this.act = 0; this.blink = 0; this.exitAt = null; }
+  release() { if (this.perch) { this.perch.used = null; this.perch = null; } }
+  take(p) { this.release(); this.perch = p; p.used = this; }
+  flyTo(x, y, dur, high = 60) { this.fl = { x0: this.x, y0: this.y, x1: x, y1: y, t: 0, dur, h: high }; if (Math.abs(x - this.x) > 4) this.dir = x > this.x ? 1 : -1; }
+  begin(quiet) {
+    const p = freePerch(); this.present = true; this.on = true; this.fl = null; this.rt = 0; if (!p) { this.present = false; return; }
+    this.take(p);
+    if (quiet) { this.x = p.x; this.y = p.y; this.st = 'perch'; this.tm = rand(1, 4); return; }
+    const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -50 : W + 50; this.y = rand(40, 150); this.st = 'enter'; this.flyTo(p.x, p.y, rand(2.4, 3.4), 50);
+  }
+  finish() { if (this.st === 'exit') return; this.on = false; this.release(); const side = SIDE(this.x); this.st = 'exit'; this.flyTo(side < 0 ? -80 : W + 80, rand(30, 120), 2.2, 40); }
+  scatter() { if (!this.present || this.st === 'exit') return; this.finish(); }
+  update(dt, t) {
+    this.blink = ((t * 0.6 + this.ph) % 4.5) < 0.13 ? 1 : 0; this.rt = Math.max(0, this.rt - dt); this.act = Math.max(0, this.act - dt);
+    if (this.fl) {
+      const f = this.fl; f.t += dt / f.dur; const k = Math.min(1, f.t), e = sm(k);
+      this.x = f.x0 + (f.x1 - f.x0) * e; this.y = f.y0 + (f.y1 - f.y0) * e - Math.sin(k * Math.PI) * f.h;
+      if (k >= 1) { this.fl = null; if (this.st === 'exit') { this.present = false; return; } this.st = 'perch'; this.tm = rand(2, 5); }
+      return;
+    }
+    if (this.st === 'perch') {
+      this.tm -= dt; if (this.tm > 0) return; this.tm = rand(3, 7);
+      const r = Math.random();
+      if (r < 0.4) this.act = 1.6; else if (r < 0.75) { const p = freePerch(this.x); if (p) { this.take(p); this.st = 'move'; this.flyTo(p.x, p.y, 1.3, 40); } }
+    }
+  }
+  hit(px, py) { return this.present && Math.hypot(px - this.x, py - (this.y - (this.fl ? 0 : 26))) < 34; }
+  tap() { SFX.parrot(); this.rt = 1.2; burst('feather', this.x, this.y - 30, 6, 80, { r: 6, c: this.body, max: 1.6 }); if (this.st === 'perch') { const p = freePerch(this.x); if (p) { this.take(p); this.st = 'move'; this.flyTo(p.x, p.y, 1.1, 60); } } }
+  render(t) {
+    const p = this, flying = !!p.fl, dark = mixc(p.body, '#000000', 0.25);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.dir, 1);
+    if (flying) {
+      const fl = Math.sin(t * 14 + p.ph);
+      taper([[-12, 2], [-32, 8], [-52, 14]], 9, 5, p.wing); taper([[-12, 3], [-30, 10], [-44, 18]], 6, 3, p.body);
+      ctx.save(); ctx.translate(-2, -4); ctx.rotate(-0.4 + fl * 0.9); fillPath(p.wing, () => ell(-4, -17, 8, 19, 0.2)); fillPath(p.stripe, () => ell(-4, -12, 5, 8, 0.2)); ctx.restore();
+      fillPath(p.body, () => ell(0, 0, 18, 9)); fillPath('#fff6e0', () => ell(18, -4, 8, 8)); fillPath('#f2e8d0', () => { ctx.moveTo(22, -8); ctx.quadraticCurveTo(34, -8, 29, 3); ctx.quadraticCurveTo(26, -3, 22, -2); });
+      fillPath('#fff', () => ell(19, -6, 3, 3)); fillPath(K, () => ell(20, -6, 1.5, 1.5));
+      ctx.save(); ctx.translate(-2, -2); ctx.rotate(0.2 - fl * 0.5); fillPath(mixc(p.wing, '#ffffff', 0.15), () => ell(-4, -16, 7, 17, 0.2)); ctx.restore();
+    } else {
+      const sw = Math.sin(t * 1.4 + p.ph) * 1.5 + (p.rt > 0 ? Math.sin(t * 30) * 2 : 0);
+      ctx.strokeStyle = '#8a6a50'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-2, -8); ctx.lineTo(-2, 0); ctx.moveTo(6, -8); ctx.lineTo(6, 0); ctx.stroke();
+      taper([[-4, -14], [-10 + sw, 14], [-14 + sw, 38]], 10, 5, p.wing); taper([[0, -14], [-4 + sw, 14], [-6 + sw, 34]], 7, 3, p.body);
+      fillPath(p.body, () => ell(0, -28, 12, 19)); fillPath(mixc(p.body, '#ffffff', 0.25), () => ell(4, -26, 7, 13));
+      fillPath(p.wing, () => ell(-6, -26, 6, 15, 0.15)); fillPath(p.stripe, () => ell(-6, -22, 3.5, 7, 0.15));
+      fillPath(p.body, () => ell(6, -49, 10.5, 10)); fillPath('#fff6e0', () => ell(10, -49, 6.5, 5.5));
+      eye(11, -51, 3.4, p.blink);
+      fillPath('#f2e8d0', () => { ctx.moveTo(14, -56); ctx.quadraticCurveTo(28, -57, 22, -41); ctx.quadraticCurveTo(19, -48, 14, -47); ctx.closePath(); }); fillPath('#33302a', () => { ctx.moveTo(15, -47); ctx.quadraticCurveTo(21, -48, 22, -42); ctx.quadraticCurveTo(19, -44, 15, -45); });
+      if (p.act > 0) { ctx.save(); ctx.translate(-4, -26); ctx.rotate(Math.sin(t * 12) * 0.15); ctx.restore(); }
+    }
+    ctx.restore();
+  }
+}
+
+// ───────── 나무늘보: 나뭇잎 사이에서 슬며시 나타나고, 잎 속으로 사라진다 ─────────
+class Sloth {
+  constructor() { this.present = false; this.on = false; this.x = 0; this.y = 0; this.fade = 0; this.ph = rand(0, 9); this.perch = null; this.rt = 0; this.look = 0; this.blink = 0; this.drift = 0; }
+  get dir() { return 1; }
+  release() { if (this.perch) { this.perch.used = null; this.perch = null; } }
+  begin(quiet) { const p = freePerch(); if (!p) { this.present = false; return; } this.perch = p; p.used = this; this.present = true; this.on = true; this.x = p.x; this.y = p.y + 4; this.fade = quiet ? 1 : 0; this.drift = 0; if (!quiet) { burst('leaf', this.x, this.y, 6, 70, { r: 8, max: 2 }); SFX.rustle(); } }
+  finish() { this.on = false; burst('leaf', this.x, this.y + 20, 5, 60, { r: 8, max: 2 }); }
+  update(dt, t) {
+    this.fade = clamp(this.fade + (this.on ? dt : -dt) / 1.6, 0, 1); if (!this.on && this.fade <= 0) { this.release(); this.present = false; return; }
+    this.rt = Math.max(0, this.rt - dt); this.look += ((this.rt > 0 ? 1 : 0) - this.look) * Math.min(1, dt * 2);
+    this.blink = ((t * 0.3 + this.ph) % 6) < 0.5 ? 1 : 0;
+    if (this.perch) this.x += (this.perch.x + Math.sin(t * 0.15 + this.ph) * 18 - this.x) * Math.min(1, dt * 0.4);
+  }
+  hit(px, py) { return this.present && this.fade > 0.5 && Math.abs(px - this.x) < 34 && py > this.y - 6 && py < this.y + 84; }
+  tap() { SFX.sloth(); this.rt = 2.6; burst('heart', this.x, this.y + 30, 3, 40, { r: 7 }); burst('leaf', this.x, this.y, 3, 50, { r: 7, max: 2 }); }
+  render(t) {
+    const s = this, x = s.x, y = s.y, sw = Math.sin(t * 0.7 + s.ph) * 2, fur = '#a48c68', dk = '#5b4632', light = '#d9c9a8';
+    ctx.save(); ctx.globalAlpha = sm(s.fade);
+    taper([[x - 16, y - 3], [x - 20, y + 18], [x - 10, y + 40 + sw]], 8, 7, fur); taper([[x + 16, y - 3], [x + 20, y + 18], [x + 10, y + 40 + sw]], 8, 7, fur);
+    fillPath(fur, () => ell(x, y + 52 + sw, 23, 30)); fillPath('#bda982', () => ell(x + 2, y + 56 + sw, 14, 20));
+    fillPath('#7a6548', () => ell(x - 12, y + 80 + sw, 6, 9)); fillPath('#7a6548', () => ell(x + 12, y + 80 + sw, 6, 9));
+    ctx.strokeStyle = dk; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; for (const k of [-24, -18, 18, 24]) { ctx.beginPath(); ctx.moveTo(x + k, y - 6); ctx.lineTo(x + k + (k < 0 ? -2 : 2), y + 4); ctx.stroke(); }
+    const hx = x + s.look * 4, hy = y + 28 + sw;
+    fillPath(light, () => ell(hx, hy, 21, 17)); fillPath(dk, () => ell(hx - 9, hy - 2, 6.5, 8, -0.5)); fillPath(dk, () => ell(hx + 9, hy - 2, 6.5, 8, 0.5));
+    if (s.blink && s.look < 0.5) { for (const dx of [-9, 9]) { ctx.beginPath(); ctx.arc(hx + dx, hy - 3, 3, 0.1 * Math.PI, 0.9 * Math.PI); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke(); } }
+    else { eye(hx - 9, hy - 3, 3.4, 0, 0, 0.1); eye(hx + 9, hy - 3, 3.4, 0, 0, 0.1); }
+    fillPath(dk, () => ell(hx, hy + 3, 4, 3)); smile(hx, hy + 6, 5, 0); cheek(hx - 14, hy + 5, 3); cheek(hx + 14, hy + 5, 3);
+    ctx.restore();
+    // 나뭇잎 덩어리 (나타나고 사라지는 동안 몸을 가려 준다)
+    const cover = Math.sin(clamp(s.fade, 0, 1) * Math.PI);
+    if (s.fade < 0.97 && cover > 0.02) { ctx.save(); ctx.globalAlpha = clamp(cover * 1.4, 0, 1); for (const [dx, dy, r, c] of [[-16, 30, 26, '#3f9444'], [16, 40, 28, '#2f7a3a'], [0, 56, 30, '#56ab4c'], [-8, 74, 22, '#3f9444'], [14, 20, 22, '#56ab4c']]) fillPath(c, () => ell(x + dx + Math.sin(t * 3 + dy) * 2, y + dy, r, r * 0.7)); leafShape(x - 30, y + 20, 40, 0.5, '#4fa349', '#2a6a2c'); leafShape(x + 30, y + 50, 40, Math.PI - 0.5, '#4fa349', '#2a6a2c'); ctx.restore(); }
+  }
+}
+
+// ───────── 호랑이: 걸어서 지나간다. 나타나면 새와 원숭이가 놀란다 ─────────
+class Tiger {
+  constructor() { this.present = false; this.on = false; this.x = -300; this.y = 484; this.dir = 1; this.walk = 0; this.mv = 0; this.st = 'enter'; this.tm = 0; this.tx = 0; this.rt = 0; this.head = 0; this.blink = 0; this.ph = rand(0, 9); this.sc = 1; }
+  begin(quiet) {
+    this.present = true; this.on = true; this.rt = 0; const side = Math.random() < 0.5 ? -1 : 1; this.dir = -side; this.x = side < 0 ? -230 : W + 230; this.y = Math.random() < 0.5 ? 486 : 574; this.sc = this.y < 520 ? 0.82 : 1;
+    this.tx = clamp(W * rand(0.3, 0.7), 140, W - 140); this.st = 'enter'; if (quiet) { this.x = this.tx; this.st = 'prowl'; this.tm = rand(5, 8); } else alarm();
+  }
+  finish() { if (this.st === 'exit') return; this.on = false; this.st = 'exit'; this.tx = this.dir > 0 ? W + 260 : -260; }
+  update(dt, t) {
+    this.blink = ((t * 0.5 + this.ph) % 5) < 0.14 ? 1 : 0; this.rt = Math.max(0, this.rt - dt);
+    const sp = (this.st === 'prowl' || this.rt > 0) ? 0 : (this.st === 'exit' ? 120 : 95);
+    const dx = this.tx - this.x; let v = 0;
+    if (this.st === 'enter' || this.st === 'exit') { if (Math.abs(dx) > 4) { v = Math.sign(dx) * sp; this.x += v * dt; this.dir = Math.sign(dx); } else if (this.st === 'enter') { this.st = 'prowl'; this.tm = rand(5, 9); } }
+    if (this.st === 'exit' && (this.x < -250 || this.x > W + 250)) { this.present = false; return; }
+    if (this.st === 'prowl') { this.tm -= dt; this.head = Math.sin(t * 0.7 + this.ph) * 0.4; if (this.tm <= 0) { this.on = false; this.st = 'exit'; this.tx = Math.random() < 0.5 ? W + 260 : -260; } }
+    this.mv += ((v !== 0 ? 1 : 0) - this.mv) * Math.min(1, dt * 6); this.walk += Math.abs(v) * dt / 20;
+  }
+  hit(px, py) { return this.present && Math.abs(px - this.x) < 80 * this.sc && py > this.y - 110 * this.sc && py < this.y + 8; }
+  tap() { this.rt = 1.8; SFX.tiger(); alarm(true); burst('puff', this.x + this.dir * 70, this.y - 50, 6, 60, { r: 8, max: 0.9 }); }
+  render(t) {
+    const tg = this, O = '#f08a24', Od = '#c76a14', Wh = '#fbeed8', Dk = '#2b1a12', mv = tg.mv, roar = tg.rt > 0;
+    fillPath('rgba(0,0,0,.2)', () => ell(tg.x, tg.y + 2, 74 * tg.sc, 8 * tg.sc));
+    ctx.save(); ctx.translate(tg.x + (roar ? Math.sin(t * 40) : 0), tg.y); ctx.scale(tg.dir * tg.sc, tg.sc);
+    const sw = o => Math.sin(tg.walk + o) * 0.5 * mv;
+    leg(-36, -42, 42, 12, sw(0.3), Od, Dk); leg(34, -42, 42, 12, sw(Math.PI + 0.3), Od, Dk);
+    taper(curve([-58, -60], [-100, -58 + Math.sin(t * 2) * 8], [-92, -100 + Math.sin(t * 2) * 8], 8), 12, 8, O); fillPath(Dk, () => ell(-92, -102 + Math.sin(t * 2) * 8, 6, 6));
+    clipFill(() => { ctx.beginPath(); ell(0, -56, 60, 29); ctx.fillStyle = O; ctx.fill(); }, () => { for (let i = 0; i < 8; i++) { const x = -48 + i * 14; taper([[x, -90], [x + 5, -70], [x - 3, -50]], 8, 3, Dk); } fillPath(Wh, () => ell(0, -34, 52, 12)); });
+    leg(-26, -42, 42, 13, sw(Math.PI + 0.6), O, Dk); leg(44, -42, 42, 13, sw(0.6), O, Dk);
+    for (const lx of [-26, 44]) { ctx.strokeStyle = Dk; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx - 5, -30); ctx.lineTo(lx + 5, -26); ctx.stroke(); }
+    const hx = 66, hy = -72 + (mv > 0.3 ? Math.sin(tg.walk * 2) * 1.5 : 0) + tg.head * 6;
+    fillPath(O, () => ell(-8, -86, 0, 0)); fillPath(O, () => ell(hx - 14, hy - 22, 9, 9)); fillPath(Dk, () => ell(hx - 14, hy - 22, 9, 9)); fillPath('#f6c7b8', () => ell(hx - 14, hy - 21, 5, 5));
+    fillPath(O, () => ell(hx + 8, hy - 24, 9, 9)); fillPath('#f6c7b8', () => ell(hx + 8, hy - 22, 5, 5));
+    fillPath(O, () => ell(hx, hy, 29, 24)); fillPath(Wh, () => ell(hx - 18, hy + 10, 10, 8)); fillPath(Wh, () => ell(hx + 16, hy + 12, 16, 11)); fillPath(Wh, () => ell(hx + 10, hy + 6, 18, 10));
+    for (const dx of [-6, 0, 6]) taper([[hx + dx, hy - 24], [hx + dx, hy - 15]], 4, 2, Dk);
+    taper([[hx - 26, hy + 2], [hx - 14, hy + 5]], 4, 2, Dk); taper([[hx - 25, hy + 12], [hx - 14, hy + 11]], 4, 2, Dk);
+    fillPath('#e87a8a', () => ell(hx + 25, hy + 1, 5, 3.6));
+    if (roar) { fillPath('#b8283a', () => ell(hx + 16, hy + 14, 12, 9)); fillPath('#fff', () => { ctx.moveTo(hx + 8, hy + 8); ctx.lineTo(hx + 11, hy + 15); ctx.lineTo(hx + 14, hy + 8); ctx.closePath(); }); fillPath('#fff', () => { ctx.moveTo(hx + 22, hy + 8); ctx.lineTo(hx + 25, hy + 15); ctx.lineTo(hx + 28, hy + 8); ctx.closePath(); }); }
+    else smile(hx + 15, hy + 7, 5, 0);
+    eye(hx + 11, hy - 8, 5, tg.blink); eye(hx - 4, hy - 8, 4.4, tg.blink);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(hx + 20, hy + 5 + k * 3); ctx.lineTo(hx + 40, hy + 3 + k * 7); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+function alarm(strong) {   // 호랑이가 나타나면 새는 날아가고 원숭이는 숨죽인다
+  for (const p of parrots) p.scatter(); bats.scatter();
+  const g = groups.find(g => g.n === '앵무새'); if (g) { g.on = false; g.block = 45; g.since = 0; }
+  for (const m of monkeys) if (m.present) { m.scare = strong ? 5 : 8; m.rt = 1; }
+  setTimeout(() => SFX.scare(), 250); setTimeout(() => SFX.parrot(), 80);
+}
+
+// ───────── 카피바라: 느릿느릿 걸어와 연못가에 앉는다 ─────────
+class Capy {
+  constructor() { this.present = false; this.on = false; this.x = -200; this.y = 574; this.dir = 1; this.walk = 0; this.mv = 0; this.st = 'enter'; this.tm = 0; this.tx = 0; this.ty = 0; this.rt = 0; this.graze = 0; this.blink = 0; this.ph = rand(0, 9); this.sit = 0; this.banana = null; }
+  spot() { const p = scene.pond; return { x: p.x - p.rx - 46, y: 552 }; }
+  begin(quiet) { this.present = true; this.on = true; this.rt = 0; const sp = this.spot(); if (quiet) { this.x = sp.x; this.y = sp.y; this.st = 'sit'; this.tm = rand(4, 8); this.sit = 1; return; } const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -140 : W + 140; this.y = 574; this.st = 'enter'; this.tx = sp.x; this.ty = sp.y; this.sit = 0; }
+  finish() { if (this.st === 'exit') return; this.on = false; this.banana = null; this.st = 'exit'; this.tx = this.x < W / 2 ? -180 : W + 180; this.ty = 574; }
+  update(dt, t) {
+    this.blink = ((t * 0.5 + this.ph) % 5) < 0.14 ? 1 : 0; this.rt = Math.max(0, this.rt - dt);
+    let v = 0;
+    const toward = (tx, ty, sp) => { const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy); if (d < 3) return 0; this.x += dx / d * sp * dt; this.y += dy / d * sp * dt; if (Math.abs(dx) > 3) this.dir = Math.sign(dx); return sp; };
+    if (this.st === 'enter') { v = toward(this.tx, this.ty, 42); if (!v) { this.st = 'sit'; this.tm = rand(4, 8); } }
+    else if (this.st === 'exit') { v = toward(this.tx, this.ty, 48); if (this.x < -150 || this.x > W + 150) { this.present = false; return; } }
+    else if (this.st === 'sit') {
+      const b = bananas.find(b => b.landed && b.amt > 0 && b.eaters.length < 2); if (b && this.on) { this.banana = b; b.eaters.push(this); this.st = 'toBanana'; return; }
+      this.tm -= dt; if (this.tm <= 0) { this.tm = rand(4, 8); this.graze = this.graze ? 0 : 2.2; }
+      if (this.graze > 0) this.graze -= dt;
+    } else if (this.st === 'toBanana') { const b = this.banana; if (!b || b.amt <= 0) { this.banana = null; this.st = 'back'; } else { v = toward(b.x - this.dir * 40, b.ly, 55); if (!v) { this.st = 'eat'; this.tm = 0.4; } } }
+    else if (this.st === 'eat') { const b = this.banana; if (!b || b.amt <= 0) { this.banana = null; this.st = 'back'; return; } b.amt -= dt * 0.07; this.tm -= dt; if (this.tm <= 0) { this.tm = 0.6; SFX.chomp(); burst('crumb', this.x + this.dir * 56, this.y - 14, 2, 40, { r: 3, max: 0.5, vy: -30, c: '#f6cf3a' }); } this.graze = 1; }
+    else if (this.st === 'back') { const sp = this.spot(); v = toward(sp.x, sp.y, 45); if (!v) { this.st = 'sit'; this.tm = rand(3, 6); } }
+    this.mv += ((v ? 1 : 0) - this.mv) * Math.min(1, dt * 6); this.walk += v * dt / 12;
+  }
+  hit(px, py) { return this.present && Math.abs(px - this.x) < 62 && py > this.y - 66 && py < this.y + 8; }
+  tap() { SFX.capy(); this.rt = 1.2; burst('heart', this.x + this.dir * 30, this.y - 56, 3, 50, { r: 7 }); this.graze = 0; }
+  render(t) {
+    const c = this, B = '#a67852', Bd = '#85603f', mv = c.mv, sw = o => Math.sin(c.walk + o) * 0.5 * mv;
+    fillPath('rgba(0,0,0,.2)', () => ell(c.x, c.y + 2, 52, 6));
+    ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.dir, 1);
+    const bob = c.rt > 0 ? Math.abs(Math.sin(t * 12)) * 4 : 0; ctx.translate(0, -bob);
+    leg(-24, -16, 16, 10, sw(0), Bd); leg(26, -16, 16, 10, sw(Math.PI), Bd);
+    fillPath(B, () => ell(0, -30, 42, 25)); fillPath('#b88b60', () => ell(4, -22, 34, 13));
+    leg(-12, -16, 16, 10, sw(Math.PI + 0.5), B); leg(38, -16, 16, 10, sw(0.5), B);
+    const hy = c.graze > 0 ? -16 : -34;
+    fillPath(Bd, () => ell(42, hy - 8, 6, 9, -0.2)); fillPath(B, () => ell(50, hy, 19, 16)); fillPath('#8f6340', () => ell(64, hy + 3, 12, 12)); fillPath('#2a1a22', () => ell(70, hy - 2, 2.2, 3));
+    eye(52, hy - 5, 3.6, c.blink); smile(63, hy + 10, 4, 0); fillPath('#f6c7b8', () => ell(44, hy - 8, 3, 5, -0.2));
+    ctx.restore();
+  }
+}
+
+// ───────── 청개구리: 연못에서 뛰어올라 연잎에 앉는다 ─────────
+class Frog {
+  constructor() { this.present = false; this.on = false; this.x = 0; this.y = 0; this.pad = null; this.hop = null; this.st = 'sit'; this.tm = 3; this.rt = 0; this.sac = 0; this.blink = 0; this.ph = rand(0, 9); this.dir = 1; this.under = false; }
+  release() { if (this.pad) { this.pad.used = null; this.pad = null; } }
+  begin(quiet) {
+    const pads = scene.pads.filter(p => !p.used); if (!pads.length) { this.present = false; return; } const p = pads[Math.floor(Math.random() * pads.length)];
+    this.pad = p; p.used = this; this.present = true; this.on = true; this.under = false; this.rt = 0;
+    if (quiet) { this.x = p.x; this.y = p.y - 2; this.st = 'sit'; this.tm = rand(2, 5); return; }
+    this.x = p.x + rand(-60, 60); this.y = p.y + 16; this.st = 'jumpin'; this.dir = p.x > this.x ? 1 : -1; this.hop = { x0: this.x, y0: this.y, x1: p.x, y1: p.y - 2, t: 0, dur: 0.8, h: 50 }; this.splash(this.x, this.y);
+  }
+  splash(x, y) { for (let i = 0; i < 3; i++) spawn('ring', x, y, { r: 4 + i * 4, max: 0.7 + i * 0.12, c: 'rgba(255,255,255,.85)' }); burst('drop', x, y - 4, 4, 60, { r: 3, max: 0.7, vy: -90 }); SFX.splash(); }
+  finish() { if (this.st === 'out') return; this.on = false; this.release(); this.st = 'out'; const x1 = this.x + rand(-50, 50), y1 = scene.pond.y + 14; this.hop = { x0: this.x, y0: this.y, x1, y1, t: 0, dur: 0.7, h: 44 }; this.dir = x1 > this.x ? 1 : -1; }
+  update(dt, t) {
+    this.blink = ((t * 0.8 + this.ph) % 3.5) < 0.12 ? 1 : 0; this.rt = Math.max(0, this.rt - dt); this.sac += ((this.rt > 0 || (t * 0.9 + this.ph) % 4 < 1 ? 1 : 0) - this.sac) * Math.min(1, dt * 6);
+    if (this.hop) { const h = this.hop; h.t += dt / h.dur; const k = Math.min(1, h.t); this.x = h.x0 + (h.x1 - h.x0) * k; this.y = h.y0 + (h.y1 - h.y0) * k - Math.sin(k * Math.PI) * h.h; if (k >= 1) { this.hop = null; if (this.st === 'out') { this.splash(this.x, this.y); this.present = false; return; } if (this.st === 'jumpin') { this.splash(this.x, this.y + 4); } this.st = 'sit'; this.tm = rand(3, 6); } return; }
+    this.tm -= dt; if (this.tm <= 0 && this.st === 'sit') { this.tm = rand(4, 8); const p = scene.pads.filter(q => !q.used)[0]; if (p && Math.random() < 0.6) { this.pad.used = null; this.pad = p; p.used = this; this.hop = { x0: this.x, y0: this.y, x1: p.x, y1: p.y - 2, t: 0, dur: 0.6, h: 36 }; this.dir = p.x > this.x ? 1 : -1; } else this.rt = 0.8; }
+  }
+  hit(px, py) { return this.present && !this.hop && Math.hypot(px - this.x, py - (this.y - 10)) < 26; }
+  tap() { SFX.frog(); this.rt = 1.4; const p = scene.pads.filter(q => !q.used)[0]; if (p) { this.pad.used = null; this.pad = p; p.used = this; this.hop = { x0: this.x, y0: this.y, x1: p.x, y1: p.y - 2, t: 0, dur: 0.6, h: 46 }; this.dir = p.x > this.x ? 1 : -1; } burst('star', this.x, this.y - 20, 3, 50, { r: 5 }); }
+  render(t) {
+    const f = this, G = '#63c944', Gd = '#3f9a2f', air = !!f.hop && f.y < scene.pond.y + 2;
+    if (f.hop && f.y > scene.pond.y + 6 && f.st !== 'sit') { return; }   // 물속에 있을 때는 안 보인다
+    ctx.save(); ctx.translate(f.x, f.y); ctx.scale(f.dir * 1.25, 1.25);
+    const sq = air ? 0 : Math.sin(t * 2 + f.ph) * 0.4;
+    fillPath(Gd, () => ell(air ? -12 : -9, air ? -2 : -4, air ? 12 : 8, air ? 3 : 5)); fillPath(Gd, () => ell(air ? 12 : 8, air ? -4 : -3, air ? 6 : 5, 3));
+    fillPath(G, () => ell(0, -9 + sq, 12, 9)); fillPath('#e0f7ac', () => ell(3, -7 + sq, 8, 5));
+    if (f.sac > 0.1) fillPath('#d5f08a', () => ell(9, -4 + sq, 5 * f.sac + 1, 4 * f.sac + 1));
+    fillPath(G, () => ell(6, -17 + sq, 5.5, 5.5)); fillPath(G, () => ell(-1, -17 + sq, 5, 5)); eye(6.6, -17 + sq, 3.4, f.blink); eye(-0.6, -17 + sq, 3, f.blink);
+    ctx.strokeStyle = Gd; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(9, -10 + sq, 4, 0.2, 1.3); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ───────── 악어: 연못 속에서 슬며시 올라온다 ─────────
+class Croc {
+  constructor() { this.present = false; this.on = false; this.em = 0; this.x = 0; this.dir = -1; this.ph = rand(0, 9); this.rt = 0; this.tx = 0; this.tm = 4; this.open = 0; this.blink = 0; }
+  get y() { return scene.pond.y + 8; }
+  begin(quiet) { const p = scene.pond; this.present = true; this.on = true; this.x = this.tx = p.x - p.rx * 0.1; this.dir = Math.random() < 0.5 ? 1 : -1; this.em = quiet ? 1 : 0; this.rt = 0; if (!quiet) this.rings(); }
+  rings() { for (let i = 0; i < 4; i++) spawn('ring', this.x + 40 * this.dir, this.y, { r: 6 + i * 4, max: 0.7 + i * 0.12, c: 'rgba(255,255,255,.85)' }); }
+  finish() { this.on = false; this.rings(); }
+  update(dt, t) {
+    this.em = clamp(this.em + (this.on ? dt : -dt) / 2.4, 0, 1); if (!this.on && this.em <= 0) { this.present = false; return; }
+    this.blink = ((t * 0.5 + this.ph) % 6) < 0.15 ? 1 : 0; this.rt = Math.max(0, this.rt - dt); this.open += ((this.rt > 0 ? (Math.sin(this.rt * 14) > 0 ? 1 : 0.15) : 0.1) - this.open) * Math.min(1, dt * 12);
+    this.tm -= dt; const p = scene.pond; if (this.tm <= 0) { this.tm = rand(5, 9); this.tx = p.x + rand(-0.5, 0.5) * p.rx; }
+    const dx = this.tx - this.x; if (Math.abs(dx) > 3) { this.x += Math.sign(dx) * 20 * dt; this.dir = Math.sign(dx); if (Math.random() < dt * 1.2) spawn('ring', this.x - this.dir * 70, this.y, { r: 4, max: 0.7, c: 'rgba(255,255,255,.7)' }); }
+  }
+  hit(px, py) { return this.present && this.em > 0.5 && Math.abs(px - (this.x + 20 * this.dir)) < 84 && py > this.y - 44 && py < this.y + 14; }
+  tap() { this.rt = 1.3; SFX.croc(); for (let i = 0; i < 3; i++) spawn('ring', this.x + 80 * this.dir, this.y, { r: 6 + i * 4, max: 0.6 + i * 0.12, c: 'rgba(255,255,255,.9)' }); burst('drop', this.x + 80 * this.dir, this.y - 6, 6, 80, { r: 4, max: 0.8, vy: -140 }); }
+  render(t) {
+    const c = this, y = c.y, bob = Math.sin(t * 1.6 + c.ph) * 1.4, pd = scene.pond;
+    ctx.save(); ctx.beginPath(); ctx.rect(-500, -500, W + 1000, y + 4 + 500); ctx.clip();
+    ctx.translate(c.x, y + bob + (1 - sm(c.em)) * 46); ctx.scale(c.dir, 1);
+    const G = '#4f8a3a', Gd = '#376a2c', Gl = '#7cb55a';
+    taper([[-20, -8], [-70, -6], [-118, 0]], 22, 6, G);
+    fillPath(G, () => ell(0, -10, 62, 13)); fillPath(Gl, () => ell(8, -4, 48, 6));
+    for (let i = 0; i < 6; i++) fillPath(Gd, () => { const x = -40 + i * 14; ctx.moveTo(x - 5, -20); ctx.lineTo(x, -29); ctx.lineTo(x + 5, -20); ctx.closePath(); });
+    fillPath(G, () => { ctx.moveTo(40, -20); ctx.lineTo(112, -12 - 0); ctx.lineTo(112, -4); ctx.lineTo(40, 0); ctx.closePath(); });
+    const o = c.open * 14; fillPath(Gl, () => { ctx.moveTo(40, 0 + o); ctx.lineTo(108, -2 + o); ctx.lineTo(108, 4 + o); ctx.lineTo(40, 8 + o); ctx.closePath(); });
+    if (o > 3) { fillPath('#b8283a', () => { ctx.moveTo(42, 0); ctx.lineTo(106, -3); ctx.lineTo(106, o - 2); ctx.lineTo(42, o); ctx.closePath(); }); ctx.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(48 + i * 10, -1); ctx.lineTo(52 + i * 10, 6); ctx.lineTo(56 + i * 10, -2); ctx.fill(); } }
+    fillPath(G, () => ell(42, -22, 11, 9)); eye(44, -25, 5, c.blink); fillPath(Gd, () => ell(106, -12, 2, 2));
+    ctx.restore();
+    // 물 위 잔물결
+    ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2; ctx.beginPath(); ell(c.x + 20 * c.dir, y + 5, 100 + Math.sin(t * 2) * 3, 8); ctx.stroke();
+  }
+}
+
+// ───────── 박쥐 떼: 밤에 하늘을 가로질러 날아간다 ─────────
+class Bat {
+  constructor(i) { this.i = i; this.x = 0; this.y = 0; this.ph = rand(0, 9); }
+}
+class Bats {
+  constructor() { this.present = false; this.on = false; this.list = Array.from({ length: 5 }, (_, i) => new Bat(i)); this.x = 0; this.y = 90; this.dir = 1; this.rt = 0; this.life = 0; this.scat = 0; }
+  begin(quiet) { this.present = true; this.on = true; this.dir = Math.random() < 0.5 ? 1 : -1; this.x = this.dir > 0 ? -120 : W + 120; this.y = rand(70, 170); this.life = 0; this.rt = 0; if (quiet) this.x = W * 0.3; }
+  finish() { this.on = false; }
+  update(dt, t) {
+    this.life += dt; this.rt = Math.max(0, this.rt - dt); const sp = this.rt > 0 ? 190 : 85; this.x += this.dir * sp * dt; this.y += Math.sin(t * 0.7) * 10 * dt + (this.on ? 0 : -25 * dt);
+    if ((this.dir > 0 && this.x > W + 200) || (this.dir < 0 && this.x < -200)) { if (this.on && this.life < 30) { this.dir = -this.dir; this.y = rand(70, 170); } else { this.present = false; return; } }
+    if (!this.on && (this.y < -60)) { this.present = false; return; }
+    this.list.forEach((b, i) => { b.x = this.x - this.dir * (i * 34 + Math.sin(t * 1.3 + i) * 12); b.y = this.y + Math.sin(t * 2 + i * 1.7) * 26 + (i % 2) * 18 + (this.rt > 0 ? Math.sin(t * 9 + i) * 20 : 0); });
+  }
+  hit(px, py) { return this.present && this.list.some(b => Math.hypot(px - b.x, py - b.y) < 28); }
+  tap() { this.rt = 1.6; SFX.bat(); for (const b of this.list) burst('star', b.x, b.y, 2, 50, { r: 4, c: '#cfd6ff' }); }
+  scatter() { this.finish(); }
+  render(t) {
+    for (const b of this.list) {
+      const fl = Math.sin(t * 16 + b.ph);
+      ctx.save(); ctx.translate(b.x, b.y); ctx.scale(this.dir, 1);
+      const wing = s => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-8, -14 * fl * s - 8, -24, -10 * fl * s + 2); ctx.quadraticCurveTo(-18, 2, -12, 4); ctx.quadraticCurveTo(-8, 8, 0, 6); ctx.closePath(); ctx.fillStyle = s > 0 ? '#3a3350' : '#2a2540'; ctx.fill(); };
+      wing(-1); fillPath('#2f2a45', () => ell(0, 2, 8, 6)); fillPath('#2f2a45', () => ell(8, -2, 5, 5)); fillPath('#2f2a45', () => { ctx.moveTo(6, -6); ctx.lineTo(8, -12); ctx.lineTo(10, -6); }); fillPath('#2f2a45', () => { ctx.moveTo(9, -6); ctx.lineTo(12, -11); ctx.lineTo(13, -4); });
+      fillPath('#ffcf6a', () => ell(10, -3, 1.2, 1.2)); wing(1);
+      ctx.restore();
+    }
+  }
+}
+
+
+// ───────── 출연 관리: 한 화면에는 적은 수만, 시간이 지나면 다른 동물과 교대 ─────────
+const monkeys = [new Monkey(0), new Monkey(1)], parrots = [new Parrot(0), new Parrot(1)], sloth = new Sloth(), tiger = new Tiger(), capy = new Capy(), frog = new Frog(), croc = new Croc(), bats = new Bats();
+const ALLC = [...monkeys, ...parrots, sloth, tiger, capy, frog, croc, bats];
+const STAGE_MAX = 6; let groups = [], stageT = 8;
+const G = (k, n, cat, w, get, ok, o) => Object.assign({ k, n, cat, w, get, ok: ok ?? (() => true), on: false, since: 0, offFor: rand(0, 60), stay: rand(50, 90), block: 0 }, o);
+function initGroups() {
+  groups = [
+    G('monkey', '원숭이', 'arb', 2, () => monkeys, null, { perm: true }), G('sloth', '나무늘보', 'arb', 1, () => [sloth]),
+    G('parrot', '앵무새', 'sky', 1, () => parrots, () => night < 0.7), G('tiger', '호랑이', 'big', 2, () => [tiger]),
+    G('capy', '카피바라', 'ground', 1, () => [capy]), G('frog', '청개구리', 'water', 1, () => [frog]), G('croc', '악어', 'water', 1, () => [croc]),
+    G('bat', '박쥐', 'night', 1, () => [bats], () => night > 0.35),
+  ];
+}
+function setStage(g, on, quiet) {
+  g.on = on; g.since = 0; g.offFor = 0; g.stay = rand(45, 90);
+  for (const c of g.get()) {
+    if (on) { if (quiet) c.begin(true); else if (!c.present) c.begin(false); }
+    else if (c.present) { if (quiet) { c.present = false; c.release?.(); } else c.finish(); }
+  }
+}
+const usedUnits = () => groups.filter(g => g.on).reduce((s, g) => s + g.w, 0);
+function addGroup(quiet) {
+  const on = groups.filter(g => g.on), used = usedUnits(), cnt = c => on.filter(g => g.cat === c).length;
+  const cand = groups.filter(g => !g.on && g.block <= 0 && g.ok() && used + g.w <= STAGE_MAX && !(g.cat === 'big' && cnt('big') >= 1) && !(g.cat === 'water' && cnt('water') >= 2) && !g.get().some(c => c.present));
+  if (!cand.length) return;
+  cand.sort((a, b) => b.offFor - a.offFor);
+  setStage(cand[Math.floor(Math.random() * Math.min(3, cand.length))], true, quiet);
+}
+function stageTick(dt) {
+  for (const g of groups) { if (g.on) g.since += dt; else g.offFor += dt; if (g.block > 0) g.block -= dt; }
+  stageT -= dt; if (stageT > 0) return; stageT = rand(5, 9);
+  const bad = groups.filter(g => g.on && !g.ok() && g.since > 6)[0];
+  const old = bad ?? groups.filter(g => g.on && !g.perm && g.since > g.stay).sort((a, b) => b.since - a.since)[0];
+  if (old) setStage(old, false);
+  const used = usedUnits(); addGroup(false); if (used <= STAGE_MAX - 3) addGroup(false);
+}
+function initStage() {
+  initGroups();
+  const show = new URLSearchParams(location.search).get('show');
+  if (show) { const ks = show.split(','); for (const g of groups) if (ks.includes(g.k)) setStage(g, true, true); stageT = 1e9; return; }
+  for (const g of groups) if (g.perm) setStage(g, true, true);
+  for (let i = 0; i < 3; i++) addGroup(true);
+  stageT = 8;
+}
+
+// ───────── 바나나 ─────────
+function dropBanana(px, py) {
+  const lx = clamp(px, 50, W - 50), ly = py > GY0 + 12 ? clamp(py, GY0 + 12, GY1 - 8) : rand(GY0 + 30, GY1 - 24);
+  bananas.push({ x: lx, y: py < ly ? py : ly - 90, ly, vy: 0, landed: false, amt: 1, age: 0, eaters: [] }); SFX.swing();
+}
+function updBananas(dt) {
+  for (let i = bananas.length - 1; i >= 0; i--) {
+    const b = bananas[i];
+    if (!b.landed) { b.vy += 700 * dt; b.y += b.vy * dt; if (b.y >= b.ly) { b.y = b.ly; b.landed = true; SFX.plop(); burst('puff', b.x, b.y, 4, 40, { r: 5, max: 0.6 }); const mg = groups[0]; if (!mg.get().some(c => c.present && c.on)) setStage(mg, true, false); } }
+    else { b.age += dt; if (b.amt <= 0.02 || b.age > 50) { if (b.amt <= 0.02) { SFX.happy(); burst('heart', b.x, b.y - 30, 3, 50, { r: 7 }); } bananas.splice(i, 1); } }
+  }
+}
+function drawBanana(b) {
+  const s = (0.55 + 0.45 * Math.max(b.amt, 0)) * 1.2;
+  fillPath('rgba(0,0,0,.22)', () => ell(b.x, b.ly + 4, 22 * s, 6 * s));
+  ctx.save(); ctx.translate(b.x, b.y - 8 * s); ctx.scale(s, s); ctx.lineCap = 'round';
+  for (const [dx, rot] of [[-6, -0.2], [7, 0.15]]) { ctx.save(); ctx.translate(dx, 0); ctx.rotate(rot); ctx.strokeStyle = '#c99a1e'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, 12, 15, -4); ctx.stroke(); ctx.strokeStyle = '#f6cf3a'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, 11, 15, -4); ctx.stroke(); ctx.strokeStyle = '#5a4020'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(15, -4); ctx.lineTo(18, -7); ctx.stroke(); ctx.restore(); }
+  ctx.restore();
+}
+
+// ───────── 장면 터치 반응 ─────────
+function sceneTap(x, y) {
+  if (night > 0.3 && flies.some(f => Math.hypot(f.x * W - x, f.y * H - y) < 110)) { for (const f of flies) { f.gx = x + rand(-26, 26); f.gy = y + rand(-26, 26); f.gt = 3.5; } SFX.twinkle(); burst('star', x, y, 6, 60, { r: 5, c: '#fff59a' }); return true; }
+  for (const v of scene.vines) if (Math.abs(x - v.x) < 24 && y < v.len) { v.kick = 1; burst('leaf', v.x, y, 5, 60, { r: 7, max: 2 }); SFX.swing(); SFX.rustle(); return true; }
+  const fl = scene.fall; if (Math.abs(x - fl.x) < 62 && y > fl.top && y < fl.bot + 24) { for (let i = 0; i < 3; i++) spawn('ring', fl.x, fl.bot + 4, { r: 8 + i * 8, max: 0.8 + i * 0.12, c: 'rgba(255,255,255,.8)' }); burst('drop', x, y, 8, 90, { r: 4, max: 0.8, vy: -80 }); SFX.fall(); return true; }
+  const pd = scene.pond; if (((x - pd.x) / pd.rx) ** 2 + ((y - pd.y) / pd.ry) ** 2 < 1.15) { for (let i = 0; i < 3; i++) spawn('ring', x, y, { r: 5 + i * 5, max: 0.8 + i * 0.12, c: 'rgba(255,255,255,.9)' }); burst('drop', x, y, 7, 90, { r: 4, max: 0.8, vy: -130 }); SFX.splash(); return true; }
+  for (const tr of scene.trunks) if (Math.abs(x - tr.x) < tr.w * 0.75 && y > 70 && y < GY0) { burst('leaf', x, y - 30, 8, 70, { r: 8, max: 2.4 }); for (const p of parrots) if (p.present && p.st === 'perch') p.rt = 1; SFX.rustle(); return true; }
+  if (y < 110) { for (let i = 0; i < 4; i++) bflies.push({ x: x + rand(-30, 30), y: y + rand(0, 40), t: 0, ph: rand(0, 9), c: ['#ffb347', '#6ec8ff', '#ff7aa8', '#c28cff'][i % 4], vx: rand(-40, 40) }); burst('leaf', x, y, 5, 60, { r: 8, max: 2.2 }); SFX.rustle(); SFX.twinkle(); return true; }
+  return false;
+}
+
+// ───────── 업데이트와 그리기 ─────────
+let raining = new URLSearchParams(location.search).get('rain') === '1';
+function update(dt, t) {
+  stageTick(dt);
+  for (const c of ALLC) if (c.present) c.update(dt, t);
+  updBananas(dt); updParticles(dt);
+  for (const v of scene.vines) v.kick = Math.max(0, v.kick - dt * 0.7);
+  rainT -= dt; if (rainT <= 0 && !new URLSearchParams(location.search).get('rain')) { raining = !raining; rainT = raining ? rand(25, 40) : rand(80, 150); }
+  rain += ((raining ? 1 : 0) - rain) * Math.min(1, dt * 0.4);
+  if (rainG && AC) rainG.gain.setTargetAtTime(rain * 0.05, AC.currentTime, 0.5);
+  if (rain > 0.2 && Math.random() < dt * 9 * rain) { const pd = scene.pond, a = rand(0, TAU), r = Math.sqrt(Math.random()); spawn('ring', pd.x + Math.cos(a) * r * pd.rx * 0.9, pd.y + Math.sin(a) * r * pd.ry * 0.8, { r: 2, max: 0.6, c: 'rgba(255,255,255,.8)' }); }
+  for (const f of flies) { if (f.gt > 0) { f.gt -= dt; f.x += (f.gx / W - f.x) * dt * 3; f.y += (f.gy / H - f.y) * dt * 3; } }
+  for (let i = bflies.length - 1; i >= 0; i--) { const b = bflies[i]; b.t += dt; b.x += (b.vx + Math.sin(b.t * 3 + b.ph) * 40) * dt; b.y += (-20 + Math.cos(b.t * 2 + b.ph) * 30) * dt; if (b.t > 7) bflies.splice(i, 1); }
+}
+function render(t) {
+  if (!layerBack || Math.abs(night - layerNight) > 0.05) { layerNight = night; layerBack = makeLayer(drawBackLayer); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0); ctx.setTransform(S, 0, 0, S, 0, 0);
+  drawFall(t);
+  for (const v of scene.vines) drawVine(v, t);
+  const items = [], air = [];
+  for (const c of ALLC) { if (!c.present) continue; if (c instanceof Bats || (c instanceof Parrot && c.fl)) air.push(c); else items.push([c.y, () => c.render(t)]); }
+  for (const b of bananas) items.push([b.ly - 1, () => drawBanana(b)]);
+  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1]();
+  for (const c of air) c.render(t);
+  for (const b of bflies) { const fl = Math.sin(t * 18 + b.ph), a = clamp(1 - Math.max(0, b.t - 5.5) / 1.5, 0, 1); ctx.save(); ctx.globalAlpha = a; ctx.translate(b.x, b.y); fillPath(b.c, () => ell(-4, 0, 5, 3 + 4 * Math.abs(fl), -0.4)); fillPath(b.c, () => ell(4, 0, 5, 3 + 4 * Math.abs(fl), 0.4)); fillPath('#2a1a22', () => ell(0, 0, 1.2, 4)); ctx.restore(); }
+  drawFront(t);
+  if (rain > 0.02) { ctx.strokeStyle = `rgba(210,235,255,${0.4 * rain})`; ctx.lineWidth = 1.6; ctx.beginPath(); for (let i = 0; i < 90; i++) { const x = (i * 97.3 + t * 55) % (W + 40) - 20, y = (i * 53.1 + t * 720 + i * 17) % (H + 60) - 30; ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 24); } ctx.stroke(); ctx.fillStyle = `rgba(10,30,40,${0.2 * rain})`; ctx.fillRect(0, 0, W, H); }
+  if (night > 0.01) { ctx.fillStyle = `rgba(4,18,36,${0.45 * night})`; ctx.fillRect(0, 0, W, H); }
+  if (night > 0.25) { ctx.globalCompositeOperation = 'lighter'; for (const f of flies) { const x = f.x * W + Math.sin(t * f.sp + f.ph) * 30, y = f.y * H + Math.cos(t * f.sp * 1.3 + f.ph) * 14, a = (0.5 + 0.5 * Math.sin(t * 2 + f.ph)) * clamp(night * 1.2, 0, 1); const gr = ctx.createRadialGradient(x, y, 0, x, y, 11); gr.addColorStop(0, `rgba(190,255,140,${a})`); gr.addColorStop(1, 'rgba(190,255,140,0)'); ctx.fillStyle = gr; ctx.fillRect(x - 11, y - 11, 22, 22); } ctx.globalCompositeOperation = 'source-over'; }
+  for (const p of P) drawParticle(p);
+}
+
+// ───────── 입력, 시계, 반복 ─────────
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1);
+  ROT = innerHeight > innerWidth; document.documentElement.classList.toggle('rot', ROT);
+  cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
+  S = cv.height / H; W = cv.width / S;
+  const first = !scene; buildScene(); layerBack = null;
+  if (first) initStage();
+  else for (const c of ALLC) { if (c.perch && c.present && !c.hop && !c.fl && (c.st === 'perch' || c instanceof Sloth)) { c.x = c.perch.x; c.y = c.perch.y + (c instanceof Sloth ? 4 : 0); } if (c instanceof Frog && c.pad && !c.hop) { c.x = c.pad.x; c.y = c.pad.y - 2; } }
+}
+addEventListener('resize', resize); resize();
+cv.addEventListener('pointerdown', e => {
+  const px = ROT ? e.clientY : e.clientX, py = ROT ? innerWidth - e.clientX : e.clientY, x = px * DPR / S, y = py * DPR / S;
+  document.getElementById('hint').style.opacity = 0; audio();
+  for (const c of ALLC.filter(c => c.present).sort((a, b) => b.y - a.y)) if (c.hit(x, y)) { c.tap(); return; }
+  if (sceneTap(x, y)) return;
+  dropBanana(x, y);
+});
+const sndBtn = document.getElementById('snd');
+const sndShow = () => { sndBtn.textContent = muted ? '소리 꺼짐' : '소리 켜짐'; sndBtn.style.opacity = muted ? 0.6 : 1; };
+sndBtn.addEventListener('pointerdown', e => { e.stopPropagation(); muted = !muted; store.set('jgMute', muted ? '1' : '0'); sndShow(); audio(); ambSync(); if (!muted) arp([72, 79], 0.1); });
+sndShow();
+const forcedHour = new URLSearchParams(location.search).get('hour');
+function dayLevel() { const now = new Date(), h = forcedHour !== null ? +forcedHour : now.getHours() + now.getMinutes() / 60; return h >= 7 && h < 18 ? 1 : (h >= 20 || h < 5) ? 0 : h >= 18 ? 1 - (h - 18) / 2 : (h - 5) / 2; }
+function clock() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  document.getElementById('clock').innerHTML = `${p(d.getHours())}:${p(d.getMinutes())}<small>${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일</small>`;
+  night = 1 - dayLevel();
+}
+clock(); setInterval(clock, 10000);
+let last = performance.now();
+(function loop(now) { requestAnimationFrame(loop); if (now - last < 31) return; const dt = Math.min(0.08, (now - last) / 1000); last = now; T += dt; update(dt, T); render(T); })(last);
+window.__jg = { groups: () => groups, all: ALLC, bananas, dropBanana, sceneTap, get W() { return W; }, set raining(v) { raining = v; } };
+
+
+// ───────── 앱(PWA) 부분 ─────────
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', keepAwake);
+addEventListener('pointerdown', () => { if (!wake || wake.released) keepAwake(); });
+keepAwake();
+async function lockLandscape() { try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) { } }
+try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
+addEventListener('pointerdown', lockLandscape, { once: true });
+addEventListener('orientationchange', () => setTimeout(resize, 200));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body>
+</html>

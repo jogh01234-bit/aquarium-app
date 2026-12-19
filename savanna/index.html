@@ -27,7 +27,7 @@
 <body>
 <div id="stage">
 <canvas id="c"></canvas>
-<div id="pick"><a href="../">바다</a><a href="./" class="on">초원</a></div>
+<div id="pick"><a href="../">바다</a><a href="./" class="on">초원</a><a href="../jungle/">정글</a></div>
 <div id="clock"></div>
 <div id="snd"></div>
 <div id="hint">빈 곳을 누르면 고기가 떨어져요 · 동물·호수·나무를 누르면 반응해요</div>
@@ -91,14 +91,14 @@ function audio() {
   if (!AC) {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
     AC = new C(); master = AC.createGain(); master.gain.value = 0.6; loadClips();
-    const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination);
+    const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination); ambInit();
   }
   if (AC.state === 'suspended') AC.resume();
   return AC;
 }
 // f0 → f1 로 미끄러지는 음 하나
 function tone(f0, f1, dur, o = {}) {
-  const a = audio(); if (!a || muted) return;
+  const a = audio(); if (!a || muted) return; sfxN++;
   const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), g = a.createGain();
   osc.type = o.type ?? 'sine';
   osc.frequency.setValueAtTime(f0, t0);
@@ -110,7 +110,7 @@ function tone(f0, f1, dur, o = {}) {
 }
 // 쉬익, 퓨슉 같은 바람/물 소리
 function noise(dur, o = {}) {
-  const a = audio(); if (!a || muted) return;
+  const a = audio(); if (!a || muted) return; sfxN++;
   if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const t0 = a.currentTime + 0.01 + (o.at ?? 0), src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
   src.buffer = noiseBuf; src.loop = true; f.type = o.filter ?? 'bandpass'; f.Q.value = o.q ?? 1;
@@ -122,7 +122,7 @@ function noise(dur, o = {}) {
 // 목소리: 톱니파를 입·목 모양(포먼트) 필터로 걸러 울음소리처럼 만든다
 // fm: [[중심 주파수, Q, 세기, 끝 주파수]...]  growl: [떨림 속도, 깊이(0.5 이하)]
 function voice(f0, f1, dur, o = {}) {
-  const a = audio(); if (!a || muted) return;
+  const a = audio(); if (!a || muted) return; sfxN++;
   const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), env = a.createGain();
   osc.type = o.type ?? 'sawtooth';
   osc.frequency.setValueAtTime(f0, t0);
@@ -148,7 +148,7 @@ function loadClips() {
 }
 function playClip(key, o = {}) {
   const names = (CLIPS[key] || []).filter(n => clipBuf[n]); if (!names.length) return false;
-  const a = audio(); if (!a || muted) return true;
+  const a = audio(); if (!a || muted) return true; sfxN++;
   const src = a.createBufferSource(), g = a.createGain();
   src.buffer = clipBuf[names[Math.floor(Math.random() * names.length)]]; src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08); g.gain.value = o.vol ?? 0.9;
   src.connect(g); g.connect(master); src.start(); return true;
@@ -156,6 +156,72 @@ function playClip(key, o = {}) {
 function arp(notes, step, o = {}) { notes.forEach((n, i) => tone(midi(n), midi(n), o.dur ?? 0.25, Object.assign({ type: 'triangle', vol: 0.2 }, o, { at: (o.at ?? 0) + i * step }))); }
 function bubbles(n, at = 0, spread = 0.5) { for (let i = 0; i < n; i++) { const f = rand(350, 750); tone(f, f * 2.6, 0.08, { at: at + Math.random() * spread, vol: 0.16 }); } }
 function sparkle(n, at = 0) { for (let i = 0; i < n; i++) { const f = midi(84 + [0, 4, 7, 12, 16][i % 5]); tone(f, f, 0.2, { at: at + i * 0.06, vol: 0.07 }); } }
+
+const AMB = {
+  scale: [57,60,62,64,67,69,72,74], melV: 0.09, melType: 'triangle',
+  windF: 900, windQ: 0.7, windV: 0.11, padV: 0.015, padF: 800, gap: [3, 7],
+  chords: [[50, 57, 62, 66], [47, 54, 59, 62], [43, 50, 55, 59], [45, 52, 57, 61]],
+  event() {
+    if (night < 0.5) {
+      if (Math.random() < 0.7) { const f = rand(2200, 3200), n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) tone(f, f * rand(1.15, 1.4), 0.07, { at: i * 0.11, vol: 0.035 }); }
+      else { tone(rand(900, 1100), 700, 0.5, { vol: 0.03, att: 0.08, vib: [6, 20] }); }
+    } else {
+      if (Math.random() < 0.7) { for (let i = 0; i < 8; i++) tone(4300, 4300, 0.035, { at: i * 0.07, vol: 0.02 }); }
+      else { for (const at of [0, 0.55]) tone(380, 320, 0.4, { at, vol: 0.05, att: 0.1 }); }
+    }
+  },
+  tap() { tone(190, 85, 0.14, { vol: 0.2 }); noise(0.08, { f0: 500, q: 1, vol: 0.12 }); }
+};
+// ───────── 배경음: 파일 없이 만드는 잔잔한 배경 (바람·물 바탕 + 느린 화음 + 가끔 자연 소리). '소리 켜짐/꺼짐' 버튼으로 같이 끄고 켠다 ─────────
+let sfxN = 0, ambG = null, ambNext = 0;
+function ambInit() {
+  if (ambG || !AC) return;
+  const a = AC; ambG = a.createGain(); ambG.gain.value = 0; ambG.connect(master);
+  const L = a.sampleRate * 4, F = Math.floor(a.sampleRate * 0.4), x = new Float32Array(L + F);
+  let b = 0; for (let i = 0; i < x.length; i++) { b = (b + 0.03 * (Math.random() * 2 - 1)) / 1.03; x[i] = b * 6; }
+  const buf = a.createBuffer(1, L, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < L; i++) d[i] = i >= F ? x[i] : x[i] * (i / F) + x[L + i] * (1 - i / F);
+  const src = a.createBufferSource(), lp = a.createBiquadFilter(), wg = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+  src.buffer = buf; src.loop = true; lp.type = AMB.windType ?? 'lowpass'; lp.frequency.value = AMB.windF; lp.Q.value = AMB.windQ ?? 0.5;
+  wg.gain.value = AMB.windV; lfo.frequency.value = 0.07; lg.gain.value = AMB.windV * 0.55; lfo.connect(lg); lg.connect(wg.gain);
+  src.connect(lp); lp.connect(wg); wg.connect(ambG); src.start(); lfo.start();
+  // 느린 화음 (네 박자쯤 길게 바뀐다)
+  const pad = a.createGain(), pl = a.createBiquadFilter(), tl = a.createOscillator(), tg = a.createGain();
+  pad.gain.value = AMB.padV; pl.type = 'lowpass'; pl.frequency.value = AMB.padF ?? 900;
+  tl.frequency.value = 0.09; tg.gain.value = AMB.padV * 0.4; tl.connect(tg); tg.connect(pad.gain);
+  pad.connect(pl); pl.connect(ambG); tl.start();
+  const oscs = [0, 1, 2, 3].map(i => { const o = a.createOscillator(); o.type = i === 3 ? 'triangle' : 'sine'; o.detune.value = (i - 1.5) * 4; o.connect(pad); o.start(); return o; });
+  let ci = 0; const setChord = () => { const ch = AMB.chords[ci++ % AMB.chords.length]; oscs.forEach((o, i) => o.frequency.setTargetAtTime(midi(ch[i]), a.currentTime, 2.5)); };
+  setChord(); setInterval(setChord, 14000);
+  if (AMB.init) AMB.init(a, ambG);
+  ambSync(); ambNext = a.currentTime + 3;
+  setInterval(ambTick, 1000);
+}
+function ambSync() { if (ambG) ambG.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.5); }
+// 잔잔한 멜로디: 오르골/칼림바 같은 음 몇 개가 드문드문 (작은 스피커에서도 들리도록 중고음)
+let melI = 3, melNext = 0;
+function ambMelody() {
+  if (!AC || muted || document.hidden || AC.currentTime < melNext || !AMB.scale) return;
+  const n = 2 + Math.floor(Math.random() * 3), sc = AMB.scale, keep = sfxN;
+  for (let i = 0; i < n; i++) {
+    melI = Math.max(0, Math.min(sc.length - 1, melI + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+    const f = midi(sc[melI]), at = i * rand(0.55, 0.9), v = AMB.melV ?? 0.07;
+    tone(f, f, 2.2, { at, vol: v, att: 0.012, type: AMB.melType ?? 'sine' });
+    tone(f * 2, f * 2, 0.9, { at, vol: v * 0.25, att: 0.01 });
+  }
+  sfxN = keep; melNext = AC.currentTime + rand(5, 10);
+}
+setInterval(ambMelody, 700);function ambTick() {
+  if (!AC || muted || document.hidden || AC.currentTime < ambNext) return;
+  try { AMB.event(AC); } catch (e) { }
+  ambNext = AC.currentTime + rand(AMB.gap[0], AMB.gap[1]);
+}
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else if (!muted) AC.resume(); });
+// 터치했는데 아무 소리도 안 났다면 작은 소리를 하나 낸다 (모든 터치에 소리가 나도록)
+let sfxMark = 0;
+cv.addEventListener('pointerdown', () => { sfxMark = sfxN; }, true);
+cv.addEventListener('pointerdown', () => { setTimeout(() => { if (sfxN === sfxMark) AMB.tap(); }, 0); });
+
 
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 muted = store.get('svMute') === '1';
@@ -936,15 +1002,21 @@ const STAGE_MAX = 5;   // 동시에 보이는 '자리' 수 (쌍으로 다니는 
 let stageT = 6, groups = [];
 const cpos = c => ({ x: c.x, y: c.y });
 const vis = c => c.pa > 0.03;
-function stage(c, fn) {   // 나타날 때는 작게 → 크게, 사라질 때는 점점 작게
+// 나타나고 사라질 때: 새는 화면 밖에서 날아오고, 물가 동물은 물속에서 올라오고, 미어캣은 땅굴에서 나온다 (걷는 동물은 직접 걸어 나가고 들어온다)
+function stage(c, fn) {
   if (!vis(c)) return;
   if (c.pa > 0.98) { fn(); return; }
-  const p = cpos(c), s = c.pa * c.pa * (3 - 2 * c.pa); ctx.save(); ctx.translate(p.x, p.y); ctx.scale(s, s); ctx.translate(-p.x, -p.y); fn(); ctx.restore();
+  const p = cpos(c), q = c.pa * c.pa * (3 - 2 * c.pa), k = 1 - q;
+  ctx.save();
+  if (c.ek === 'water') { ctx.beginPath(); ctx.rect(-1000, -1000, W + 2000, scene.lake.y + scene.lake.ry * 0.85 + 1000); ctx.clip(); ctx.translate(0, k * 90); }
+  else if (c.ek === 'burrow') { ctx.beginPath(); ctx.rect(-300, -300, W + 600, p.y + 306); ctx.clip(); ctx.translate(0, k * 90); }
+  else { const s = c.eSide ?? 1; if (c.flap !== undefined) c.flap = 1; ctx.translate(s < 0 ? -(p.x + 260) * k : (W - p.x + 260) * k, -k * 140); }
+  fn(); ctx.restore();
 }
-function gate(c, dt) { c.pa += ((c.onStage ? 1 : 0) - c.pa) * Math.min(1, dt * 2.5); if (!c.onStage && c.pa < 0.03) { c.pa = 0; return false; } return true; }
+function gate(c, dt) { c.pa = clamp(c.pa + (c.onStage ? dt : -dt) / (c.ek === 'water' ? 2.2 : 4), 0, 1); if (!c.onStage && c.pa <= 0) return false; return true; }
 function setBeast(b, on, quiet) {
   b.onStage = on; b.wantAway = !on;
-  if (b.id === 'meerkat') { if (quiet) b.pa = on ? 1 : 0; return; }
+  if (b.id === 'meerkat') { if (quiet) b.pa = on ? 1 : 0; else burst('puff', b.x, b.y, 5, 45, { r: 6, max: 0.8 }); return; }
   if (!on && quiet) { b.st = 'away'; b.x = -170; b.tm = 999; b.then = null; }
   if (on && quiet) { b.st = 'idle'; b.x = W * rand(0.15, 0.85); b.d = rand(0.1, 0.9); b.tm = rand(0.5, 3); b.tx = b.x; b.td = b.d; }
   if (on && !quiet) { if (b.st === 'away') b.tm = rand(0.3, 4); else if (b.st === 'exit') { b.st = 'idle'; b.tm = 0.5; } }
@@ -952,8 +1024,9 @@ function setBeast(b, on, quiet) {
 function setStage(g, on, quiet) {
   g.on = on; g.since = 0; g.offFor = 0; g.stay = rand(40, 90);
   for (const c of g.get()) {
+    c.ek = g.cat === 'small' ? 'burrow' : c instanceof Swimmer ? 'water' : null;
     if (c instanceof Beast) setBeast(c, on, quiet);
-    else { c.onStage = on; if (on) c.pa = quiet ? 1 : 0; }
+    else { c.onStage = on; if (quiet) c.pa = on ? 1 : 0; if (!on) c.eSide = (c.x ?? 0) < W / 2 ? -1 : 1; else if (c.pa === 0) c.eSide = Math.random() < 0.5 ? -1 : 1; if (!quiet && c.ek === 'water' && c.tx !== null) for (let i = 0; i < 4; i++) spawn('ring', c.x, c.y, { r: 6 + i * 4, max: 0.7 + i * 0.12, c: 'rgba(255,255,255,.85)' }); }
   }
 }
 const busy = g => g.get().some(c => (c instanceof Beast && (c.meat || ['eat', 'chase', 'flee', 'react', 'enter', 'exit'].includes(c.st))) || (c.mode !== undefined && c.mode !== 'circle'));
@@ -980,7 +1053,7 @@ function stageTick(dt) {
 function ensureGuests() {   // 고기를 떨어뜨렸는데 육식동물·독수리가 없으면 불러온다
   const carn = groups.filter(g => g.cat === 'carn'), vg = groups.find(g => g.cat === 'sky');
   if (!carn.some(g => g.on)) { const g = carn[Math.floor(Math.random() * carn.length)]; setStage(g, true, false); for (const b of g.get()) if (b.st === 'away') b.comeBack(); }
-  if (!vg.on) { setStage(vg, true, false); for (const v of vg.get()) v.pa = 1; }
+  if (!vg.on) { setStage(vg, true, false); }
 }
 function initStage() {
   const by = id => () => beasts.filter(b => b.id === id && !b.visitor);
@@ -1016,7 +1089,7 @@ function director(dt) {
 function update(dt, t) {
   director(dt); stageTick(dt);
   ZONES = []; for (const m of meats) if (!m.gone && m.eaters.some(e => e instanceof Beast)) ZONES.push(m.x);
-  for (const b of beasts) { b.pa += ((b.onStage ? 1 : 0) - b.pa) * Math.min(1, dt * 2.5); if (b.id === 'meerkat' && !b.onStage && b.pa < 0.03) { b.pa = 0; continue; } b.update(dt, t); }
+  for (const b of beasts) { if (b.id === 'meerkat') { b.pa = clamp(b.pa + (b.onStage ? dt : -dt) / 1.4, 0, 1); if (!b.onStage && b.pa <= 0) continue; } else b.pa = 1; b.update(dt, t); }
   if (beasts.some(b => b.gone)) beasts = beasts.filter(b => !b.gone);
   for (const v of vultures) if (gate(v, dt)) v.update(dt, t);
   for (const w of swimmers) if (gate(w, dt)) w.update(dt, t);
@@ -1075,7 +1148,7 @@ cv.addEventListener('pointerdown', e => {
 });
 const sndBtn = document.getElementById('snd');
 const sndShow = () => { sndBtn.textContent = muted ? '소리 꺼짐' : '소리 켜짐'; sndBtn.style.opacity = muted ? 0.6 : 1; };
-sndBtn.addEventListener('pointerdown', e => { e.stopPropagation(); muted = !muted; store.set('svMute', muted ? '1' : '0'); sndShow(); if (!muted) { audio(); arp([72, 79], 0.1); } });
+sndBtn.addEventListener('pointerdown', e => { e.stopPropagation(); muted = !muted; store.set('svMute', muted ? '1' : '0'); sndShow(); audio(); ambSync(); if (!muted) arp([72, 79], 0.1); });
 sndShow();
 const forcedHour = new URLSearchParams(location.search).get('hour');
 function dayLevel() { const now = new Date(), h = forcedHour !== null ? +forcedHour : now.getHours() + now.getMinutes() / 60; return h >= 7 && h < 18 ? 1 : (h >= 20 || h < 5) ? 0 : h >= 18 ? 1 - (h - 18) / 2 : (h - 5) / 2; }
