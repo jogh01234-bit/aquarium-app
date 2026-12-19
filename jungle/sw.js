@@ -1,5 +1,5 @@
 // 처음 한 번 받아 두면 인터넷 없이도 열린다. 어항을 고치면 CACHE 숫자를 올린다.
-const CACHE = 'jungle-v1';
+const CACHE = 'jungle-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -162,25 +162,9 @@ let sfxN = 0, ambG = null, ambNext = 0;
 function ambInit() {
   if (ambG || !AC) return;
   const a = AC; ambG = a.createGain(); ambG.gain.value = 0; ambG.connect(master);
-  const L = a.sampleRate * 4, F = Math.floor(a.sampleRate * 0.4), x = new Float32Array(L + F);
-  let b = 0; for (let i = 0; i < x.length; i++) { b = (b + 0.03 * (Math.random() * 2 - 1)) / 1.03; x[i] = b * 6; }
-  const buf = a.createBuffer(1, L, a.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < L; i++) d[i] = i >= F ? x[i] : x[i] * (i / F) + x[L + i] * (1 - i / F);
-  const src = a.createBufferSource(), lp = a.createBiquadFilter(), wg = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
-  src.buffer = buf; src.loop = true; lp.type = AMB.windType ?? 'lowpass'; lp.frequency.value = AMB.windF; lp.Q.value = AMB.windQ ?? 0.5;
-  wg.gain.value = AMB.windV; lfo.frequency.value = 0.07; lg.gain.value = AMB.windV * 0.55; lfo.connect(lg); lg.connect(wg.gain);
-  src.connect(lp); lp.connect(wg); wg.connect(ambG); src.start(); lfo.start();
-  // 느린 화음 (네 박자쯤 길게 바뀐다)
-  const pad = a.createGain(), pl = a.createBiquadFilter(), tl = a.createOscillator(), tg = a.createGain();
-  pad.gain.value = AMB.padV; pl.type = 'lowpass'; pl.frequency.value = AMB.padF ?? 900;
-  tl.frequency.value = 0.09; tg.gain.value = AMB.padV * 0.4; tl.connect(tg); tg.connect(pad.gain);
-  pad.connect(pl); pl.connect(ambG); tl.start();
-  const oscs = [0, 1, 2, 3].map(i => { const o = a.createOscillator(); o.type = i === 3 ? 'triangle' : 'sine'; o.detune.value = (i - 1.5) * 4; o.connect(pad); o.start(); return o; });
-  let ci = 0; const setChord = () => { const ch = AMB.chords[ci++ % AMB.chords.length]; oscs.forEach((o, i) => o.frequency.setTargetAtTime(midi(ch[i]), a.currentTime, 2.5)); };
-  setChord(); setInterval(setChord, 14000);
+
   if (AMB.init) AMB.init(a, ambG);
   ambSync(); ambNext = a.currentTime + 3;
-  setInterval(ambTick, 1000);
 }
 function ambSync() { if (ambG) ambG.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.5); }
 // 잔잔한 멜로디: 오르골/칼림바 같은 음 몇 개가 드문드문 (작은 스피커에서도 들리도록 중고음)
@@ -196,7 +180,7 @@ function ambMelody() {
   }
   sfxN = keep; melNext = AC.currentTime + rand(5, 10);
 }
-setInterval(ambMelody, 700);function ambTick() {
+function ambTick() {
   if (!AC || muted || document.hidden || AC.currentTime < ambNext) return;
   try { AMB.event(AC); } catch (e) { }
   ambNext = AC.currentTime + rand(AMB.gap[0], AMB.gap[1]);
@@ -265,6 +249,9 @@ const SFX = {
   capy: () => { tone(1300, 1900, 0.12, { vol: 0.14, vib: [30, 60] }); tone(1500, 2100, 0.12, { at: 0.18, vol: 0.14 }); voice(150, 120, 0.25, { at: 0.4, vol: 0.2, fm: [[350, 4, 1]] }); },
   bat: () => { for (let i = 0; i < 6; i++) tone(5200 + i * 200, 8000, 0.05, { at: i * 0.07, vol: 0.09 }); },
   croc: () => { noise(0.7, { filter: 'highpass', f0: 3500, q: 0.7, vol: 0.18, att: 0.05 }); voice(62, 48, 1.1, { at: 0.5, vol: 0.4, growl: [24, 0.45], fm: [[150, 3, 1], [380, 4, 0.6]] }); },
+  chameleon: () => { tone(1800, 2600, 0.06, { vol: 0.12 }); noise(0.05, { f0: 2600, q: 2, vol: 0.2, at: 0.12 }); tone(700, 400, 0.1, { at: 0.2, vol: 0.1, vib: [30, 60] }); },
+  snake: () => { noise(1.1, { filter: 'highpass', f0: 4200, q: 0.6, vol: 0.22, att: 0.08 }); noise(0.6, { f0: 6500, q: 1, vol: 0.1, at: 0.15 }); },
+  toucan: () => { for (const at of [0, 0.22, 0.44]) voice(560, 780, 0.16, { at, vol: 0.22, growl: [45, 0.5], fm: [[900, 5, 1], [1900, 6, 0.5]] }); },
   snap: () => { noise(0.05, { f0: 1200, q: 2, vol: 0.3 }); tone(160, 90, 0.08, { type: 'square', vol: 0.08 }); },
   splash: () => { noise(0.45, { f0: 1400, f1: 500, q: 0.8, vol: 0.22 }); bubbles(4, 0.05, 0.4); },
   rustle: () => { noise(0.6, { f0: 3200, f1: 1800, q: 0.6, vol: 0.14, att: 0.08 }); for (const at of [0.15, 0.3]) tone(2100, 2900, 0.07, { at, vol: 0.08 }); },
@@ -323,7 +310,7 @@ function buildScene() {
     for (const [by, dir, len, rise] of tr.br) {
       const ex = tx + dir * len, ey = by - rise, c = [tx + dir * len * 0.5, by - rise - 8];
       br.push({ x0: tx, y0: by, c, ex, ey });
-      for (const u of [0.5, 0.85]) { const p = bez([tx, by], c, [ex, ey], u); if (p[0] > 40 && p[0] < W - 40) perches.push({ x: p[0], y: p[1] - 7, u, used: null, tree: ti, by }); }
+      for (const u of [0.5, 0.85]) { const p = bez([tx, by], c, [ex, ey], u); if (p[0] > 40 && p[0] < W - 40) perches.push({ x: p[0], y: p[1] - 7, u, used: null, tree: ti, by, b: br[br.length - 1] }); }
     }
     trunks.push({ x: tx, w: tr.w, lean: (srand() - 0.5) * 30, br });
   });
@@ -629,8 +616,8 @@ class Tiger {
   }
 }
 function alarm(strong) {   // 호랑이가 나타나면 새는 날아가고 원숭이는 숨죽인다
-  for (const p of parrots) p.scatter(); bats.scatter();
-  const g = groups.find(g => g.n === '앵무새'); if (g) { g.on = false; g.block = 45; g.since = 0; }
+  for (const p of parrots) p.scatter(); for (const p of toucans) p.scatter(); bats.scatter();
+  for (const g of groups.filter(g => g.n === '앵무새' || g.n === '큰부리새')) { g.on = false; g.block = 45; g.since = 0; }
   for (const m of monkeys) if (m.present) { m.scare = strong ? 5 : 8; m.rt = 1; }
   setTimeout(() => SFX.scare(), 250); setTimeout(() => SFX.parrot(), 80);
 }
@@ -769,10 +756,106 @@ class Bats {
 }
 
 
+// ───────── 카멜레온: 나무줄기에서 가지를 따라 기어 나와 앉고, 색이 천천히 변한다 ─────────
+class Chameleon {
+  constructor() { this.present = false; this.on = false; this.x = 0; this.y = 0; this.dir = 1; this.ph = rand(0, 9); this.perch = null; this.st = 'sit'; this.u = 0; this.tm = 3; this.tongue = 0; this.hue = 0; this.rt = 0; this.blink = 0; this.look = 0; this.alpha = 1; }
+  release() { if (this.perch) { this.perch.used = null; this.perch = null; } }
+  pos(u) { const b = this.perch.b; const p = bez([b.x0, b.y0], b.c, [b.ex, b.ey], u); return [p[0], p[1] - 6]; }
+  begin(quiet) {
+    const cand = scene.perches.filter(p => !p.used && p.b); if (!cand.length) { this.present = false; return; }
+    const p = cand[Math.floor(Math.random() * cand.length)]; this.perch = p; p.used = this; this.present = true; this.on = true; this.rt = 0; this.tongue = 0;
+    const dirOut = Math.sign(p.b.ex - p.b.x0) || 1; this.dir = dirOut;
+    if (quiet) { this.u = p.u; [this.x, this.y] = this.pos(this.u); this.st = 'sit'; this.alpha = 1; this.tm = rand(2, 5); return; }
+    this.u = 0.02; this.alpha = 0; [this.x, this.y] = this.pos(this.u); this.st = 'in'; this.dir = dirOut;
+  }
+  finish() { if (this.st === 'out') return; this.on = false; this.st = 'out'; this.dir = -(Math.sign(this.perch.b.ex - this.perch.b.x0) || 1); }
+  update(dt, t) {
+    this.blink = ((t * 0.5 + this.ph) % 5) < 0.15 ? 1 : 0; this.rt = Math.max(0, this.rt - dt); this.tongue = Math.max(0, this.tongue - dt * 2.4);
+    this.look = Math.sin(t * 0.7 + this.ph) * 0.8; this.hue += ((this.rt > 0 ? 1 : 0) - this.hue) * Math.min(1, dt * (this.rt > 0 ? 3 : 0.5));
+    const up = this.st === 'in' ? 1 : this.st === 'out' ? -1 : 0;
+    if (up) {
+      this.u = clamp(this.u + up * dt * 0.1, 0, 1);
+      if (this.st === 'in') { this.alpha = clamp(this.u / 0.12, 0, 1); if (this.u >= this.perch.u) { this.u = this.perch.u; this.st = 'sit'; this.dir = Math.sign(this.perch.b.ex - this.perch.b.x0) || 1; this.tm = rand(3, 6); } }
+      else { this.alpha = clamp((this.u - 0.02) / 0.12, 0, 1); if (this.u <= 0.02) { this.release(); this.present = false; return; } }
+      [this.x, this.y] = this.pos(this.u); return;
+    }
+    this.tm -= dt; if (this.tm <= 0) { this.tm = rand(4, 8); if (Math.random() < 0.6) { this.tongue = 1; SFX.snap(); } }
+  }
+  hit(px, py) { return this.present && this.alpha > 0.5 && Math.hypot(px - this.x, py - (this.y - 14)) < 32; }
+  tap() { SFX.chameleon(); this.rt = 4; this.tongue = 1; burst('star', this.x, this.y - 22, 4, 60, { r: 5, c: '#ffd24a' }); }
+  render(t) {
+    const c = this, k = c.hue, col = mixc('#58b547', ['#ff9a3a', '#4fa8ff', '#e873c6'][Math.floor(c.ph) % 3], k * 0.85), colD = mixc(col, '#1c3a1c', 0.3), colL = mixc(col, '#ffffff', 0.3);
+    ctx.save(); ctx.globalAlpha = c.alpha; ctx.translate(c.x, c.y); ctx.scale(c.dir * 1.15, 1.15);
+    ctx.strokeStyle = colD; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-12, -9); ctx.quadraticCurveTo(-34, -6, -34, -18); ctx.quadraticCurveTo(-34, -28, -25, -26); ctx.quadraticCurveTo(-20, -24, -23, -19); ctx.stroke();
+    ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(-8, -4); ctx.lineTo(-10, 2); ctx.moveTo(8, -4); ctx.lineTo(10, 2); ctx.stroke();
+    fillPath(col, () => ell(0, -14, 17, 11)); fillPath(colL, () => ell(2, -10, 11, 5));
+    for (let i = 0; i < 4; i++) fillPath(colD, () => ell(-9 + i * 6, -22 + Math.abs(i - 1.5) * 1.5, 2.4, 2.2));
+    fillPath(col, () => { ctx.moveTo(10, -20); ctx.quadraticCurveTo(18, -33, 26, -23); ctx.quadraticCurveTo(32, -17, 28, -12); ctx.quadraticCurveTo(18, -8, 10, -10); ctx.closePath(); });
+    fillPath(colD, () => { ctx.moveTo(12, -26); ctx.quadraticCurveTo(16, -34, 22, -28); ctx.quadraticCurveTo(18, -27, 12, -26); });
+    fillPath(colL, () => ell(17, -23, 6.6, 6)); ctx.save(); ctx.translate(18, -24); fillPath('#f5e7a0', () => ell(0, 0, 4.2, 4.2)); fillPath(K, () => ell(0.9 + c.look * 0.8, 0, 2.2, c.blink ? 0.3 : 2.2)); ctx.restore();
+    if (c.tongue > 0) { const L = Math.sin(c.tongue * Math.PI) * 34; ctx.strokeStyle = '#e8708a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(28, -15); ctx.lineTo(28 + L, -15 - L * 0.12); ctx.stroke(); fillPath('#e8708a', () => ell(28 + L, -15 - L * 0.12, 3.6, 3.6)); }
+    ctx.restore();
+  }
+}
+
+// ───────── 뱀: 풀숲 땅을 구불구불 가로질러 지나간다 ─────────
+class Snake {
+  constructor() { this.present = false; this.on = false; this.x = 0; this.dir = 1; this.by = 520; this.ph = rand(0, 9); this.len = 150; this.rt = 0; this.rear = 0; this.tongue = 0; this.sp = 36; this.stopT = 0; this.life = 0; this.pts = []; }
+  get y() { return this.by; }
+  begin(quiet) { this.present = true; this.on = true; this.dir = Math.random() < 0.5 ? 1 : -1; this.by = rand(H * 0.8, H * 0.9); this.x = quiet ? W * rand(0.25, 0.75) : (this.dir > 0 ? -this.len - 30 : W + this.len + 30); this.rt = 0; this.rear = 0; this.life = 0; this.stopT = rand(8, 14); this.build(0); }
+  finish() { this.on = false; }
+  build(t) { const n = 26, sp = this.len / n; this.pts = []; for (let i = 0; i < n; i++) { const wob = Math.sin(this.ph + t * 3 - i * 0.55) * (4 + i * 0.5); this.pts.push([this.x - this.dir * i * sp, this.by + wob]); } }
+  update(dt, t) {
+    this.life += dt; this.rt = Math.max(0, this.rt - dt); this.rear += ((this.rt > 0 ? 1 : 0) - this.rear) * Math.min(1, dt * 6); this.tongue = ((t * 1.3 + this.ph) % 3) < 0.35 ? 1 : 0;
+    const v = this.rt > 0 ? 0 : this.sp * (this.life > this.stopT && this.on ? 0.35 : 1); this.x += this.dir * v * dt; this.build(t);
+    if (!this.on && this.life > 0) { this.x += this.dir * 40 * dt; }
+    if ((this.dir > 0 && this.x - this.len > W + 20) || (this.dir < 0 && this.x + this.len < -20)) { if (this.on && this.life < 60) { this.dir = -this.dir; this.life = 0; this.stopT = rand(8, 14); } else this.present = false; }
+  }
+  hit(px, py) { return this.present && this.pts.some(p => Math.hypot(px - p[0], py - p[1]) < 22); }
+  tap() { this.rt = 1.6; SFX.snake(); burst('puff', this.x, this.by - 6, 4, 40, { r: 6, max: 0.7 }); }
+  render(t) {
+    const P2 = this.pts; if (P2.length < 2) return; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.beginPath(); ell(this.x - this.dir * this.len * 0.45, this.by + 12, this.len * 0.55, 6); ctx.fill();
+    const W0 = 14;
+    for (let i = P2.length - 1; i > 0; i--) { const w = W0 * (i > P2.length * 0.6 ? 1 - (i - P2.length * 0.6) / (P2.length * 0.4) * 0.8 : 1) + 1; ctx.strokeStyle = i % 4 < 2 ? '#7a9a2c' : '#4c7220'; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(P2[i][0], P2[i][1] - this.rear * Math.max(0, 8 - i) * 4); ctx.lineTo(P2[i - 1][0], P2[i - 1][1] - this.rear * Math.max(0, 8 - (i - 1)) * 4); ctx.stroke(); }
+    const hx = P2[0][0], hy = P2[0][1] - this.rear * 32, d = this.dir; ctx.translate(hx, hy); ctx.scale(d, 1);
+    fillPath('#7a9a2c', () => ell(6, -1, 12, 8.5)); fillPath('#d9e08a', () => ell(8, 3, 9, 3.5)); eye(9, -5, 3.2, 0);
+    if (this.tongue) { ctx.strokeStyle = '#d0384a'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(25, 0); ctx.lineTo(29, -3); ctx.moveTo(25, 0); ctx.lineTo(29, 3); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+
+// ───────── 큰부리새: 앵무새처럼 날아와 가지에 앉는다 ─────────
+class Toucan extends Parrot {
+  constructor(k) { super(k); }
+  tap() { SFX.toucan(); this.rt = 1.2; burst('feather', this.x, this.y - 30, 6, 80, { r: 6, c: '#2a2a32', max: 1.6 }); if (this.st === 'perch') { const p = freePerch(this.x); if (p) { this.take(p); this.st = 'move'; this.flyTo(p.x, p.y, 1.1, 60); } } }
+  render(t) {
+    const p = this, flying = !!p.fl, bk = '#2a2a36';
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.dir, 1);
+    if (flying) {
+      const fl = Math.sin(t * 13 + p.ph);
+      taper([[-12, 2], [-30, 6], [-46, 10]], 7, 3, bk);
+      ctx.save(); ctx.translate(-2, -4); ctx.rotate(-0.4 + fl * 0.9); fillPath(bk, () => ell(-4, -17, 8, 19, 0.2)); ctx.restore();
+      fillPath(bk, () => ell(0, 0, 18, 9)); fillPath('#fff2c0', () => ell(14, -1, 8, 7)); fillPath(bk, () => ell(21, -5, 8, 7.5));
+      fillPath('#ff8a1e', () => { ctx.moveTo(24, -10); ctx.quadraticCurveTo(52, -10, 48, 2); ctx.quadraticCurveTo(36, 2, 24, -1); ctx.closePath(); }); fillPath('#2a2a36', () => { ctx.moveTo(40, -6); ctx.quadraticCurveTo(50, -6, 48, 1); ctx.quadraticCurveTo(44, 0, 40, -1); });
+      eye(22, -7, 3, 0); ctx.save(); ctx.translate(-2, -2); ctx.rotate(0.2 - fl * 0.5); fillPath('#3a3a48', () => ell(-4, -16, 7, 17, 0.2)); ctx.restore();
+    } else {
+      const sw = Math.sin(t * 1.4 + p.ph) * 1.5 + (p.rt > 0 ? Math.sin(t * 30) * 2 : 0);
+      ctx.strokeStyle = '#d7a02a'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-2, -8); ctx.lineTo(-2, 0); ctx.moveTo(6, -8); ctx.lineTo(6, 0); ctx.stroke();
+      taper([[-4, -14], [-10 + sw, 14], [-14 + sw, 38]], 10, 5, bk);
+      fillPath(bk, () => ell(0, -28, 12, 19)); fillPath('#fff2c0', () => ell(5, -34, 7, 11));
+      fillPath('#e23b3a', () => ell(-2, -10, 6, 2.5));
+      fillPath(bk, () => ell(6, -49, 10.5, 10)); fillPath('#fff2c0', () => ell(9, -43, 7, 5));
+      eye(10, -51, 3.4, p.blink);
+      fillPath('#ff8a1e', () => { ctx.moveTo(13, -58); ctx.quadraticCurveTo(42, -58, 40, -44); ctx.quadraticCurveTo(28, -42, 13, -45); ctx.closePath(); }); fillPath('#2a2a36', () => { ctx.moveTo(30, -52); ctx.quadraticCurveTo(40, -52, 40, -45); ctx.quadraticCurveTo(34, -45, 30, -46); });
+    }
+    ctx.restore();
+  }
+}
 // ───────── 출연 관리: 한 화면에는 적은 수만, 시간이 지나면 다른 동물과 교대 ─────────
-const monkeys = [new Monkey(0), new Monkey(1)], parrots = [new Parrot(0), new Parrot(1)], sloth = new Sloth(), tiger = new Tiger(), capy = new Capy(), frog = new Frog(), croc = new Croc(), bats = new Bats();
-const ALLC = [...monkeys, ...parrots, sloth, tiger, capy, frog, croc, bats];
-const STAGE_MAX = 6; let groups = [], stageT = 8;
+const monkeys = [new Monkey(0), new Monkey(1)], parrots = [new Parrot(0), new Parrot(1)], sloth = new Sloth(), tiger = new Tiger(), capy = new Capy(), frog = new Frog(), croc = new Croc(), bats = new Bats(), toucans = [new Toucan(0), new Toucan(1)], cham = new Chameleon(), snake = new Snake();
+const ALLC = [...monkeys, ...parrots, ...toucans, sloth, tiger, capy, frog, croc, bats, cham, snake];
+const STAGE_MAX = 8; let groups = [], stageT = 8;
 const G = (k, n, cat, w, get, ok, o) => Object.assign({ k, n, cat, w, get, ok: ok ?? (() => true), on: false, since: 0, offFor: rand(0, 60), stay: rand(50, 90), block: 0 }, o);
 function initGroups() {
   groups = [
@@ -780,6 +863,7 @@ function initGroups() {
     G('parrot', '앵무새', 'sky', 1, () => parrots, () => night < 0.7), G('tiger', '호랑이', 'big', 2, () => [tiger]),
     G('capy', '카피바라', 'ground', 1, () => [capy]), G('frog', '청개구리', 'water', 1, () => [frog]), G('croc', '악어', 'water', 1, () => [croc]),
     G('bat', '박쥐', 'night', 1, () => [bats], () => night > 0.35),
+    G('toucan', '큰부리새', 'sky', 1, () => toucans, () => night < 0.7), G('cham', '카멜레온', 'arb', 1, () => [cham]), G('snake', '뱀', 'ground', 1, () => [snake], () => night < 0.8),
   ];
 }
 function setStage(g, on, quiet) {
@@ -840,7 +924,7 @@ function sceneTap(x, y) {
   for (const v of scene.vines) if (Math.abs(x - v.x) < 24 && y < v.len) { v.kick = 1; burst('leaf', v.x, y, 5, 60, { r: 7, max: 2 }); SFX.swing(); SFX.rustle(); return true; }
   const fl = scene.fall; if (Math.abs(x - fl.x) < 62 && y > fl.top && y < fl.bot + 24) { for (let i = 0; i < 3; i++) spawn('ring', fl.x, fl.bot + 4, { r: 8 + i * 8, max: 0.8 + i * 0.12, c: 'rgba(255,255,255,.8)' }); burst('drop', x, y, 8, 90, { r: 4, max: 0.8, vy: -80 }); SFX.fall(); return true; }
   const pd = scene.pond; if (((x - pd.x) / pd.rx) ** 2 + ((y - pd.y) / pd.ry) ** 2 < 1.15) { for (let i = 0; i < 3; i++) spawn('ring', x, y, { r: 5 + i * 5, max: 0.8 + i * 0.12, c: 'rgba(255,255,255,.9)' }); burst('drop', x, y, 7, 90, { r: 4, max: 0.8, vy: -130 }); SFX.splash(); return true; }
-  for (const tr of scene.trunks) if (Math.abs(x - tr.x) < tr.w * 0.75 && y > 70 && y < GY0) { burst('leaf', x, y - 30, 8, 70, { r: 8, max: 2.4 }); for (const p of parrots) if (p.present && p.st === 'perch') p.rt = 1; SFX.rustle(); return true; }
+  for (const tr of scene.trunks) if (Math.abs(x - tr.x) < tr.w * 0.75 && y > 70 && y < GY0) { burst('leaf', x, y - 30, 8, 70, { r: 8, max: 2.4 }); for (const p of [...parrots, ...toucans]) if (p.present && p.st === 'perch') p.rt = 1; SFX.rustle(); return true; }
   if (y < 110) { for (let i = 0; i < 4; i++) bflies.push({ x: x + rand(-30, 30), y: y + rand(0, 40), t: 0, ph: rand(0, 9), c: ['#ffb347', '#6ec8ff', '#ff7aa8', '#c28cff'][i % 4], vx: rand(-40, 40) }); burst('leaf', x, y, 5, 60, { r: 8, max: 2.2 }); SFX.rustle(); SFX.twinkle(); return true; }
   return false;
 }
