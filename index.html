@@ -29,7 +29,7 @@
 <body>
 <div id="stage">
 <canvas id="c"></canvas>
-<div id="pick"><a href="./" class="on">바다</a><a href="savanna/">초원</a></div>
+<div id="pick"><a href="./" class="on">바다</a><a href="savanna/">초원</a><a href="jungle/">정글</a></div>
 <div id="clock"></div>
 <div id="snd"></div>
 <div id="hint">빈 곳을 누르면 먹이 · 동물을 누르면 반응해요</div>
@@ -1124,14 +1124,14 @@ function audio() {
   if (!AC) {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
     AC = new C(); master = AC.createGain(); master.gain.value = 0.6; loadClips();
-    const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination);
+    const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination); ambInit();
   }
   if (AC.state === 'suspended') AC.resume();
   return AC;
 }
 // f0 → f1 로 미끄러지는 음 하나
 function tone(f0, f1, dur, o = {}) {
-  const a = audio(); if (!a || muted) return;
+  const a = audio(); if (!a || muted) return; sfxN++;
   const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), g = a.createGain();
   osc.type = o.type ?? 'sine';
   osc.frequency.setValueAtTime(f0, t0);
@@ -1143,7 +1143,7 @@ function tone(f0, f1, dur, o = {}) {
 }
 // 쉬익, 퓨슉 같은 바람/물 소리
 function noise(dur, o = {}) {
-  const a = audio(); if (!a || muted) return;
+  const a = audio(); if (!a || muted) return; sfxN++;
   if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const t0 = a.currentTime + 0.01 + (o.at ?? 0), src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
   src.buffer = noiseBuf; src.loop = true; f.type = o.filter ?? 'bandpass'; f.Q.value = o.q ?? 1;
@@ -1161,7 +1161,7 @@ function loadClips() {
 }
 function playClip(key, o = {}) {
   const names = (CLIPS[key] || []).filter(n => clipBuf[n]); if (!names.length) return false;
-  const a = audio(); if (!a || muted) return true;
+  const a = audio(); if (!a || muted) return true; sfxN++;
   const src = a.createBufferSource(), g = a.createGain();
   src.buffer = clipBuf[names[Math.floor(Math.random() * names.length)]]; src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08); g.gain.value = o.vol ?? 0.9;
   src.connect(g); g.connect(master); src.start(); return true;
@@ -1169,6 +1169,69 @@ function playClip(key, o = {}) {
 function arp(notes, step, o = {}) { notes.forEach((n, i) => tone(midi(n), midi(n), o.dur ?? 0.25, Object.assign({ type: 'triangle', vol: 0.2 }, o, { at: (o.at ?? 0) + i * step }))); }
 function bubbles(n, at = 0, spread = 0.5) { for (let i = 0; i < n; i++) { const f = rand(350, 750); tone(f, f * 2.6, 0.08, { at: at + Math.random() * spread, vol: 0.16 }); } }
 function sparkle(n, at = 0) { for (let i = 0; i < n; i++) { const f = midi(84 + [0, 4, 7, 12, 16][i % 5]); tone(f, f, 0.2, { at: at + i * 0.06, vol: 0.07 }); } }
+
+const AMB = {
+  scale: [74,76,78,81,83,86,88], melV: 0.07, melType: 'sine',
+  windF: 380, windV: 0.07, padV: 0.016, padF: 700, gap: [3.5, 8],
+  chords: [[45, 52, 59, 64], [43, 50, 57, 62], [41, 48, 55, 60], [43, 50, 55, 62]],
+  event() {
+    const r = Math.random();
+    if (r < 0.45) { const n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) { const f = rand(300, 600); tone(f, f * 2.2, 0.09, { at: i * rand(0.08, 0.16), vol: 0.04 }); } }
+    else if (r < 0.75) { noise(1.6, { f0: 700, q: 0.8, vol: 0.05, att: 0.8 }); }
+    else { const n = [76, 79, 83, 81][Math.floor(Math.random() * 4)]; tone(midi(n), midi(n), 1.4, { vol: 0.03, att: 0.05 }); }
+  },
+  tap() { tone(rand(520, 700), rand(1000, 1300), 0.1, { vol: 0.14 }); noise(0.06, { f0: 2500, q: 2, vol: 0.06 }); }
+};
+// ───────── 배경음: 파일 없이 만드는 잔잔한 배경 (바람·물 바탕 + 느린 화음 + 가끔 자연 소리). '소리 켜짐/꺼짐' 버튼으로 같이 끄고 켠다 ─────────
+let sfxN = 0, ambG = null, ambNext = 0;
+function ambInit() {
+  if (ambG || !AC) return;
+  const a = AC; ambG = a.createGain(); ambG.gain.value = 0; ambG.connect(master);
+  const L = a.sampleRate * 4, F = Math.floor(a.sampleRate * 0.4), x = new Float32Array(L + F);
+  let b = 0; for (let i = 0; i < x.length; i++) { b = (b + 0.03 * (Math.random() * 2 - 1)) / 1.03; x[i] = b * 6; }
+  const buf = a.createBuffer(1, L, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < L; i++) d[i] = i >= F ? x[i] : x[i] * (i / F) + x[L + i] * (1 - i / F);
+  const src = a.createBufferSource(), lp = a.createBiquadFilter(), wg = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+  src.buffer = buf; src.loop = true; lp.type = AMB.windType ?? 'lowpass'; lp.frequency.value = AMB.windF; lp.Q.value = AMB.windQ ?? 0.5;
+  wg.gain.value = AMB.windV; lfo.frequency.value = 0.07; lg.gain.value = AMB.windV * 0.55; lfo.connect(lg); lg.connect(wg.gain);
+  src.connect(lp); lp.connect(wg); wg.connect(ambG); src.start(); lfo.start();
+  // 느린 화음 (네 박자쯤 길게 바뀐다)
+  const pad = a.createGain(), pl = a.createBiquadFilter(), tl = a.createOscillator(), tg = a.createGain();
+  pad.gain.value = AMB.padV; pl.type = 'lowpass'; pl.frequency.value = AMB.padF ?? 900;
+  tl.frequency.value = 0.09; tg.gain.value = AMB.padV * 0.4; tl.connect(tg); tg.connect(pad.gain);
+  pad.connect(pl); pl.connect(ambG); tl.start();
+  const oscs = [0, 1, 2, 3].map(i => { const o = a.createOscillator(); o.type = i === 3 ? 'triangle' : 'sine'; o.detune.value = (i - 1.5) * 4; o.connect(pad); o.start(); return o; });
+  let ci = 0; const setChord = () => { const ch = AMB.chords[ci++ % AMB.chords.length]; oscs.forEach((o, i) => o.frequency.setTargetAtTime(midi(ch[i]), a.currentTime, 2.5)); };
+  setChord(); setInterval(setChord, 14000);
+  if (AMB.init) AMB.init(a, ambG);
+  ambSync(); ambNext = a.currentTime + 3;
+  setInterval(ambTick, 1000);
+}
+function ambSync() { if (ambG) ambG.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.5); }
+// 잔잔한 멜로디: 오르골/칼림바 같은 음 몇 개가 드문드문 (작은 스피커에서도 들리도록 중고음)
+let melI = 3, melNext = 0;
+function ambMelody() {
+  if (!AC || muted || document.hidden || AC.currentTime < melNext || !AMB.scale) return;
+  const n = 2 + Math.floor(Math.random() * 3), sc = AMB.scale, keep = sfxN;
+  for (let i = 0; i < n; i++) {
+    melI = Math.max(0, Math.min(sc.length - 1, melI + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+    const f = midi(sc[melI]), at = i * rand(0.55, 0.9), v = AMB.melV ?? 0.07;
+    tone(f, f, 2.2, { at, vol: v, att: 0.012, type: AMB.melType ?? 'sine' });
+    tone(f * 2, f * 2, 0.9, { at, vol: v * 0.25, att: 0.01 });
+  }
+  sfxN = keep; melNext = AC.currentTime + rand(5, 10);
+}
+setInterval(ambMelody, 700);function ambTick() {
+  if (!AC || muted || document.hidden || AC.currentTime < ambNext) return;
+  try { AMB.event(AC); } catch (e) { }
+  ambNext = AC.currentTime + rand(AMB.gap[0], AMB.gap[1]);
+}
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else if (!muted) AC.resume(); });
+// 터치했는데 아무 소리도 안 났다면 작은 소리를 하나 낸다 (모든 터치에 소리가 나도록)
+let sfxMark = 0;
+cv.addEventListener('pointerdown', () => { sfxMark = sfxN; }, true);
+cv.addEventListener('pointerdown', () => { setTimeout(() => { if (sfxN === sfxMark) AMB.tap(); }, 0); });
+
 const SFX = {
   clown: () => { arp([72, 76, 79, 84], 0.08); sparkle(3, 0.35); },                                   // 띠리리링 + 반짝
   blueTang: () => { noise(0.4, { f0: 600, f1: 3500, q: 2, vol: 0.25, att: 0.05 }); sparkle(5, 0.15); }, // 슈웅~ 반짝
@@ -1242,10 +1305,15 @@ const STAGE_MAX = 11;   // 동시에 보이는 '자리' 수 (큰 생물은 2자�
 let stageT = 6;
 const cpos = c => c.base ?? c.hole ?? c.pos ?? { x: c.x, y: c.y };
 const vis = c => c.pa > 0.03;
-function stage(c, fn) {   // 나타날 때는 작게 → 크게, 사라질 때는 점점 작게
+// 나타나고 사라질 때: 물속 생물은 화면 옆에서 헤엄쳐 들어오고 나가고, 바닥 생물은 모래 속에서 올라오고 들어간다
+function stage(c, fn) {
   if (!vis(c)) return;
   if (c.pa > 0.98) { fn(); return; }
-  const p = cpos(c), s = ease(c.pa); ctx.save(); ctx.translate(p.x, p.y); ctx.scale(s, s); ctx.translate(-p.x, -p.y); fn(); ctx.restore();
+  const p = cpos(c), k = 1 - ease(c.pa);
+  ctx.save();
+  if (c.ek === 'sand') { ctx.beginPath(); ctx.rect(-50, -300, W + 100, sandY(p.x) + 312); ctx.clip(); ctx.translate(0, k * 170); }
+  else { const s = c.eSide ?? 1; ctx.translate(s < 0 ? -(p.x + 340) * k : (W - p.x + 340) * k, 0); }
+  fn(); ctx.restore();
 }
 function enterStage(c, quiet) {
   const offscreenStart = c.roamer || c instanceof Whale || c instanceof Sardines;
@@ -1257,12 +1325,13 @@ function enterStage(c, quiet) {
   else if (c instanceof Sardines) { c.wait = 0; c.run = false; }
   else if (c.roamer) { c.wait = 0; c.away = false; c.tgt = null; c.vx = c.vy = 0; const side = Math.random() < 0.5 ? -1 : 1; c.x = side < 0 ? -260 : W + 260; c.y = rand(150, 320); }
   else if (c instanceof Jelly) { c.x = rand(80, W - 80); c.y = rand(120, 360); }
-  if (!quiet && !offscreenStart) { const p = cpos(c); for (let i = 0; i < 5; i++) bubbleAt(p.x + rand(-20, 20), p.y + rand(-20, 10), rand(3, 8)); }
+  if (!quiet && !offscreenStart && c.ek !== 'sand') { c.eSide = Math.random() < 0.5 ? -1 : 1; c.face = -c.eSide; }   // 옆에서 헤엄쳐 들어온다
+  if (!quiet && c.ek === 'sand') { const p = cpos(c); for (let i = 0; i < 6; i++) bubbleAt(p.x + rand(-26, 26), p.y + rand(-10, 6), rand(3, 8)); }
 }
 function leaveFx(c) { const p = cpos(c); if (p.x > 0 && p.x < W) for (let i = 0; i < 5; i++) bubbleAt(p.x + rand(-20, 20), p.y + rand(-20, 10), rand(3, 8)); }
 function setStage(g, on, quiet) {
   g.on = on; g.since = 0; g.offFor = 0; g.stay = rand(50, 110);
-  for (const c of g.get()) { c.onStage = on; if (on) enterStage(c, quiet); else if (!quiet) leaveFx(c); }
+  for (const c of g.get()) { c.onStage = on; if (on) enterStage(c, quiet); else { c.eSide = (c.face ?? 1) >= 0 ? 1 : -1; if (!quiet && c.ek === 'sand') leaveFx(c); } }
 }
 function addGroup(quiet) {
   const on = groups.filter(g => g.on), used = on.reduce((s, g) => s + g.w, 0);
@@ -1293,7 +1362,7 @@ function initStage() {
     G('문어', 'floor', 1, one(octo)), G('꽃게', 'floor', 1, one(crab)), G('소라게', 'floor', 1, one(hermit)), G('곰치', 'floor', 1, one(moray)),
     G('가든일', 'floor', 1, one(eels)), G('대왕조개', 'floor', 1, one(clam)), G('불가사리', 'floor', 1, () => stars),
   ];
-  for (const g of groups) for (const c of g.get()) { c.onStage = false; c.pa = 0; }
+  for (const g of groups) for (const c of g.get()) { c.onStage = false; c.pa = 0; c.ek = g.cat === 'floor' ? 'sand' : 'swim'; }
   for (const g of groups) if (g.perm) setStage(g, true, true);   // 해파리·크로미스 떼는 처음부터 계속 보인다
   for (let i = 0; i < 6; i++) addGroup(true);
   stageT = 8;
@@ -1313,8 +1382,8 @@ function update(dt, t) {
   anemoneShy += (((shark.active && Math.abs(shark.x - scene.anemone.x) < 260) ? 1 : 0) - anemoneShy) * Math.min(1, dt * 3);
   stageTick(dt);
   for (const c of allUpdaters()) {
-    c.pa += ((c.onStage ? 1 : 0) - c.pa) * Math.min(1, dt * 2.5);
-    if (!c.onStage && c.pa < 0.03) { c.pa = 0; continue; }
+    c.pa = clamp(c.pa + (c.onStage ? dt : -dt) / (c.ek === 'sand' ? 1.8 : 5), 0, 1);
+    if (!c.onStage && c.pa <= 0) continue;
     c.update(dt, t);
   }
   for (let i = foods.length - 1; i >= 0; i--) {
@@ -1413,7 +1482,7 @@ cv.addEventListener('pointerdown', e => {
 });
 const sndBtn = document.getElementById('snd');
 const sndShow = () => { sndBtn.textContent = muted ? '소리 꺼짐' : '소리 켜짐'; sndBtn.style.opacity = muted ? 0.6 : 1; };
-sndBtn.addEventListener('pointerdown', e => { e.stopPropagation(); muted = !muted; store.set('aqMute', muted ? '1' : '0'); sndShow(); if (!muted) { audio(); arp([72, 79], 0.1); } });
+sndBtn.addEventListener('pointerdown', e => { e.stopPropagation(); muted = !muted; store.set('aqMute', muted ? '1' : '0'); sndShow(); audio(); ambSync(); if (!muted) arp([72, 79], 0.1); });
 sndShow();
 function clock() {
   const d = new Date(), p = n => String(n).padStart(2, '0');
