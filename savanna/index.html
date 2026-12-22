@@ -380,6 +380,9 @@ function drawGrass(t) {
 
 // ───────── 동물 공통 ─────────
 const meats = [];
+const FOOD_MAX = 5, FOOD_LIFE = 20;   // 고기는 최대 5개, 20초 뒤 사라짐. 넘치면 먼저 준 것부터 없앤다
+const foodFade = age => clamp((FOOD_LIFE - age) / 3, 0, 1);   // 사라지기 3초 전부터 흐려짐
+function removeMeat(m) { if (m.gone) return; m.gone = true; const i = meats.indexOf(m); if (i >= 0) meats.splice(i, 1); for (const e of m.eaters) e.meat = null; }
 let beasts = [], vultures = [], swimmers = [], flamingos = [];
 const SP = {
   giraffe: { bs: 0.72, hw: 55, hh: 265, walk: 34, flee: 175, graze: true },
@@ -747,9 +750,9 @@ const DRAW = { ostrich: drawOstrich, wildebeest: drawWildebeest, gazelle: drawGa
 // ───────── 고기 ─────────
 function dropMeat(px, py) {
   const onGround = py > GY0 - 20; const d = onGround ? clamp((py - GY0) / (GY1 - GY0), 0.02, 0.98) : rand(0.1, 0.9);
-  const m = { x: clamp(px, 40, W - 40), d, y: onGround ? Math.max(10, groundY(d) - 190) : py, vy: 0, landed: false, amt: 1, eaters: [], gone: false, ph: rand(0, 9) };
+  const m = { x: clamp(px, 40, W - 40), d, y: onGround ? Math.max(10, groundY(d) - 190) : py, vy: 0, landed: false, amt: 1, eaters: [], gone: false, ph: rand(0, 9), age: 0 };
   m.ly = groundY(d); meats.push(m);
-  while (meats.length > 4) { const o = meats.shift(); o.gone = true; for (const e of o.eaters) e.meat = null; }
+  while (meats.length > FOOD_MAX) removeMeat(meats[0]);
   spawn('ring', m.x, m.y, { r: 6, max: 0.5 }); SFX.alert(); ensureGuests();
   callCarnivores(m);
   for (const b of beasts) if (b.id === 'meerkat') { b.alert = 1; spawn('bang', b.x, b.y - 66 * b.sc, { r: 8, max: 1, vy: -10 }); }
@@ -769,6 +772,7 @@ function callCarnivores(m) {
 function updMeat(dt) {
   for (let i = meats.length - 1; i >= 0; i--) {
     const m = meats[i];
+    m.age += dt; if (m.age > FOOD_LIFE) { removeMeat(m); continue; }   // 시간이 지나면 사라짐 (먹던 동물은 자연스럽게 손을 뗌)
     if (!m.landed) { m.vy += 900 * dt; m.y += m.vy * dt; if (m.y >= m.ly) { m.y = m.ly; m.landed = true; SFX.land(); burst('puff', m.x, m.ly, 5, 60, { r: 6, max: 0.6 }); } }
     if (m.amt <= 0 && !m.gone) {
       m.gone = true; meats.splice(i, 1);
@@ -1100,7 +1104,7 @@ function render(t) {
   for (const b of birds) { ctx.strokeStyle = night > 0.5 ? '#9fb0d8' : '#33415a'; ctx.lineWidth = 2; ctx.lineCap = 'round'; const f = Math.sin(t * 9 + b.ph) * 5; ctx.beginPath(); ctx.moveTo(b.x - 9, b.y - f); ctx.quadraticCurveTo(b.x - 4, b.y - f - 4, b.x, b.y); ctx.quadraticCurveTo(b.x + 4, b.y - f - 4, b.x + 9, b.y - f); ctx.stroke(); }
   const items = [];
   for (const b of beasts) items.push([b.y, () => stage(b, () => b.render(t))]);
-  for (const m of meats) items.push([m.ly - 1, () => drawMeat(m, t)]);
+  for (const m of meats) items.push([m.ly - 1, () => { ctx.globalAlpha = foodFade(m.age); drawMeat(m, t); ctx.globalAlpha = 1; }]);
   for (const v of vultures) if (v.mode === 'eat') items.push([v.y + 8, () => stage(v, () => v.render(t))]);
   items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1]();
   for (const v of vultures) if (v.mode !== 'eat') stage(v, () => v.render(t));
