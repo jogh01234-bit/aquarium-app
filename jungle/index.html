@@ -638,10 +638,10 @@ class Capy {
     if (this.st === 'enter') { v = toward(this.tx, this.ty, 42); if (!v) { this.st = 'sit'; this.tm = rand(4, 8); } }
     else if (this.st === 'exit') { v = toward(this.tx, this.ty, 48); if (this.x < -150 || this.x > W + 150) { this.present = false; return; } }
     else if (this.st === 'sit') {
-      const b = bananas.find(b => b.landed && b.amt > 0 && b.eaters.length < 2); if (b && this.on) { this.banana = b; b.eaters.push(this); this.st = 'toBanana'; return; }
+      const b = bananas.find(b => b.landed && b.amt > 0 && b.eaters.length < 2); if (b && this.on) { this.banana = b; b.eaters.push(this); this.side = this.x >= b.x ? 1 : -1; this.st = 'toBanana'; return; }   // 먹이의 어느 쪽에 설지 한 번만 정한다 (걷는 중 방향이 바뀌어도 목표가 뒤집히지 않게)
       this.tm -= dt; if (this.tm <= 0) { this.tm = rand(4, 8); this.graze = this.graze ? 0 : 2.2; }
       if (this.graze > 0) this.graze -= dt;
-    } else if (this.st === 'toBanana') { const b = this.banana; if (!b || b.amt <= 0) { this.banana = null; this.st = 'back'; } else { v = toward(b.x - this.dir * 40, b.ly, 55); if (!v) { this.st = 'eat'; this.tm = 0.4; } } }
+    } else if (this.st === 'toBanana') { const b = this.banana; if (!b || b.amt <= 0) { this.banana = null; this.st = 'back'; } else { v = toward(b.x + this.side * 40, b.ly, 55); if (!v) { this.dir = -this.side; this.st = 'eat'; this.tm = 0.4; } } }
     else if (this.st === 'eat') { const b = this.banana; if (!b || b.amt <= 0) { this.banana = null; this.st = 'back'; return; } b.amt -= dt * 0.07; this.tm -= dt; if (this.tm <= 0) { this.tm = 0.6; SFX.chomp(); burst('crumb', this.x + this.dir * 56, this.y - 14, 2, 40, { r: 3, max: 0.5, vy: -30, c: '#f6cf3a' }); } this.graze = 1; }
     else if (this.st === 'back') { const sp = this.spot(); v = toward(sp.x, sp.y, 45); if (!v) { this.st = 'sit'; this.tm = rand(3, 6); } }
     this.mv += ((v ? 1 : 0) - this.mv) * Math.min(1, dt * 6); this.walk += v * dt / 12;
