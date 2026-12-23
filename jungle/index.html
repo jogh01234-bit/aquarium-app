@@ -1021,11 +1021,11 @@ function updBananas(dt) {
     else if (b.amt <= 0.02) { SFX.happy(); burst('heart', b.x, b.y - 30, 3, 50, { r: 7 }); bananas.splice(i, 1); }   // 다 먹혔을 때 (시간·개수로 지워질 땐 removeBanana 가 따로 처리)
   }
 }
-function drawBanana(b) {
+function drawBanana(b) {   // 한 번 떨어뜨릴 때 바나나 1개 (예전엔 한 쌍이라 5번이면 10개로 보였음)
   const s = (0.55 + 0.45 * Math.max(b.amt, 0)) * 1.2;
-  fillPath('rgba(0,0,0,.22)', () => ell(b.x, b.ly + 4, 22 * s, 6 * s));
+  fillPath('rgba(0,0,0,.22)', () => ell(b.x, b.ly + 4, 20 * s, 5.5 * s));
   ctx.save(); ctx.translate(b.x, b.y - 8 * s); ctx.scale(s, s); ctx.lineCap = 'round';
-  for (const [dx, rot] of [[-6, -0.2], [7, 0.15]]) { ctx.save(); ctx.translate(dx, 0); ctx.rotate(rot); ctx.strokeStyle = '#c99a1e'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, 12, 15, -4); ctx.stroke(); ctx.strokeStyle = '#f6cf3a'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, 11, 15, -4); ctx.stroke(); ctx.strokeStyle = '#5a4020'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(15, -4); ctx.lineTo(18, -7); ctx.stroke(); ctx.restore(); }
+  for (const [dx, rot] of [[0, 0.02]]) { ctx.save(); ctx.translate(dx, 0); ctx.rotate(rot); ctx.strokeStyle = '#c99a1e'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, 12, 15, -4); ctx.stroke(); ctx.strokeStyle = '#f6cf3a'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, 11, 15, -4); ctx.stroke(); ctx.strokeStyle = '#5a4020'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(15, -4); ctx.lineTo(18, -7); ctx.stroke(); ctx.restore(); }
   ctx.restore();
 }
 

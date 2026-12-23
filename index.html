@@ -1156,7 +1156,9 @@ function noise(dur, o = {}) {
   src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.05);
 }
 // ───────── 진짜 동물 녹음 (sounds 폴더). 파일이 없거나 아직 못 불러왔으면 합성음으로 대신한다 ─────────
-const CLIPS = { dolphin: ['dolphin'], orca: ['orca'], whale: ['whale'] };
+// 실제 녹음 파일을 쓰고 싶으면 sounds/ 폴더에 wav 를 넣고 아래에 이름을 적는다. 예: { dolphin: ['dolphin'], orca: ['orca'], whale: ['whale'] }
+// 지금은 저장소에 파일이 없으므로 비워 둔다 (비어 있으면 직접 만든 소리를 쓰고, 없는 파일을 요청하는 404 도 나지 않는다).
+const CLIPS = {};
 const clipBuf = {}; let clipsLoading = false;
 function loadClips() {
   if (clipsLoading || !AC) return; clipsLoading = true;
