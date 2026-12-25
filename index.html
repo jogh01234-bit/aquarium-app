@@ -46,8 +46,8 @@ const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 let seed = 1; const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-let W = 1000, H = 600, S = 1, DPR = 1, scene = null, T = 0, night = 0;
-const sandY = x => 512 + Math.sin(x * 0.011) * 9 + Math.sin(x * 0.029 + 1) * 4;
+let W = 1500, H = 900, S = 1, DPR = 1, scene = null, T = 0, night = 0;
+const sandY = x => 812 + Math.sin(x * 0.011) * 9 + Math.sin(x * 0.029 + 1) * 4;
 
 // ───────── 그리기 도구 ─────────
 function fillPath(color, fn) { ctx.beginPath(); fn(); ctx.fillStyle = color; ctx.fill(); }
@@ -413,15 +413,15 @@ class Fish extends Critter {
   constructor(kind) {
     const k = FISH[kind];
     super({ kind, draw: k.draw, sc: rand(...k.sz), speed: k.sp * rand(0.85, 1.15), box: k.box, puff: 0 });
-    this.x = rand(100, W - 100); this.y = rand(180, 430); this.retarget = 0;
+    this.x = rand(100, W - 100); this.y = rand(279, 666); this.retarget = 0;
   }
   pickTarget() {
     const an = scene.anemone;
-    if (this.kind === 'clown') return { x: clamp(an.x + rand(-260, 260), 60, W - 60), y: rand(250, 440) };
+    if (this.kind === 'clown') return { x: clamp(an.x + rand(-260, 260), 60, W - 60), y: rand(388, 682) };
     if (this.kind === 'chromis') return { x: school.x + rand(-70, 70), y: school.y + rand(-40, 40) };
-    if (this.kind === 'puffer') return { x: rand(80, W - 80), y: rand(300, 450) };
-    if (Math.random() < 0.15) { this.away = true; return { x: Math.random() < 0.5 ? -120 : W + 120, y: rand(120, 400) }; }
-    return { x: rand(80, W - 80), y: rand(120, 420) };
+    if (this.kind === 'puffer') return { x: rand(80, W - 80), y: rand(465, 698) };
+    if (Math.random() < 0.15) { this.away = true; return { x: Math.random() < 0.5 ? -120 : W + 120, y: rand(186, 620) }; }
+    return { x: rand(80, W - 80), y: rand(186, 651) };
   }
   update(dt, t) {
     this.blinkUpd(dt); this.act = Math.max(0, this.act - dt);
@@ -447,7 +447,7 @@ class Fish extends Critter {
     }
     if (this.spin > 0) { this.spin -= dt; this.rot = (1 - this.spin / 0.7) * TAU; if (this.spin <= 0) this.rot = 0; }
     this.swimTo(this.tgt.x, this.tgt.y, sp * (this.puff > 0.5 ? 0.3 : 1), 1.8, dt);
-    if (!this.away) this.y = clamp(this.y, 70, 470);
+    if (!this.away) this.y = clamp(this.y, 108, 728);
     this.ph += dt * (6 + Math.hypot(this.vx, this.vy) * 0.08);
     this.mouth = food && best < 60 ? 0.5 + Math.sin(t * 16) * 0.5 : Math.max(0, this.mouth - dt * 3);
     if (food && best < 18) { eatFood(food); this.mouth = 1; if (Math.random() < 0.4) spawn('heart', this.x, this.y - 20, { r: 6, vy: -20, max: 1.2 }); }
@@ -462,11 +462,11 @@ class Fish extends Critter {
   tap() {
     this.act = 1.2;
     if (this.kind === 'clown') { this.spin = 0.7; burst('heart', this.x, this.y - 20, 5, 70, { r: 7 }); }
-    else if (this.kind === 'blueTang') { this.dash = 1.2; this.tgt = { x: clamp(this.x + this.face * rand(200, 320), 60, W - 60), y: clamp(this.y + rand(-90, 90), 100, 440) }; this.vx = this.face * 260; burst('star', this.x, this.y, 6, 80, { r: 7 }); }
+    else if (this.kind === 'blueTang') { this.dash = 1.2; this.tgt = { x: clamp(this.x + this.face * rand(200, 320), 60, W - 60), y: clamp(this.y + rand(-90, 90), 155, 682) }; this.vx = this.face * 260; burst('star', this.x, this.y, 6, 80, { r: 7 }); }
     else if (this.kind === 'yellowTang') { this.spin = 0.7; for (let i = 0; i < 10; i++) bubbleAt(this.x + rand(-20, 20), this.y + rand(-20, 20), rand(3, 8)); }
-    else if (this.kind === 'chromis') { school.scatter = 1.6; for (const f of fishes) if (f.kind === 'chromis') { const a = Math.atan2(f.y - this.y, f.x - this.x) + rand(-0.5, 0.5); f.tgt = { x: f.x + Math.cos(a) * 200, y: clamp(f.y + Math.sin(a) * 140, 80, 460) }; f.retarget = 1.6; } spawn('ring', this.x, this.y, { r: 10, max: 0.8 }); }
+    else if (this.kind === 'chromis') { school.scatter = 1.6; for (const f of fishes) if (f.kind === 'chromis') { const a = Math.atan2(f.y - this.y, f.x - this.x) + rand(-0.5, 0.5); f.tgt = { x: f.x + Math.cos(a) * 200, y: clamp(f.y + Math.sin(a) * 140, 124, 713) }; f.retarget = 1.6; } spawn('ring', this.x, this.y, { r: 10, max: 0.8 }); }
     else if (this.kind === 'angel') { this.spin = 0.7; burst('heart', this.x, this.y - 30, 5, 70, { r: 7 }); }
-    else if (this.kind === 'lionfish') { this.dash = 1.0; this.tgt = { x: clamp(this.x + this.face * rand(160, 260), 60, W - 60), y: clamp(this.y + rand(-70, 70), 100, 440) }; this.vx = this.face * 220; spawn('ring', this.x, this.y, { r: 24, max: 0.7 }); burst('star', this.x, this.y - 10, 6, 90, { r: 6, c: '#ff9a7a' }); }
+    else if (this.kind === 'lionfish') { this.dash = 1.0; this.tgt = { x: clamp(this.x + this.face * rand(160, 260), 60, W - 60), y: clamp(this.y + rand(-70, 70), 155, 682) }; this.vx = this.face * 220; spawn('ring', this.x, this.y, { r: 24, max: 0.7 }); burst('star', this.x, this.y - 10, 6, 90, { r: 6, c: '#ff9a7a' }); }
     else if (this.kind === 'mola') { this.spin = 0.7; for (let i = 0; i < 8; i++) bubbleAt(this.x + rand(-40, 40), this.y + rand(-30, 30), rand(3, 8)); burst('note', this.x, this.y - 50, 2, 40, { r: 8, max: 1.4 }); }
     else if (this.kind === 'puffer') { this.puffT = 3.5; spawn('ring', this.x, this.y, { r: 30, max: 0.7 }); burst('star', this.x, this.y, 5, 90, { r: 6, max: 0.8 }); }
   }
@@ -510,13 +510,13 @@ function drawShark(s, t) {
 class Shark extends Critter {
   constructor(hammer) {
     super({ hammer, roamer: true, sc: hammer ? 0.7 : 0.85, box: [10, 0, 250, 90], col: hammer ? '#4f8fd6' : undefined, col2: hammer ? '#3c75bb' : undefined });
-    this.x = hammer ? W + 300 : -300; this.y = rand(160, 300); this.wait = hammer ? rand(10, 25) : 3;
+    this.x = hammer ? W + 300 : -300; this.y = rand(248, 465); this.wait = hammer ? rand(10, 25) : 3;
   }
   get active() { return !(this.wait > 0) && this.onStage && this.x > -150 && this.x < W + 150; }
   update(dt, t) {
     this.blinkUpd(dt); this.ph += dt * 3.2; this.chomp = Math.max(0, (this.chomp ?? 0) - dt);
     this.mouth = this.chomp > 0 ? Math.max(0, Math.sin(this.chomp * 12)) : 0;
-    this.roam(dt, { y0: 140, y1: 330, sp: this.chomp > 0 ? 190 : (this.hammer ? 65 : 75), pAway: 0.4, off: 320, k: 0.6, near: 50 });
+    this.roam(dt, { y0: 217, y1: 512, sp: this.chomp > 0 ? 190 : (this.hammer ? 65 : 75), pAway: 0.4, off: 320, k: 0.6, near: 50 });
     this.rot = clamp(this.vy / 400, -0.15, 0.15);
   }
   tap() {
@@ -547,7 +547,7 @@ function drawWhale(s, t) {
 }
 class Whale extends Critter {
   constructor() { super({ sc: 0.9, box: [0, 0, 420, 120] }); this.reset(6); }
-  reset(w) { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -450 : W + 450; this.y = rand(150, 230); this.wait = w ?? rand(25, 60); }
+  reset(w) { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -450 : W + 450; this.y = rand(232, 356); this.wait = w ?? rand(25, 60); }
   update(dt, t) {
     this.blinkUpd(dt); if (this.wait > 0) { this.wait -= dt; return; }
     this.ph += dt * 1.4; this.x += this.dir * 32 * dt; this.y += Math.sin(t * 0.3) * 4 * dt;
@@ -585,7 +585,7 @@ class Dolphin extends Critter {
       if (this.jump <= 0) { this.rot = 0; this.y = this.jy; }
       return;
     }
-    this.roam(dt, { y0: 120, y1: 330, sp: 110, pAway: 0.4, off: 260, k: 1 });
+    this.roam(dt, { y0: 186, y1: 512, sp: 110, pAway: 0.4, off: 260, k: 1 });
     this.rot = clamp(this.vy / 300, -0.3, 0.3);
     if (Math.random() < dt * 0.15 && this.x > 0 && this.x < W) burst('note', this.x + this.face * 60, this.y - 30, 1, 30, { r: 8, max: 1.4 });
   }
@@ -622,7 +622,7 @@ class Turtle extends Critter {
     if (this.hideT > 0) { this.vx *= 0.95; this.vy = 15; this.x += this.vx * dt; this.y = Math.min(this.y + this.vy * dt, 440); if (this.hideT < 0.1) { this.act = 1.5; burst('star', this.x, this.y - 30, 6, 80, { r: 7 }); } return; }
     let [food, best] = this.near(null, 300);
     if (food) { this.swimTo(food.x, food.y, 70, 1, dt); if (best < 30) { eatFood(food); this.mouth = 1; } }
-    else this.roam(dt, { y0: 150, y1: 400, sp: 45, pAway: 0.3, off: 200, k: 0.7 });
+    else this.roam(dt, { y0: 232, y1: 620, sp: 45, pAway: 0.3, off: 200, k: 0.7 });
     this.mouth = Math.max(0, this.mouth - dt * 2);
     this.ph += dt * (food ? 3.4 : 2.2); this.rot = clamp(this.vy / 200, -0.25, 0.25);
     if (Math.random() < dt * 0.08) bubbleAt(this.x + this.face * 70, this.y - 10);
@@ -651,7 +651,7 @@ class Manta extends Critter {
   update(dt, t) {
     this.blinkUpd(dt); this.ph += dt * 2.2;
     if (this.flip > 0) { this.flip -= dt; const k = 1 - this.flip / 1.6; this.rot = -ease(k) * TAU; this.x += this.face * 60 * dt; this.y -= Math.sin(k * TAU) * 60 * dt; if (Math.random() < dt * 25) bubbleAt(this.x + rand(-40, 40), this.y + rand(-40, 40), rand(3, 6)); if (this.flip <= 0) this.rot = 0; return; }
-    this.roam(dt, { y0: 80, y1: 230, sp: 70, pAway: 0.35, off: 220, k: 0.5, near: 40 });
+    this.roam(dt, { y0: 124, y1: 356, sp: 70, pAway: 0.35, off: 220, k: 0.5, near: 40 });
     this.rot = clamp(this.vy / 300, -0.2, 0.2);
   }
   tap() { this.flip = 1.6; spawn('ring', this.x, this.y, { r: 30, max: 0.8 }); burst('heart', this.x, this.y - 40, 4, 60, { r: 7 }); }
@@ -679,7 +679,7 @@ function drawJelly(j, t) {
   smile(0, -8, 4); cheek(-19, -8, 4); cheek(19, -8, 4);
 }
 class Jelly extends Critter {
-  constructor(col, col2) { super({ col, col2, sc: rand(0.75, 1), box: [0, 10, 80, 100], draw: drawJelly, glow: 0 }); this.x = rand(60, W - 60); this.y = rand(100, 380); this.drift = rand(-12, 12); }
+  constructor(col, col2) { super({ col, col2, sc: rand(0.75, 1), box: [0, 10, 80, 100], draw: drawJelly, glow: 0 }); this.x = rand(60, W - 60); this.y = rand(155, 589); this.drift = rand(-12, 12); }
   update(dt) {
     this.ph += dt * (this.act > 0 ? 6 : 1.7); this.act = Math.max(0, this.act - dt); this.glow = Math.max(0, this.glow - dt * 0.6);
     const c = Math.max(0, Math.sin(this.ph));
@@ -1060,11 +1060,11 @@ function drawSquid(s, t) {
   cheek(30, 10, 5.5); smile(38, 7, 4);
 }
 class Squid extends Critter {
-  constructor() { super({ sc: 0.9, box: [-20, 0, 220, 70], draw: drawSquid, roamer: true }); this.x = -300; this.y = rand(160, 320); this.wait = rand(3, 10); }
+  constructor() { super({ sc: 0.9, box: [-20, 0, 220, 70], draw: drawSquid, roamer: true }); this.x = -300; this.y = rand(248, 496); this.wait = rand(3, 10); }
   update(dt, t) {
     this.blinkUpd(dt); this.act = Math.max(0, this.act - dt); this.ph += dt * (this.act > 0 ? 9 : 3.2);
     const jet = Math.max(0, Math.sin(this.ph));
-    this.roam(dt, { y0: 110, y1: 380, sp: (this.act > 0 ? 190 : 38) + jet * 70, pAway: 0.3, off: 240, k: 1.6, near: 40 });
+    this.roam(dt, { y0: 170, y1: 589, sp: (this.act > 0 ? 190 : 38) + jet * 70, pAway: 0.3, off: 240, k: 1.6, near: 40 });
     this.rot = clamp(this.vy / 260, -0.3, 0.3);
     if (jet > 0.9 && Math.random() < dt * 8) bubbleAt(this.x - this.face * 60, this.y + rand(-10, 10), rand(2, 5));
   }
@@ -1097,7 +1097,7 @@ class Orca extends Dolphin {
 // ───────── 정어리 떼 (반짝이며 한 무리가 지나감) ─────────
 class Sardines extends Critter {
   constructor() { super({ sc: 1, box: [0, 0, 230, 130] }); this.fs = Array.from({ length: 18 }, () => ({ ox: rand(-95, 95), oy: rand(-48, 48), ph: rand(0, 9), s: rand(0.85, 1.15) })); this.run = false; this.wait = rand(2, 8); this.scat = 0; this.dir = 1; }
-  start() { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -280 : W + 280; this.y0 = this.y = rand(140, 360); this.run = true; }
+  start() { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -280 : W + 280; this.y0 = this.y = rand(217, 558); this.run = true; }
   update(dt, t) {
     this.scat = Math.max(0, this.scat - dt);
     if (!this.run) { this.wait -= dt; if (this.wait <= 0) this.start(); return; }
@@ -1285,9 +1285,9 @@ function init() {
   stars = [new Star(0.31, 46, '#ff7f6e'), new Star(0.76, 50, '#ffc94d')];
   initStage();
 }
-const allUpdaters = () => [...fishes, shark, hammer, whale, dolphin, orca, squid, sardines, turtle, manta, ...jellies, octo, crab, hermit, ...seahorses, moray, eels, clam, ...stars];
+const allUpdaters = () => [...fishes, shark, hammer, whale, dolphin, orca, squid, sardines, turtle, manta, ...jellies, octo, crab, hermit, ...seahorses, moray, eels, clam, ...stars, ...crawlers];
 // 누를 때 위에 그려진 것부터 확인 (무대 위에 있는 것만)
-const tapOrder = () => [...stars, clam, hermit, crab, ...fishes.slice().reverse(), ...jellies, ...seahorses, octo, eels, moray, squid, turtle, dolphin, orca, shark, hammer, manta, sardines, whale].filter(c => c.onStage && c.pa > 0.5);
+const tapOrder = () => [...stars, ...crawlers, clam, hermit, crab, ...fishes.slice().reverse(), ...jellies, ...seahorses, octo, eels, moray, squid, turtle, dolphin, orca, shark, hammer, manta, sardines, whale].filter(c => c.onStage && c.pa > 0.5);
 
 // ───────── 출연 관리: 한 번에 적은 수만 보이고, 시간이 지나면 다른 생물과 교대한다 ─────────
 const STAGE_MAX = 11;   // 동시에 보이는 '자리' 수 (큰 생물은 2자리). 해파리·크로미스 떼는 항상 보이는 고정 멤버
@@ -1309,11 +1309,11 @@ function enterStage(c, quiet) {
   c.pa = quiet || offscreenStart ? 1 : 0;
   if (c instanceof Fish) {
     c.wait = 0; c.away = false; c.tgt = null; c.retarget = 0; c.vx = c.vy = 0;
-    if (c.kind === 'chromis') { c.x = school.x + rand(-60, 60); c.y = school.y + rand(-30, 30); } else { c.x = rand(120, W - 120); c.y = rand(150, 400); }
+    if (c.kind === 'chromis') { c.x = school.x + rand(-60, 60); c.y = school.y + rand(-30, 30); } else { c.x = rand(120, W - 120); c.y = rand(232, 620); }
   } else if (c instanceof Whale) c.reset(0);
   else if (c instanceof Sardines) { c.wait = 0; c.run = false; }
-  else if (c.roamer) { c.wait = 0; c.away = false; c.tgt = null; c.vx = c.vy = 0; const side = Math.random() < 0.5 ? -1 : 1; const far = (c.half ?? 200) + 60; c.x = side < 0 ? -far : W + far; c.y = rand(150, 320); }
-  else if (c instanceof Jelly) { c.x = rand(80, W - 80); c.y = rand(120, 360); }
+  else if (c.roamer) { c.wait = 0; c.away = false; c.tgt = null; c.vx = c.vy = 0; const side = Math.random() < 0.5 ? -1 : 1; const far = (c.half ?? 200) + 60; c.x = side < 0 ? -far : W + far; c.y = rand(232, 496); }
+  else if (c instanceof Jelly) { c.x = rand(80, W - 80); c.y = rand(186, 558); }
   if (!quiet && !offscreenStart && c.ek !== 'sand') { c.eSide = Math.random() < 0.5 ? -1 : 1; c.face = -c.eSide; }   // 옆에서 헤엄쳐 들어온다
   if (!quiet && c.ek === 'sand') { const p = cpos(c); for (let i = 0; i < 6; i++) bubbleAt(p.x + rand(-26, 26), p.y + rand(-10, 6), rand(3, 8)); }
 }
@@ -1367,7 +1367,7 @@ function dayLevel() {
 // ───────── 업데이트와 그리기 ─────────
 function update(dt, t) {
   school.t -= dt; school.scatter = Math.max(0, school.scatter - dt);
-  if (school.t <= 0) { school.x = rand(150, W - 150); school.y = rand(130, 330); school.t = rand(6, 12); }
+  if (school.t <= 0) { school.x = rand(150, W - 150); school.y = rand(202, 512); school.t = rand(6, 12); }
   anemoneShy += (((shark.active && Math.abs(shark.x - scene.anemone.x) < 260) ? 1 : 0) - anemoneShy) * Math.min(1, dt * 3);
   stageTick(dt);
   for (const c of allUpdaters()) {
@@ -1420,7 +1420,7 @@ function render(t) {
   if (!(dolphin.wait > 0)) stage(dolphin, () => dolphin.render(t));
   if (!(orca.wait > 0)) stage(orca, () => orca.render(t));
   stage(crab, () => crab.render(t));
-  stage(clam, () => clam.draw(t)); for (const s of stars) stage(s, () => s.draw());
+  stage(clam, () => clam.draw(t)); for (const s of stars) stage(s, () => s.draw()); for (const c of crawlers) stage(c, () => c.render(t));
   stage(hermit, () => hermit.render(t));
   stage(sardines, () => sardines.render(t));
   for (const p of foods) { ctx.globalAlpha = foodFade(p.life); stamp(pellet, p.x, p.y); }
@@ -1474,9 +1474,17 @@ starR: { p: '090201 feefdf fc4b22 872511 feb58a cf2a14 461209 fedcba fd8154 973d
 starB: { p: '010306 f7f5f4 1a79fb 0441a8 a6bff3 4b8cf9 0156e0 d8ddef 061c45 78a4f5 0668f4 1868e1 3180fb 034cca 050e1f e6eaf4 092e73 c6d1f4', r: '.................ee.........................../................e008........................../...............0322gee......................../..............e8d242bee......................./..............0g62c9cbde....................../..............0g62cf522b00..................../..............0g62251522b00.................../...............062225155c200................../...............0d62c41155ca00................./...............0daccc795ccaa00...00000000000../.....00000000e0e6a22ccffcccaae000aa6aaabb2260./.e000ab222222dg26a6cc9117cc52222cc5f55c14522b0/00a22ch522c12ccccccccc111955557fcc1119c9c226d0/0aa22cfh29117c9119cccc575555511115c75ccc22660./0366a22222c4cch111c9fc5ff5519f115ccccc22a660e./.03d6666a222ccc9hcc7f51111199c4cccc22a66d60e../..00dddd6aa22222ccccccf111155cc5cc2aaa6dd0..../....0033d66aaa222cccccc71fc55cccaaaa66d00...../......0033d66aaaaccc115chcc115cccadd6d0e....../........00d666d62ccf11hccccf117ccc63d0e......./..........00d36222c111ccccccf115ccad0........./............08a222c4hcccccccch7ccc2ae0......../............ea2c2ffccccca2ccc55cfc22a0......../...........08a2c11f2cc2a662cccc711ccag0......./...........0aa2cff22222666622222ffc2260......./..........88a225cc2222a6d666a22222242288....../..........0aa25fc22a666d33d66aa22241c2ae....../.........80aa2hc22266330000d366a22299ca88...../.........0aa24222aa63e0....003d66aaa5haae...../.........0aa452a26dd0........086dd6aa27a3e..../........08ac92a66d00..........80dddaa22ade..../........06a22266808.............006d6aa2ae..../........06aa6630..................00dd6aae..../........0366d00.....................00ddde..../.........000e.........................000e....' },
 horse: { p: '080401 f5dda5 d26b01 fdc716 6f4b0a f59b03 fedb5b ce8705 434440 3d2505 9a4801 ba5f02 fbb206 e48301 845608 6c3401 211302 fdd039', r: '........00.....00......../.......0b700..9e49......./.......gfddb00954g9g...../......9gga225ca2dgee...../....0004eb55cc5ddd59...../...0d52f2d5c3c5d33cc0..../...4ebbddc3cc5d55h65c0.../....002dc3555b5c3cchc04../....02d5h5dddf5c3501c50../...9e2dc5352gg553g80c50../..g022d555db0g2dc700cg4../...02ccc35d0eg4ddc5cc0.../...0225c3cd0..0fdddc390../..0b2d55ccd0e..00b2dc3gg./..02b2553hcd0....0gbdcd9g/..02b2d5c63500.....072c4g/..0fb5d5cc33d0......0b9g./...02d5dcc5hc7g......00../...0225dccchhh94........./.g9fa2d553c25570........./.gg00b25c3ccdd20........./0ad2g22555366hcb0......../9db2a25d55cchhc70......../9c529bd55cccddde0......../gb2292255cch55bg........./.ecfg22dc3cc3370........./.0002255ccc2d7g........../..e02255c52200.........../..40255c5d00g............/..022dccd0g............../..022dcd0................/..0bdd5ag....99999......./..0bdc50....07ccc09....../..0bd550...0d5d5cc0....../...025c0...0df095c20...../...025c40..04dg9fcc0...../...0bd550...0g49fc50...../....0dd570g.e490dc50...../....09b555000095ccb0...../.....0b2dc55555c5d0....../......0g22d5ccddd09....../.......00g22222g0g......./.........g00000g.........' },
 puffer: { p: '080504 faf3e5 e28b3b 6c4a30 f8ca84 a3764c dcac75 281c13 eca350 fdeeca bc7636 8a623e c0854e dfdfdb c5925e f5bc6d fadba4 4b3423', r: '.................................00................/......................000.......03b0.............../......................03000....00bc0.............../......................0337000000be50.............../...............000....03h7b5555hb6500.700........../...............075003007b5bhec55c6b5300e0........../...............07beb07bbbb04hce55ceeb6e70..000...../................h354e3bb5b0e63eeeee33g5c0003c0...../................h7b5febb55736e5cce534g555066h0...../................h73b5ecbcchh65ccce5e6e5c5ece0....../...............77hhheeeeee555cccce65e55ecce00....../........007...7h5b7e3beeeeeeee2222ce5bcc28880....../........0a707707b57bg47heeeee28ff82ce5e237g6h077.../........0b8800h3b5b7ee7e3eec22g00682eeee0d7gc050.../.........0bcbhh3bb55ee7h53c221001hf222ee000ga00..../..0000...07337333bbceee75ca2210000f222220009a50..../.035500h.h0333b555cceeeeec28210000f22f88f062ac70.../.035ee70000bbe66ecceeeeeee888f100682g9199g42cce500./03333ee300bb7ee5ccc500h6899882g9982f919982a68f88fb0/0b663333hcbb7h3acc075f2299998288828999f22269g2aaa00/0b666e3755fa33b2880555aa299999288g9999fff919f2a700./0333hhhhbbbbaaa8ffe05534g99999999999999999999g30.../0bb33337bbcaff88f44e7hgg999999999999999999999g0h.../0b666e3hh824ff8844444ggg999999999999999999g99g0..../00ee37h3hhff44ca8fgggg999999g9999999999999ggg460.../.0b33ecbh00000058ffggge9gg99g9999999999gg944g7cb0../.00b6cb700....70h8f44bg5f999999999499999499g6000.../..073300......7be3844bb44ggg99g99g4g999g449f0....../...000.......038b006f44444ggggg99gg249g44f4e0....../..............00777764444f4fgfgggggg449g450ch....../...................000f4ff846f4gggg4444g00b00....../.....................h07ff8ff4ffgg44455b0........../......................08f00fff4ffg6000030........../......................0870000000afe0...07........../......................0h0.......05e0.............../.................................77................/..................................7................' },
+seal: { p: '0e0e16 f7ede7 817fa2 d1c8c9 51515f 869dce 686c91 9391af e6dedc 6a687a bab7c8 2f324c 101133 3e3c45 a6a4ba 37477a 050507 1e1e26', r: '..........................................hh0000........../.......................................0hd4444440h0......./......................................g992a88333ea0g....../.....................................0eaa8888111118ag...../....................................gaa88811811111182g..../............................0gggggggeaa88111111111118gg.../.........................gg0ee7a8824aa88114411111111110h../.......................gg6e8377888gaa8811dg8911111110a80../.....................g0772e88888872aa88110g0011111170b8g../....................g47777832238e7aa88811c000181118e008g../...................g637778a22228aae3881111cc8111117ac08hg./..................g2233e1a222228873888811111117f111255b80./.................g6233a88a2222188888888811111106618gaag1eg/................g62882228822288877188888111111800081dg818g/ggg............0d2a82222e888888e77a8888888111111111111188g/g66gg.........0g22322222818e388377888833888811111111118840/g6677gh.......h9a882222888777a88e88888833338888888888333g./g066eegh.....h0a7383228887777788888888883333333333333330h./.g9667700....09722a88e8887777388888888883333333333333300../.hg66272h0.h09722238227888878888888888888333333333333gg.../..gg62e77dgg4e322e8a22288888888888888888888333333333ag..../...g02eee2627e8a288872a888888888888888888883333333380...../....gh773333388338888e888888883388888888833333333337g...../....g277ea33888333388888888337988888388333333333338g....../...gb2ee77e227333333333333332d88881833333333333333g00...../..0062ee74hgggggga3333333330d18881184333333333333g02gg..../..046669g0.......ggd33aa33ge8188118h33333333333dg2222bg.../...gggg0...........h0g990g388111189ga33333333g00772a77hg../......................00ge33881884ggggggggggggh277722g0.../........................d0a3333egg............dgggggg...../..........................gggggg..........................' },
+manatee: { p: '050508 e9e3e8 696e8f a0a2bf 373a4e 505679 8689a7 1a1b26 bbbbd6 afafcd 4a4d65 a29ea5 5d6385 111118 777a9a 979ab8 2b2d3f d8d3dd', r: '.......................000000000................/....................0003ffff33ff0000............/.................700999899999999999e00d........./...............g0c99888333333339988889a7d......./..............0099893333333333333338893350....../.............06993333333333333333f3339888a0...../............0f833333333333333333ffffff3989a0..../...........0f933333333333333333365f3f3f9889a0.../..........04833333333333333333337d633339888370../.........dd833336f3f3333f33333330063333998899d../........4d93336f66666636ff633333623333333393920./........0efff66666666666666f333ff33333333333990./.......0afff6666666666666666ff3ff33333333333390./.......da3f6666666666666666663f26f33333333333380/......0dff666666666666666666664136f33333fff33f30/......056666666666666666666666d11f6333f6ee6fff30/......026666666666666666666666e7hh8eeeeea2e63f30/.....dg2266666666666666666666ee24hhhh1bdg5ee6f30/.....d5226666666666662cfff6eeeeea0999a4ggc2eefe0/.....da222666666666624ff39f2eeeeee44aa00gc2e6fd./....70a222266666666276ff38faeeeeee2207..0422650./....d4cc2222e6666ecge333f8ea22ccc2d0.....0a2204./....d4cc22222222224gf33f88dc222ca0d.......000g../....d4ccc2222222224cffff88dc22ad07............../....d4555c2222222542ffff88dc70750.............../....0455555222222g4effff86dg45c20.............../...0455555555ccccg4e6fff9g0555cc0.............../..07c5555cc00000004ee6fff7a555e0................/.0055555c70......742eeefa0a55c70................/.0c55555ac0.......75266e0d05570................./d7555555550.......0022e0g.d00d................../055555555550........000........................./055555455550..................................../055aa0044550..................................../0ggd0..0dgg0..................................../.00.....700.....................................' },
+ray: { p: '0a0607 faeee4 9c6753 e7bb9b 52353c ac8e81 c3bab5 785151 efd8c4 2f1f21 c18f73 945f4e 926c6a 664446 e0c9bd eee0d7 ab765f d6a88a', r: '.............00.................................../............04d00................................./............04d7d90.............................../............044d7b400............................./............044dd77d90.............00............./............9944dddbb400..........0990............/.............04444d7d74900........094d0.........../.............044444444449900000990044dd00........./.............0944449997222ddddddd00994dd0........./.............004000h3h22bgccb7777bc4909d70......../0000.........900933g2bbbbb33222777bc7799d70......./09dd00......004hhba22babbbb3abb277777bd7d040....../0947d00....00g3gg2bbbb3322222bbbbb77777777900...../.044dd004900aag2222bb33ag2222bbbb2277ccdddbd09..../.0944dd999bagb222g22bbb2222b222bbb22747cc47770..../..04444b2abbgbbb2hh2222ha222e522bb22d7d747ad7d0.../...04dg2bbbbbbbbgh22222bbb22ggg2222b22b7772d3790../...0944aaa22bbbbbb2bahbbbb222h8a222350f77cb9dhd0../...044499gaaggbbbbbbb2gbbbb22ga2bbe8900b777703d90./...04444004daaa22bbb77bb7bbb222bbb8b560b77774h7d0./...0444004444daaa2222bbbbb22222b2beeb222777dagh7d0/....040044444444gaaggggbbbb222b2h2b8fe2ggaa88gb770/....9009444744dd444bggg222b22bbb2222hhff8e8hh81b70/.....90444d55cd444444db22f111e2bbb22g222gggggg22b0/.....09444d5cdd4dd4ddd44eeef111f822222b23hd994af0./....094d74444ddcc44444000deee81111111111111111ff0./...0044dc44444ddddd000...9006ffff1111111111111f0../...04d7444d4d444000.........000f888811111111fd0.../...00444444440009.............9000566666666400..../....900000000.....................0000000009......' },
+cuttle: { p: '0a0503 f9ece1 be6c33 584846 f4bf88 8a451f b8805e 4f2512 f5d3ae 976043 e1924f d2aa90 eca568 713418 a65424 d38141 f3decc 25140c', r: '.............0000000..................................../..0000...h000552e55500000.............................../.0affd0000eeefc2ee22e22250000.........................../09cf22ee22eeace52a2e2a2ee22edhhhhh....................../09b4f22ffeefce52afeef222fc2e5ee777h0..................../076b8aff2efc252cfe2f2efcf2eeeefae2dd00................../.0778g4a2ec2eecc2eafefcfeeec2c2feee2550h................/..0006g4aaa25aceefae2c25ee4ee4aeef22a22e00h............./....0hb184aa2af55f2eafeee4fecfeefac44faa55000.........../.....0661144aa2e2f22aeeeccecfeefa4f77777effah00........./.....076951g844ccaffaeefaefce5ec45h7e22ed5ca5900......../......0669961gggg84cfe2aeeaee5cc5752ef44cdda5dchh......./......hh666999999g18caaaeeae5fce75e2ab33gc7e25db0......./.......h066665e9959g8caafafeffc7de2d400g3g5722dd60....../.........000006662e5814ccaaac1575ffd80003g5d2ff570....../.............0hb66225b118448g9hd2ffe9g0hgd5ff2c2e0....../..............h6bb66f96b111g37dd2fafe966defa42f4220...../..............0hbbb66f2599dhd55522faa2eeeffa84e2c200..../...............h09bb666690000h555222ffaacf2aa4c5f4a0..../.................00066600....000e5eeeefa44h2f44adacf07../....................000........00005ed5aa4e0fa84a7e420../..................................hhhh0ef8c07fa8cfh2420./......................................0hf84000fa8477f850/...............................h07....07f4405002a4ah54a0/...............................027h..0h2f420..072c477af0/...............................02a9hh72fc27h...hec47hchh/...............................0722facaaf70....02fchhhh./................................0752fffe00.....02f20..../.................................h000000......hfaa0...../..............................................0f2h0...../..............................................hhhh......' },
+nautilus: { p: '0a0605 fdf3eb ea5138 926e59 d2b3aa a33226 eea36e f6d1b1 5f2014 bf6d41 994f2e c73f32 c88f77 f5be90 f8e1d2 ea8257 5f4632 2c1c15', r: '.............000000........................../..........000c955cah00......................./........00b5c122212bb900...................../......00c22be122e1d221fa0..................../.....002e22217221122d162b0.................../....05bbe122112d1e261166250................../...00d2211f211dd122e1ed22630................./..00d7222112217d12611fff71780................/..0b4772271e2f1712e126f711f50................/.h5b97ee221eef11d2e72111122b8h.............../.04b2d11e22eee212eefe1e12222a0.............../.0442261116b2e27b7f1ee2222ee3h.....h00000..../05442222111e2222bb2222f111e00h...h0hddddc00../0b9eee222227ec9585221111730f900300ddd6h00h.../0bbd7ee1111e27c05dff2ff808fff6h0hdd6000hhh.../0bbbbee111f2250h28h00889fd777dddddg0h7733g00./04bb2222227e7f0ah90010f6777777dd60077d6gh3c30/044c2222e1e1250aaf0000d7777777f8hdd660000000./09447eeee112fd0aad300cd777777777d69h000g...../05b44eee172117a099dddd6d777777d9g0h774g00..../.0bbcdd722e11fe0h99ff66ddd7dd6677e6dd6ddc00../.0bbb22227ee2ee70099ff66dddddddca0000aa6d700./.0ccbbb77ee221ede00999f6666d666d77d600003ddg0/..h4447eeed2116ee100099966f6d69a9f6dd4h300d0./..0a44777d221e2eee1e00099999fd77g0h96d7hhg0c0/..h85444bb211e2ee61e11000a9999dd7e000cd70hh03/...h85bbbbeee22ee6117e1e0008aaaa6de030a6d0..0/....055bb47ee22ee671deeeee0000000f7d0g0ad0.../.....0g44447bbeee6fe7f7777e4330h.0d70..0cd0../......004445bb7772b77cf7444c30h..00d30.00d0../.......0095bb4444b9444bc4cc30h....0fd0..060../........h0hbb4445b9444bbcc00h.....h0d0..00h../..........00003a5ac4499000.........0d0......./..............000000000............0d0......./...................................000......./....................................0........' },
+shrimp: { p: '0d0301 fdc692 db300e a06a4f 7d1707 fc7329 959598 c54517 fdb36d 290803 fa5c1e 9a210a d87a47 491407 f14515 bc2b0b fc8948 681909', r: '..............00000............................./...........000b777b0000000000000................/.........0077fa5555ef77777777ff7d000............/.......002a552aggggeaag5555aaaaaaaeb00000b0...../.....d00ea5gfa5g88eaag888885a5d005aaaaeeb9h...../....00efa58g2a558aeaa5558111530060aaa5b99d09dd../...00aaba5g52a555eaaa5555ggg130000a5ad9feeeh00../...0aaabaaa52aa55eaaaa555555g8d00c55ggg5d000d.../..07aggfaaaa2aaaaeaaaaa5555555gggg5e5gggg5ee4000/..0ea5gaeaaaeeaaaeeeaaaaaaa5aaaaaaaefdd9ddddddd9/.0fea55a2aaa52aaaageeeeaaaaaagaae700eea9ddddd.d./.0fea5552e5a52aggaggaeeeeeegggef00hd0092d9....../0beeaa55a2ag552aggfggggaa5ggab99bb9....9bb0...../0f5aeeaaa522994444497ggggg7999229df90...9bb0..../0ba5522aae0000f29bfb0000000dhd00f994d0...0bd..../0ba5gge2290..d0eb402e9.........00f0.9b9...0f0.../0bea55gef0....04ehd9e0...........0b0.dh....440../0b2eeeee0.....0beddh09............49..49...0b0../0b2aa55e0....0b2d9..9.............0f0.99...0b0../.0faa55e0....04d9..................40.0b0..0b0../.0f2a55ae0....h....................40..b0..40.../..0f2aa7d000000...................0b0..b0..9..../..00f224feeaaad00................049..0b0.0...../...09fbaa2eeeeaa709.........d9dd9bhd..hd......../....00fea4h22eeaaa00..........99d9..9h9........./.....0dfeaf02ffeeef0...............099........../......092e5d00f222f0............................/.......00eee0d00ffb0............................/........002299..000............................./.........90b99................................../...........00...................................' },
+lobster: { p: '070101 feab71 c52f0d fb793b 782f12 ac612a 3d0b04 ef4d17 911d07 fd9759 a62209 781605 d6380f 1b0602 571206 f85d20 e44112 b7270a', r: '.......................0ddd................................/......................022ha0.............................../..........d0000000...0bgc8dd.............................../........0002hhabab06edcc60................................./.......0ecgc2b82h22d0dhb0......600000....................../......08c79gegf7f7g28dbb0....d0d7c2226d..................../....00bag7f6cg7933fee6000...d0g7c260dd00.................../....0hecgg76cg773gd82cc20d..0hg260de......................./...0226hcceacggfhbg33377gdd40h200.......00000000.........../..00cc6ahc6hccggbc77399fgc800ab0....d000h77c222a6d........./..027gbbah6hhcchec7777393gc800d04.00ag7fhhh200000d........./.0a27g80aa66aahe8277777ffbb77ce0002gchhhd000e............../.0ac2ca60de0da8e822g7777ab39977c0d2c2a00d................../08a7c2d0bb6bed8eah22g777egff99f7cddbd0.........00000......./0ahgg6beede06bedbaa2cc7bagffff19f7bde4.....0000aaaaa00...../0a7fhddd....e0e0bahh222ea77ffff93f7a0e..e00ecg88hff7g20..../0a7ca60......6000baaaah6a27ggffffd05f60ddhc7g2bhgf99f7gd6../0ahcd0......0dcca6dbaaa8bh2ggggfc0ddb26e8a222a82gff913fh0../00hd0......0e77a886deaaa68a22gggfd0dacg40eaaad82ggff3197a0./.000......06gcad000e6d68bd8ahhh2c782bbagfe00ddbhccc7f33f70./.........0dggb0....ddd0dddd68b88aa8600d827b0..dahccg77ff7g0/.........02ge0........08c28e00dd000....06a20d.002c7ccg7f7g0/........08c20........0b7che00bh2d4......6dha0..0agg8hg77fg0/........0cg0........0hgc2dd40h7ca04......e6cd0.decgdeac7fg0/.......0b2h0........0ccc0..0eg37c0000e....dee0..0hc00e27fg0/.......0h20........08g20...027g662222000e..0d...d0200ehgfg0/.......0hb0........0hc80...0hce277g77gg8dd.......d0e.dbcg2d/.......0be0........0hc0....0heagf7991f7ggad0.........dbcgd./........00.........0hc0....0eb2c77f9119f7g2bdd......062ced./...................0hh0....e0a2cg7ff3919f7gggdd.....06hed../...................ddcd.....08h2cg77ff3937g2f38d.....0dd.../....................02a0....0e8h2cgg7ffff7a8hg72d........../....................dda0.....08ah2cgg7fff7b0eeacad........./.....................d0.......0bah2cgg7773g606d6260......../...............................06aah22g777f7e0eddd........./................................00aaah2cgg777800.........../.................................606aaah22gggggdd0........./...................................d00aaaahhcccc20........./.....................................600d888aaaa0........../........................................60000000...........' },
+nudi: { p: '090707 f3f0f3 f6b617 3f75f6 827f7c 8d5809 eed077 90aaf2 446ad0 c8c3d9 605758 5f89f6 ceac61 2b2d3e e78d08 482f0c b0abc5 2446b4', r: '..........00.0................00.....00........./.........0550f0...............050...f5f........./.........ff25fe0.............00e0...0ef0......../.......00f022e200............0e20...0250......../......0e5002222e0............0eef0..0e20......../......0f22ee222e000000.......0ee20..0520......../.......0ee2ee611b338b000.....0ee20..0e20......../.......a0ee663333396c7b00.....0220aa0e50......../......000e98h333bbbb66bb300a..05e2000e50......../....0088193333b7bbbbbb77bb800000e2dbb22400....../...0d9848333bbc26b3333bbg67bb3h0eeebbb7bb00d..../..0d93h22833bbcc263bb333b6673dh7fe6777b7b8700.../.0d178c2263333bcc33bb3333338h83b77bb8779chh1d0../.0g1b8c24333333333333bbc3333bb3bbbb078b96637100./0491b33333333333333bbb822b3333bbbbh00db766bb110./04919b3333711117333333422cc333997bbd0bbbg7bb1190/049911111111111111b33334223337g97bbbbbbbbbb11110/.0g99111119999991111333333333b7gbbbb377b33111110/.0d9g9199999999g99111133333333bbbbbb11111111110d/..0dgggg9990000dg99111113333333333b1111111199d0./...00g9ga00....00099911111b33333371111111999a0../.....0000........00gg991111119771111111999900.../..................d0d9999911111111111999900...../....................009999999111119999g00......./......................0049gggg9999gg9d00......../........................000aggggggg000........../...........................000000000............' },
 };
 // ───────── 도트 그림 (build-pixel.py 가 index.html 안에 끼워 넣는다) ─────────
-// 화면을 세로 200점으로 그려 키운다. 원본 그림 1점 = 세계 좌표 2, 굳힐 때 1.5점씩 묶어 큰 점으로 줄인다.
+// 화면을 세로 300점으로 그려 키운다. 원본 그림 1점 = 세계 좌표 2, 굳힐 때 1.5점씩 묶어 큰 점으로 줄인다.
 // 동물은 원·타원을 쓰지 않고 실제 몸의 윤곽점(주둥이·이마·등지느러미 뿌리·꼬리자루…)을 이어서 만든다.
 // 윤곽점 좌표는 몸길이를 1 로 둔 값이다: u = 0(꼬리 끝) ~ 1(주둥이 끝), v = 몸 중심선에서 아래(+)/위(-).
 const BAY = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
@@ -1641,9 +1649,9 @@ const BLACKW = ['#02040a', '#0a0f1c', '#172238', '#2e4264', '#54709a'];
 const ORG = ['#5a1a08', '#a83a0c', '#e36414', '#f98a24', '#ffc070'];
 const YEL = ['#7a5004', '#bd850a', '#eeb514', '#ffd832', '#fff08a'];
 
-// ───── 혹등고래 (몸길이 640점) : 혹 난 머리, 배주름, 아주 긴 가슴지느러미, 톱니 꼬리 ─────
+// ───── 혹등고래 (몸길이 520점) : 혹 난 머리, 배주름, 아주 긴 가슴지느러미, 톱니 꼬리 ─────
 const humpback = lazy(() => {
-  const F = frame(640, .17, .27);
+  const F = frame(520, .17, .27);
   F.fin([[0, -.085], [.02, -.095], [.06, -.055], [.11, -.018], [.11, .016], [.06, .03], [.035, .085], [.012, .095], [.03, .045], [.04, .012], [.022, -.01], [.028, -.045]], SLATE, { n: 4 });
   F.fin([[.32, -.062], [.35, -.1], [.365, -.108], [.385, -.094], [.44, -.088]], SLATE);
   const top = [[.09, -.018], [.16, -.028], [.27, -.056], [.4, -.088], [.55, -.102], [.68, -.098], [.78, -.082], [.86, -.066], [.93, -.045], [.975, -.022], [1, .002]];
@@ -1657,7 +1665,7 @@ const humpback = lazy(() => {
   F.fin([[.64, .07], [.695, .082], [.64, .13], [.57, .19], [.5, .232], [.455, .255], [.44, .244], [.475, .212], [.49, .196], [.52, .178], [.535, .16], [.565, .14], [.585, .115]], ['#16253f', '#3b5478', '#8fa6c2', '#dbe6f2'], { n: 4, rim: '#0b1626' });
   for (let i = 0; i < 9; i++) F.dot(.685 - i * .027, .095 + i * .0175, '#e8f0f8', 2);
   F.eye(.79, .03, 5, '#3a4a66'); F.mouth([[.762, .036], [.778, .033], [.792, .037]], '#040a14');
-  return fishCuts(F, 8, 17, { head: .6, k: 1.2, edge: 'line' });
+  return fishCuts(F, 8, 14, { head: .6, k: 1.2, edge: 'line' });
 });
 const sardineArt = lazy(() => {
   const F = frame(19, .2, .2, 1), C = ['#1c3450', '#3c6488', '#7ca4c4', '#cfe2f0', '#ffffff'];
@@ -1721,6 +1729,7 @@ function thin(A, n) {
   return A;
 }
 const big = (name, k) => thin(grow(sheet(name), k), k - 1);
+const sized = (name, k) => k < 1 ? mini(sheet(name), k) : k % 1 ? mini(big(name, 2), k / 2) : big(name, k);
 // 작게 줄이기: 칸 안에서 가장 많은 색, 검은 테두리와 눈은 살린다
 function mini(A, k) {
   const B = art(A.w * k, A.h * k);
@@ -1739,26 +1748,27 @@ function sway(A, fn) {
   return B;
 }
 const mid = (A, ay = .5) => [A.w / 2, A.h * ay];
-const swimmer = (name, k, amp, n = 8, o = {}) => lazy(() => { const A = k < 1 ? mini(sheet(name), k) : big(name, k); return cuts(n, i => { const a = i / n * TAU; return raw(warp(A, u => Math.sin(a + u * 2) * amp * Math.pow(clamp(.65 - u, 0, 1) / .65, 1.5)), ...mid(A), o); }); });
+const swimmer = (name, k, amp, n = 8, o = {}) => lazy(() => { const A = sized(name, k); return cuts(n, i => { const a = i / n * TAU; return raw(warp(A, u => Math.sin(a + u * 2) * amp * Math.pow(clamp(.65 - u, 0, 1) / .65, 1.5)), ...mid(A), o); }); });
 const C = {
-  clown: swimmer('clown', 1, 2, 6), tang: swimmer('tang', 1, 2, 6), yellow: swimmer('yellow', 1, 2, 6), butter: swimmer('butter', 1, 2, 6), stripe: swimmer('stripe', .6, 1.3, 6), tuna: swimmer('tuna', 1, 2.4, 6),
-  puffS: swimmer('puffer', .7, 1.3, 6), puffL: swimmer('puffer', 1, 1.3, 6), beluga: swimmer('beluga', 2, 5), dolphin: swimmer('dolphin', 2, 5), shark: swimmer('shark', 2, 5), gape: swimmer('gape', 2, 5), hammer: swimmer('hammer', 3, 5), orca: swimmer('orca', 3, 7), whale: swimmer('wshark', 4, 8), turtle: swimmer('turtle', 1, 2),
-  manta: lazy(() => { const A = big('manta', 2); return cuts(10, i => raw(warp(A, u => Math.sin(i / 10 * TAU) * 9 * Math.pow(Math.abs(u - .5) * 2, 1.8)), ...mid(A))); }),
-  octo: lazy(() => { const A = sheet('octo'); return cuts(8, i => raw(sway(A, (v, h) => v < .5 ? 0 : Math.sin(i / 8 * TAU + v * 7 + (h > 0 ? 1 : 0)) * 2.2 * (v - .5) * 2), A.w / 2, A.h - 18)); }),
+  clown: swimmer('clown', .65, 2, 6), tang: swimmer('tang', .75, 2, 6), yellow: swimmer('yellow', .65, 2, 6), butter: swimmer('butter', .7, 2, 6), stripe: swimmer('stripe', .5, 1.3, 6), tuna: swimmer('tuna', .85, 2.4, 6),
+  puffS: swimmer('puffer', .5, 1.3, 6), puffL: swimmer('puffer', .8, 1.3, 6), beluga: swimmer('beluga', 1.5, 5), dolphin: swimmer('dolphin', 1.5, 5), shark: swimmer('shark', 2, 5), gape: swimmer('gape', 2, 5), hammer: swimmer('hammer', 2, 5), orca: swimmer('orca', 3, 7), whale: swimmer('wshark', 4, 8), turtle: swimmer('turtle', 1, 2),
+  manta: lazy(() => { const A = sized('manta', 1.5); return cuts(10, i => raw(warp(A, u => Math.sin(i / 10 * TAU) * 7 * Math.pow(Math.abs(u - .5) * 2, 1.8)), ...mid(A))); }),
+  seal: swimmer('seal', 1.5, 4), manatee: swimmer('manatee', 1.5, 5), ray: swimmer('ray', 1.5, 4), cuttle: swimmer('cuttle', .8, 1.5, 6), nautilus: swimmer('nautilus', .7, 0, 1), shrimp: swimmer('shrimp', .45, 1.2, 6), lobster: swimmer('lobster', .8, 1, 4), nudi: swimmer('nudi', .5, 1, 4),
+  octo: lazy(() => { const A = sized('octo', .8); return cuts(8, i => raw(sway(A, (v, h) => v < .5 ? 0 : Math.sin(i / 8 * TAU + v * 7 + (h > 0 ? 1 : 0)) * 2.2 * (v - .5) * 2), A.w / 2, A.h - 15)); }),
   // 헤엄칠 때는 다리를 모은다
-  octoGo: lazy(() => { const A = sheet('octo'); return cuts(8, i => { const s = .55 + .25 * Math.sin(i / 8 * TAU), B = art(A.w, A.h + 6), c = A.w / 2; for (let y = 0; y < B.h; y++) { const v = clamp((y - A.h * .42) / (A.h * .35), 0, 1), k = lerp(1, s, v), sy = y < A.h * .5 ? y : A.h * .5 + (y - A.h * .5) * A.h * .5 / (A.h * .5 + 6); for (let x = 0; x < B.w; x++) B.g[y * B.w + x] = A.get(Math.floor(c + (x + .5 - c) / k), Math.floor(sy)); } return raw(B, c, A.h - 18); }); }),
-  squid: lazy(() => { const A = sheet('squid'); return cuts(8, i => raw(warp(A, u => Math.sin(i / 8 * TAU - u * 6) * 2 * clamp(u - .5, 0, 1) * 2), ...mid(A))); }),
-  crab: lazy(() => { const A = mini(sheet('crab'), .8); return cuts(4, i => raw(sway(A, (v, h) => v < .55 ? 0 : (i & 1 ? 1 : -1) * (i > 1 ? 0 : 1) * (Math.abs(h) > .3 ? 1.4 : 0)), A.w / 2, A.h - 6)); }),
-  crabUp: lazy(() => { const A = mini(sheet('crab'), .8); return cuts(2, i => raw(warp(A, u => Math.abs(u - .5) > .22 ? (i ? -3 : 0) : 0), A.w / 2, A.h - 6)); }),
-  hermit: lazy(() => { const A = mini(sheet('hermit'), .8); return cuts(2, i => raw(sway(A, (v, h) => v > .6 && i ? 1 : 0), A.w / 2, A.h - 7)); }),
-  starR: lazy(() => { const A = mini(sheet('starR'), .6); return [0, 1, 2].map(k => raw(sway(A, (v, h) => v > .55 ? k * 1.4 * (v - .5) * 2 * Math.sign(-h) : 0), ...mid(A))); }),
-  starB: lazy(() => { const A = mini(sheet('starB'), .6); return [0, 1, 2].map(k => raw(sway(A, (v, h) => v > .55 ? k * 1.4 * (v - .5) * 2 * Math.sign(-h) : 0), ...mid(A))); }),
-  horse: lazy(() => { const A = sheet('horse'); return cuts(4, i => raw(sway(A, v => v > .6 ? Math.sin(i / 4 * TAU) * 1.4 * (v - .6) * 2.5 : 0), ...mid(A))); }),
-  jelly: name => lazy(() => { const A = sheet(name); return cuts(8, i => { const a = i / 8 * TAU, B = sway(A, (v, h) => v < .42 ? -Math.sign(h) * (Math.abs(h) > .35 && Math.sin(a) > .4 ? 1 : 0) : Math.sin(a + v * 8) * 2.4 * (v - .42) * 1.7); return raw(B, A.w / 2, A.h * .42); }); }),
+  octoGo: lazy(() => { const A = sized('octo', .8); return cuts(8, i => { const s = .55 + .25 * Math.sin(i / 8 * TAU), B = art(A.w, A.h + 6), c = A.w / 2; for (let y = 0; y < B.h; y++) { const v = clamp((y - A.h * .42) / (A.h * .35), 0, 1), k = lerp(1, s, v), sy = y < A.h * .5 ? y : A.h * .5 + (y - A.h * .5) * A.h * .5 / (A.h * .5 + 6); for (let x = 0; x < B.w; x++) B.g[y * B.w + x] = A.get(Math.floor(c + (x + .5 - c) / k), Math.floor(sy)); } return raw(B, c, A.h - 15); }); }),
+  squid: lazy(() => { const A = sized('squid', .8); return cuts(8, i => raw(warp(A, u => Math.sin(i / 8 * TAU - u * 6) * 2 * clamp(u - .5, 0, 1) * 2), ...mid(A))); }),
+  crab: lazy(() => { const A = mini(sheet('crab'), .6); return cuts(4, i => raw(sway(A, (v, h) => v < .55 ? 0 : (i & 1 ? 1 : -1) * (i > 1 ? 0 : 1) * (Math.abs(h) > .3 ? 1.4 : 0)), A.w / 2, A.h - 6)); }),
+  crabUp: lazy(() => { const A = mini(sheet('crab'), .6); return cuts(2, i => raw(warp(A, u => Math.abs(u - .5) > .22 ? (i ? -3 : 0) : 0), A.w / 2, A.h - 6)); }),
+  hermit: lazy(() => { const A = mini(sheet('hermit'), .6); return cuts(2, i => raw(sway(A, (v, h) => v > .6 && i ? 1 : 0), A.w / 2, A.h - 7)); }),
+  starR: lazy(() => { const A = mini(sheet('starR'), .5); return [0, 1, 2].map(k => raw(sway(A, (v, h) => v > .55 ? k * 1.4 * (v - .5) * 2 * Math.sign(-h) : 0), ...mid(A))); }),
+  starB: lazy(() => { const A = mini(sheet('starB'), .5); return [0, 1, 2].map(k => raw(sway(A, (v, h) => v > .55 ? k * 1.4 * (v - .5) * 2 * Math.sign(-h) : 0), ...mid(A))); }),
+  horse: lazy(() => { const A = sized('horse', .8); return cuts(4, i => raw(sway(A, v => v > .6 ? Math.sin(i / 4 * TAU) * 1.4 * (v - .6) * 2.5 : 0), ...mid(A))); }),
+  jelly: name => lazy(() => { const A = sized(name, .8); return cuts(8, i => { const a = i / 8 * TAU, B = sway(A, (v, h) => v < .42 ? -Math.sign(h) * (Math.abs(h) > .35 && Math.sin(a) > .4 ? 1 : 0) : Math.sin(a + v * 8) * 2.4 * (v - .42) * 1.7); return raw(B, A.w / 2, A.h * .42); }); }),
 };
 C.jellyP = C.jelly('jellyP'); C.jellyB = C.jelly('jellyB');
 // 분홍 해마는 노란 해마의 색만 바꾼다
-C.horseP = lazy(() => { const A = sheet('horse'); A.g = A.g.map(c => { if (!c) return c; const [r, g, b] = rgbOf(c); return r < 60 ? c : hex((Math.min(255, r + 6) << 16) + (Math.round(g * .62 + 18) << 8) + Math.min(255, Math.round(g * .85 + 25))); }); return cuts(4, i => raw(sway(A, v => v > .6 ? Math.sin(i / 4 * TAU) * 1.4 * (v - .6) * 2.5 : 0), ...mid(A))); });
+C.horseP = lazy(() => { const A = sized('horse', .8); A.g = A.g.map(c => { if (!c) return c; const [r, g, b] = rgbOf(c); return r < 60 ? c : hex((Math.min(255, r + 6) << 16) + (Math.round(g * .62 + 18) << 8) + Math.min(255, Math.round(g * .85 + 25))); }); return cuts(4, i => raw(sway(A, v => v > .6 ? Math.sin(i / 4 * TAU) * 1.4 * (v - .6) * 2.5 : 0), ...mid(A))); });
 const pick = (pal, v, x, y) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * (pal.length - 1) + .5)))];
 function ballFill(A, cx, cy, rx, ry, pal) { for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) { const a = (x + .5 - cx) / rx, b = (y + .5 - cy) / ry, d = a * a + b * b; if (d <= 1) A.put(x, y, pick(pal, (-a * .3 - b * .75 + Math.sqrt(1 - d) * .6 + .55) / 1.55, x, y)); } }
 // ───── 배경 ─────
@@ -1801,10 +1811,10 @@ buildLayers = () => {
   // 위에서 비스듬히 내려오는 빛줄기 (밤에는 없음)
   if (night < .5) for (const [fx, rw] of [[.11, 26], [.34, 44], [.64, 22], [.82, 36]]) for (let y = 0; y < h * .77; y++) { const l = Math.round(w * fx + y * .34); for (let i = 0; i < rw + y / 9; i++) { const c = B.get(l + i, y), k = water.indexOf(c); if (k >= 0 && k < water.length - 1) B.put(l + i, y, water[k + 1]); } }
   // 먼 모래성
-  const cx = Math.round(w * .62);
-  for (const [x, y, cw, ch] of [[8, 196, 52, 62], [0, 180, 14, 78], [56, 186, 14, 72], [26, 162, 16, 40]]) { for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) B.put(cx + x + i, y + j, pick(['#173452', '#214770', '#2e5b86'], 1 - i / cw, cx + x + i, y + j)); for (let i = 0; i < cw; i += 5) B.rect(cx + x + i, y - 3, 3, 3, '#214770'); }
-  for (const [x, y] of [[30, 172], [6, 196], [61, 200], [32, 214]]) { B.rect(cx + x, y, 5, 8, '#071020'); B.rect(cx + x + 1, y - 1, 3, 1, '#071020'); }
-  B.rect(cx + 33, 146, 1, 14, '#8aa4c4'); B.rect(cx + 34, 146, 11, 4, '#e0504a'); B.rect(cx + 34, 150, 7, 2, '#e0504a');
+  const cx = Math.round(w * .56), up = h - 300;
+  for (const [x, y, cw, ch] of [[8, 196, 52, 62], [0, 180, 14, 78], [56, 186, 14, 72], [26, 162, 16, 40]]) { for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) B.put(cx + x + i, y + j + up, pick(['#173452', '#214770', '#2e5b86'], 1 - i / cw, cx + x + i, y + j)); for (let i = 0; i < cw; i += 5) B.rect(cx + x + i, y - 3 + up, 3, 3, '#214770'); }
+  for (const [x, y] of [[30, 172], [6, 196], [61, 200], [32, 214]]) { B.rect(cx + x, y + up, 5, 8, '#071020'); B.rect(cx + x + 1, y - 1 + up, 3, 1, '#071020'); }
+  B.rect(cx + 33, 146 + up, 1, 14, '#8aa4c4'); B.rect(cx + 34, 146 + up, 11, 4, '#e0504a'); B.rect(cx + 34, 150 + up, 7, 2, '#e0504a');
   // 모래
   const sand = ['#4a3320', '#6d4e2c', '#92703c', '#b9964e', '#dcbc6c', '#f4dc94'];
   for (let x = 0; x < w; x++) { const top = Math.round(sandY(x * 2) / 2); for (let y = top; y < h; y++) B.put(x, y, y === top ? '#ffeaa8' : pick(sand, .84 - (y - top) / 58 + Math.sin(x / 17 + y / 5) * .05, x, y)); }
@@ -1824,6 +1834,16 @@ buildLayers = () => {
     else if (d.t === 'urchin') { for (let i = 0; i < 17; i++) { const a = Math.PI + i / 16 * Math.PI; F.line(x + Math.cos(a) * 5, y + Math.sin(a) * 5, x + Math.cos(a) * 15, y + Math.sin(a) * 13, i % 2 ? '#8a48b0' : '#5b2d7a'); } ballFill(F, x, y - 1, 10, 8, ['#3c1a58', '#5b2d7a', '#7b3fa0', '#a86cc8']); }
   }
   layerFront = toCanvas(F);
+};
+
+// 넓은 바다에 맞게 바위·해초·산호를 더 심는다
+const sceneBase = buildScene;
+buildScene = function () {
+  sceneBase();
+  for (const [fx, w, h] of [[.64, 130, 52], [.4, 90, 34], [.045, 120, 60], [.95, 150, 74]]) { const x = W * fx; scene.rocks.push({ x, w, h, y: sandY(x) + 14, k: [] }); }
+  const G = [['#2fae63', '#6fdc8f'], ['#45c070', '#8fe8a6'], ['#ff7a5c', '#ffb196'], ['#f4b73a', '#ffe08a']];
+  for (const [fx, n, h0, h1, k] of [[.14, 5, 60, 150, 0], [.27, 4, 50, 110, 1], [.43, 3, 40, 80, 3], [.62, 5, 70, 170, 1], [.74, 4, 50, 120, 2], [.88, 5, 70, 160, 0]]) for (let i = 0; i < n; i++) { const x = W * fx + (srand() - .5) * 90; scene.mid.push({ x, y: sandY(x) + 6, h: h0 + srand() * (h1 - h0), w: 12 + srand() * 8, ph: srand() * TAU, amp: 14, lean: (srand() - .5) * .3, c: G[k][0], c2: G[k][1] }); }
+  for (const [fx, col] of [[.245, '#ff8fab'], [.655, '#ffa64d'], [.985, '#ff8fab']]) scene.corals.push({ br: [{ x0: W * fx, y0: sandY(W * fx) + 4 }], col, ph: 0 });
 };
 // ───────── 그림 입히기와 누르면 하는 행동 (pixel.js 다음에 끼워 넣는다) ─────────
 // 몸은 뒤집을 때 납작해지지 않게 좌우만 바꾸고, 빙글 도는 동작은 쓰지 않는다.
@@ -1954,6 +1974,8 @@ const nearRock = c => scene.rocks.reduce((b, r) => Math.abs(r.x - c.x) < Math.ab
 const fishUp = Fish.prototype.update;
 Fish.prototype.update = function (dt, t) {
   const b = this.beh;
+  // 다른 종류끼리 겹쳐 뭉치지 않게 서로 살짝 비켜 간다
+  if (this.onStage && !(this.wait > 0)) for (const o of fishes) if (o.kind !== this.kind && o.onStage && !(o.wait > 0)) { const ox = this.x - o.x, oy = this.y - o.y, d = Math.hypot(ox, oy); if (d < 130 && d > .01) { this.vx += ox / d * (130 - d) * .9 * dt; this.vy += oy / d * (130 - d) * .9 * dt; } }
   if (!b) return fishUp.call(this, dt, t);
   b.t -= dt; this.away = false; this.wait = 0;
   if (this.kind === 'mola') { this.swimTo(b.x, b.y, 24, .8, dt); this.ph += dt * 8; }                    // 천천히 돌아서 아래로 피한다
@@ -1962,7 +1984,7 @@ Fish.prototype.update = function (dt, t) {
     this.swimTo(b.x + (arrived ? Math.sin(t * 5 + this.ph * .1) * 14 : 0), b.y + (arrived ? Math.sin(t * 7) * 5 : 0), arrived ? 30 : this.speed * 4, arrived ? 2 : 5, dt);
     this.ph += dt * (arrived ? 7 : 30);
   }
-  this.y = clamp(this.y, 60, 500);
+  this.y = clamp(this.y, 93, 775);
   if (b.t <= 0) { this.beh = null; this.tgt = null; this.retarget = 0; }
 };
 const fishTap = Fish.prototype.tap;
@@ -1970,13 +1992,13 @@ Fish.prototype.tap = function () {
   if (this.kind === 'chromis' || this.kind === 'puffer') return fishTap.call(this);
   const dir = this.face < 0 ? -1 : 1;
   if (this.kind === 'clown') { const an = scene.anemone; this.beh = { t: 6, x: an.x + rand(-26, 26), y: an.y - 52 }; }        // 말미잘 속으로 숨는다
-  else if (this.kind === 'lionfish') this.beh = { t: 2.6, x: this.x + dir * 260 > W - 90 || this.x + dir * 260 < 90 ? this.x - dir * 300 : this.x + dir * 260, y: clamp(this.y - 40, 100, 400) };
-  else if (this.kind === 'mola') this.beh = { t: 5, x: clamp(this.x - dir * 190, 120, W - 120), y: clamp(this.y + 110, 150, 420) };
+  else if (this.kind === 'lionfish') this.beh = { t: 2.6, x: this.x + dir * 260 > W - 90 || this.x + dir * 260 < 90 ? this.x - dir * 300 : this.x + dir * 260, y: clamp(this.y - 40, 155, 620) };
+  else if (this.kind === 'mola') this.beh = { t: 5, x: clamp(this.x - dir * 190, 120, W - 120), y: clamp(this.y + 110, 232, 651) };
   else { const r = nearRock(this); this.beh = { t: 4, x: r.x + rand(-60, 60), y: r.y - r.h - rand(6, 34) }; }              // 바위 쪽으로 재빨리 달아난다
   for (let i = 0; i < 4; i++) bubbleAt(this.x - dir * 20 + rand(-8, 8), this.y + rand(-8, 8), rand(2, 4));
 };
 Shark.prototype.tap = function () {   // 입을 벌리고 앞으로 돌진
-  const dir = this.face < 0 ? -1 : 1; this.chomp = 1.8; this.vx = dir * 260; this.tgt = { x: this.x + dir * 420, y: clamp(this.y + rand(-50, 50), 120, 360) }; this.away = false;
+  const dir = this.face < 0 ? -1 : 1; this.chomp = 1.8; this.vx = dir * 260; this.tgt = { x: this.x + dir * 420, y: clamp(this.y + rand(-50, 50), 186, 558) }; this.away = false;
   for (let i = 0; i < 8; i++) bubbleAt(this.x - dir * 200 + rand(-30, 30), this.y + rand(-30, 30), rand(2, 5));
 };
 // 돌고래·범고래: 위로 뛰어올랐다가 머리부터 내려온다
@@ -1995,7 +2017,7 @@ Dolphin.prototype.tap = function () {
   for (let i = 0; i < 8; i++) bubbleAt(this.x + rand(-40, 40), this.y + rand(0, 30), rand(3, 7));
 };
 // 거북: 고개를 돌려 앞지느러미를 크게 저으며 멀어진다
-Turtle.prototype.tap = function () { const dir = this.face < 0 ? -1 : 1; this.flee = 4; this.fx = clamp(this.x - dir * 320, 120, W - 120); this.fy = clamp(this.y - 70, 130, 400); for (let i = 0; i < 6; i++) bubbleAt(this.x + rand(-30, 30), this.y - 20, rand(2, 5)); };
+Turtle.prototype.tap = function () { const dir = this.face < 0 ? -1 : 1; this.flee = 4; this.fx = clamp(this.x - dir * 320, 120, W - 120); this.fy = clamp(this.y - 70, 202, 620); for (let i = 0; i < 6; i++) bubbleAt(this.x + rand(-30, 30), this.y - 20, rand(2, 5)); };
 const turtleUp = Turtle.prototype.update;
 Turtle.prototype.update = function (dt, t) {
   if (!(this.flee > 0)) return turtleUp.call(this, dt, t);
@@ -2012,21 +2034,21 @@ Manta.prototype.update = function (dt, t) {
 // 큰 고래: 혹등고래는 노래하며 공기 방울 커튼, 고래상어는 입을 크게 벌려 먹이를 걸러 먹는다
 const whaleReset = Whale.prototype.reset;
 Whale.prototype.reset = function (w) {
-  whaleReset.call(this, w); this.kind2 = bigKind++ % 2; this.half = this.kind2 ? 370 : 650; this.feed = 0; this.sing = 0; this.softHit = false;
-  this.x = this.dir > 0 ? -this.half - 20 : W + this.half + 20; this.y = this.kind2 ? rand(190, 290) : rand(200, 250);
+  whaleReset.call(this, w); this.kind2 = bigKind++ % 2; this.half = this.kind2 ? 370 : 540; this.feed = 0; this.sing = 0; this.softHit = false;
+  this.x = this.dir > 0 ? -this.half - 20 : W + this.half + 20; this.y = rand(310, 450);
 };
 Whale.prototype.update = function (dt, t) {
   this.blinkUpd(dt); if (this.wait > 0) { this.wait -= dt; return; }
   this.feed = Math.max(0, (this.feed ?? 0) - dt); this.sing = Math.max(0, (this.sing ?? 0) - dt);
   this.ph += dt * (this.sing > 0 ? 2.6 : 1.3); this.x += this.dir * (this.feed > 0 ? 18 : 44) * dt; this.y += Math.sin(t * .3) * 4 * dt;
   this.rot += ((this.sing > 0 ? -.07 : 0) - this.rot) * Math.min(1, dt);
-  if (this.sing > 0 && Math.random() < dt * 14) { const x = this.x + this.dir * rand(380, 560); bubbleAt(x, this.y + rand(-20, 60), rand(3, 9)); }
+  if (this.sing > 0 && Math.random() < dt * 14) { const x = this.x + this.dir * rand(300, 450); bubbleAt(x, this.y + rand(-20, 60), rand(3, 9)); }
   if (this.feed > 0 && Math.random() < dt * 8) bubbleAt(this.x + this.dir * rand(300, 350), this.y + rand(-30, 30), rand(2, 4));
   if ((this.dir > 0 && this.x > W + this.half + 40) || (this.dir < 0 && this.x < -this.half - 40)) this.reset();
 };
 Whale.prototype.tap = function () {
   if (this.kind2) { this.feed = 5; return; }
-  this.sing = 5; const mx = this.x + this.dir * 540;
+  this.sing = 5; const mx = this.x + this.dir * 430;
   for (let i = 0; i < 3; i++) spawn('ring', mx, this.y, { r: 16 + i * 26, max: 1.4 });
 };
 // 해파리: 힘차게 오므렸다 펴며 위로
@@ -2060,20 +2082,80 @@ Star.prototype.tap = function () { this.spinT = 2.4; };
 Sardines.prototype.tap = function () { this.tight = 1.6; for (let i = 0; i < 6; i++) bubbleAt(this.x + rand(-60, 60), this.y + rand(-30, 30), rand(2, 5)); };   // 공처럼 뭉친다
 
 // ───── 생물별 설정 ─────
+const NEW = { seal: ['seal', 75, '물범'], manatee: ['manatee', 30, '매너티'], ray: ['ray', 45, '가오리'], cuttle: ['cuttle', 40, '갑오징어'], nautilus: ['nautilus', 22, '앵무조개'], shrimp: ['shrimp', 45, '새우'] };
+for (const [k, [img, sp]] of Object.entries(NEW)) FISH[k] = { draw: f => stamp(fr(C[img](), f.ph)), sz: [1, 1], sp, box: [0, 0, 100, 60] };
+for (const [k, like] of [['seal', 'dolphin'], ['manatee', 'turtle'], ['ray', 'manta'], ['cuttle', 'squid'], ['nautilus', 'hermit'], ['shrimp', 'crab']]) SFX[k] ??= SFX[like];
+// 바닥을 천천히 기어 다니는 생물 (바닷가재·갯민숭달팽이): 누르면 재빨리 물러난다
+class Crawler extends Critter {
+  constructor(img, fx, dy, sp) { super({ img, dy, sp, kind: 'crab', pause: 2, run: 0 }); this.x = this.tx = W * fx; }
+  update(dt, t) {
+    this.run = Math.max(0, this.run - dt); const d = this.tx - this.x;
+    if (Math.abs(d) < 4) { this.pause -= dt; if (this.pause < 0) { this.pause = rand(3, 8); this.tx = clamp(this.x + rand(-160, 160), 60, W - 60); } }
+    else { this.x += Math.sign(d) * Math.min(Math.abs(d), this.sp * (this.run > 0 ? 6 : 1) * dt); this.face = Math.sign(d); this.ph += dt * (this.run > 0 ? 16 : 5); }
+    this.y = sandY(this.x) + this.dy;
+  }
+  draw() { stamp(fr(C[this.img](), this.ph)); }
+  tap() { this.run = 1.6; const dir = this.face < 0 ? 1 : -1; this.tx = clamp(this.x + dir * 130, 60, W - 60); for (let i = 0; i < 3; i++) spawn('puff', this.x + rand(-15, 15), this.y + 14, { r: rand(4, 8), max: .7, vy: -12 }); }
+}
+let crawlers = [];
+// ───── 출연: 작은 생물은 늘 여럿, 중간 크기는 셋까지, 대형 어종은 가끔 한 마리가 가로질러 지나간다 ─────
+let bigRest = 12;
+const bigs = () => groups.filter(g => g.cat === 'big');
+const setStageBase = setStage;
+setStage = function (g, on, quiet) {
+  setStageBase(g, on, quiet);
+  if (g.cat !== 'big') return;
+  const c = g.get()[0];
+  if (!on) { bigRest = rand(35, 70); return; }
+  if (c !== whale) { const side = Math.random() < .5 ? -1 : 1, far = c.half + 40, y = rand(230, 480); c.x = side < 0 ? -far : W + far; c.y = y; c.face = -side; c.away = true; c.tgt = { x: side < 0 ? W + far : -far, y: y + rand(-70, 70) }; }
+};
+addGroup = function (quiet) {
+  const on = groups.filter(g => g.on), n = k => on.filter(g => g.cat === k).length;
+  const cand = groups.filter(g => !g.on && g.cat !== 'big' && !(g.cat === 'floor' && n('floor') >= 5) && !(g.cat === 'med' && n('med') >= 3) && !(g.cat === 'mid' && n('mid') >= 10));
+  if (!cand.length) return;
+  cand.sort((a, b) => b.offFor - a.offFor); setStage(cand[Math.floor(Math.random() * Math.min(3, cand.length))], true, quiet);
+};
+stageTick = function (dt) {
+  for (const g of groups) { if (g.on) g.since += dt; else g.offFor += dt; }
+  const now = bigs().find(g => g.on);
+  if (now) { if (now.since > 8 && now.get()[0].wait > 0) setStage(now, false, true); }   // 다 지나갔다
+  else if ((bigRest -= dt) <= 0) { const L = bigs().sort((a, b) => b.offFor - a.offFor); setStage(L[Math.floor(Math.random() * 2)], true); }
+  stageT -= dt; if (stageT > 0) return; stageT = rand(4, 8);
+  const old = groups.filter(g => g.on && !g.perm && g.cat !== 'big' && g.since > g.stay).sort((a, b) => b.since - a.since)[0];
+  if (old) setStage(old, false);
+  addGroup(false);
+};
+initStage = function () {
+  const by = k => () => fishes.filter(f => f.kind === k), one = c => () => [c];
+  const G = (n, cat, get, perm) => ({ n, cat, w: 1, get, perm, on: false, since: 0, offFor: rand(0, 60), stay: 80 });
+  groups = [
+    G('흰동가리', 'mid', by('clown')), G('블루탱', 'mid', by('blueTang')), G('옐로탱', 'mid', by('yellowTang')), G('줄무늬 떼', 'mid', by('chromis'), true), G('나비고기', 'mid', by('angel')), G('방어 떼', 'mid', by('lionfish')),
+    G('복어', 'mid', by('puffer')), G('해파리', 'mid', () => jellies, true), G('오징어', 'mid', one(squid)), G('정어리 떼', 'mid', one(sardines)), G('해마', 'mid', () => seahorses), G('갑오징어', 'mid', by('cuttle')), G('앵무조개', 'mid', by('nautilus')), G('새우', 'mid', by('shrimp')),
+    G('흰고래', 'med', by('mola')), G('돌고래', 'med', one(dolphin)), G('바다거북', 'med', one(turtle)), G('만타가오리', 'med', one(manta)), G('물범', 'med', by('seal')), G('매너티', 'med', by('manatee')), G('가오리', 'med', by('ray')),
+    G('상어', 'big', one(shark)), G('귀상어', 'big', one(hammer)), G('범고래', 'big', one(orca)), G('큰 고래', 'big', one(whale)),
+    G('문어', 'floor', one(octo)), G('꽃게', 'floor', one(crab)), G('소라게', 'floor', one(hermit)), G('곰치', 'floor', one(moray)), G('가든일', 'floor', one(eels)), G('대왕조개', 'floor', one(clam)), G('불가사리', 'floor', () => stars), G('바닷가재', 'floor', () => [crawlers[0]]), G('갯민숭달팽이', 'floor', () => [crawlers[1]]),
+  ];
+  for (const g of groups) for (const c of g.get()) { c.onStage = false; c.pa = 0; c.ek = g.cat === 'floor' ? 'sand' : 'swim'; }
+  for (const g of groups) if (g.perm) setStage(g, true, true);
+  for (let i = 0; i < 14; i++) addGroup(true);
+  stageT = 6; bigRest = 12;
+};
 const initBase = init;
 init = function () {
+  crawlers = [new Crawler('lobster', .55, 20, 14), new Crawler('nudi', .28, 44, 5)];
   initBase();
+  // 작은 물고기는 떼를 늘린다
+  for (const [k, n] of Object.entries({ clown: 1, blueTang: 2, yellowTang: 3, chromis: 5, angel: 2, lionfish: 3, seal: 1, manatee: 1, ray: 1, cuttle: 1, nautilus: 1, shrimp: 3 })) for (let i = 0; i < n; i++) fishes.push(new Fish(k));
   const half = (c, h) => { c.sc = 1; c.half = h; };
-  half(shark, 230); half(hammer, 210); half(dolphin, 180); half(orca, 300); orca.big = true; half(turtle, 100); half(manta, 210); half(squid, 100);
+  half(shark, 230); half(hammer, 150); half(dolphin, 140); half(orca, 300); orca.big = true; half(turtle, 100); half(manta, 160); half(squid, 100);
   for (const c of [octo, crab, hermit, ...seahorses, ...jellies, moray, eels, clam, sardines, ...fishes]) c.sc = 1;
   hermit.softHit = true; for (const j of jellies) j.box = [0, 30, 100, 190];
-  // 큰 동물의 처음 위치는 화면 밖
-  shark.x = -350; hammer.x = W + 300; dolphin.x = -230; orca.x = -430; manta.x = W + 320; squid.x = -170;
-  whale.half = 650; whale.kind2 = 0; bigKind = 1; whale.x = whale.dir > 0 ? -670 : W + 670;
+  dolphin.x = -200; manta.x = W + 200; squid.x = -170; bigKind = 0;
+  initStage();
 };
 
 // 그림을 한 장씩 미리 준비한다 (작은 기기에서 새 동물이 나올 때 멈칫하지 않게)
-const warm = [C.octo, C.octoGo, C.dolphin, C.shark, C.gape, C.turtle, C.manta, C.beluga, C.hammer, C.orca, humpback, C.whale];
+const warm = [C.seal, C.manatee, C.ray, C.octo, C.octoGo, C.dolphin, C.shark, C.gape, C.turtle, C.manta, C.beluga, C.hammer, C.orca, humpback, C.whale];
 let warmI = 0;
 const warmUp = () => { if (!warm.length) return; const L = warm[0](); if (warmI < L.length) L[warmI++]; else { warm.shift(); warmI = 0; } setTimeout(warmUp, 120); };
 setTimeout(warmUp, 1500);
@@ -2081,7 +2163,7 @@ setTimeout(warmUp, 1500);
 // ───────── 시작 ─────────
 let ROT = false;
 function resize() {
-  ROT = innerHeight > innerWidth; DPR = 200 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
+  ROT = innerHeight > innerWidth; DPR = 300 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
   cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
   S = cv.height / H; W = cv.width / S; ctx.imageSmoothingEnabled = false;
   const first = !scene; buildScene(); layerBack = null;
