@@ -991,7 +991,7 @@ function sceneTap(x, y) {
   return false;
 }
 // ───────── 출연 관리: 한 번에 적은 수만 보이고, 시간이 지나면 다른 동물과 교대한다 ─────────
-const STAGE_MAX = 12;   // 동시에 보이는 '자리' 수 (쌍으로 다니는 동물은 2자리)
+const STAGE_MAX = 8;   // 동시에 보이는 '자리' 수 (쌍으로 다니는 동물은 2자리)
 let stageT = 6, groups = [];
 const cpos = c => ({ x: c.x, y: c.y });
 const vis = c => c.pa > 0.03;
@@ -1026,7 +1026,7 @@ const busy = g => g.get().some(c => (c instanceof Beast && (c.meat || ['eat', 'c
 const usedUnits = () => groups.filter(g => g.on).reduce((s, g) => s + g.w, 0);
 function addGroup(quiet) {
   const on = groups.filter(g => g.on), used = usedUnits(), cnt = cat => on.filter(g => g.cat === cat).length;
-  const cand = groups.filter(g => !g.on && used + g.w <= STAGE_MAX + 0.01 && !(g.cat === 'carn' && cnt('carn') >= 2) && !(g.cat === 'water' && cnt('water') >= 2) && !(g.cat === 'small' && cnt('small') >= 1));
+  const cand = groups.filter(g => !g.on && used + g.w <= STAGE_MAX + 0.01 && !(g.cat === 'carn' && cnt('carn') >= 1) && !(g.cat === 'water' && cnt('water') >= 2) && !(g.cat === 'small' && cnt('small') >= 1));
   if (!cand.length) return;
   cand.sort((a, b) => b.offFor - a.offFor);   // 오래 못 나온 동물을 우선
   setStage(cand[Math.floor(Math.random() * Math.min(3, cand.length))], true, quiet);
@@ -1067,10 +1067,10 @@ let nextVisit = 25;
 const VISITS = ['ostrich', 'wildebeest', 'gazelle', 'warthog', 'wildebeest', 'ostrich'];
 function startVisit(kind) {
   const dir = Math.random() < 0.5 ? 1 : -1, x0 = dir > 0 ? -240 : W + 240, x1 = dir > 0 ? W + 190 : -190;
-  trimStage(7);   // 손님이 오면 기존 동물이 먼저 자리를 비운다
+  trimStage(4);   // 손님이 오면 기존 동물이 먼저 자리를 비운다
   const add = (id, back, d, v, k = 1) => { const b = new Beast(id, x0 - dir * back, clamp(d, 0.05, 0.95), { k }); b.visitor = true; b.dir = dir; b.st = 'cross'; b.crossV = v; b.tx = x1; b.td = b.d; b.walk = rand(0, 9); beasts.push(b); };
   if (kind === 'ostrich') { const n = Math.random() < 0.5 ? 1 : 2; for (let i = 0; i < n; i++) add('ostrich', i * rand(90, 140), rand(0.2, 0.85), rand(300, 400), rand(0.92, 1.05)); }
-  else if (kind === 'wildebeest') { const n = Math.floor(rand(3, 6)); for (let i = 0; i < n; i++) add('wildebeest', i * rand(40, 90), rand(0.1, 0.92), rand(95, 130), rand(0.88, 1.08)); }
+  else if (kind === 'wildebeest') { const n = Math.floor(rand(2, 4)); for (let i = 0; i < n; i++) add('wildebeest', i * rand(110, 170), rand(0.1, 0.92), rand(95, 130), rand(0.88, 1.08)); }
   else if (kind === 'gazelle') { const n = Math.floor(rand(3, 4)); for (let i = 0; i < n; i++) add('gazelle', i * rand(30, 70), rand(0.1, 0.9), rand(300, 380), rand(0.85, 1)); }
   else if (kind === 'warthog') { const d = rand(0.3, 0.85), v = rand(105, 130); add('warthog', 0, d, v, 1); add('warthog', 80, d + 0.03, v, 0.6); add('warthog', 125, d - 0.03, v, 0.55); }
 }
@@ -1699,13 +1699,13 @@ const FLY2 = ['BB...BB/BWb.bWB/.BBkBB./.bbkbb./..b.b..', '.B...B./.Bb.bB./..BkB.
 CRIT.butterfly = { art: FLY2, bare: 1, pal: { B: '#ff9a3c', b: '#e0602c', W: '#ffe08a', k: '#241820' }, vars: [{}, { B: '#4cb4ff', b: '#2468d8', W: '#c8f0ff' }, { B: '#ffffff', b: '#e8d8f0', W: '#ffd84c' }, { B: '#ff78b4', b: '#c83c88', W: '#ffd8ec' }], mode: 'fly', count: 3, sp: 34, fps: 7, y: () => [GY0 - 60, GY1 - 30], day: 1, note: 2100, near: 1 };
 // ── 초원의 작은 식구들 ──
 Object.assign(CRIT, {
-  guinea: { art: ['.......oh./.......bbw/.......br./..kkkkkb../.kwkkwkk../kkkwkkkk../kkwkkwk.../.kkkkk..../...l.l....', '........oh/.......bbw/.......br./..kkkkkb../.kkwkkwk../kwkkkkwk../kkkwkkk.../.kwkkk..../..l...l...'], pal: { k: '#4c5468', w: '#f0f4fc', b: '#4c9cdc', r: '#e8443c', o: '#d88c3c', h: '#d88c3c', l: '#a87848' }, mode: 'walk', n: 4, gap: 34, spread: 12, sp: 26, fps: 5, y: () => [GY0 + 20, GY1 - 6], note: 900, fx: 'feather' },
-  hare: { art: ['....t..t../....t.tp../....t.tp../....tttt../....tttet./..ttttttw./.tttttt.../wttttttt../.tt..t.t..', '...t..t.../...tp.tp../....tttt../....tttet./...tttttw./.ttttttt../wttttttt../tt.....tt.'], pal: { t: '#b88c5c', p: '#f0b8a8', e: '#241820', w: '#fff4e4' }, mode: 'walk', count: 2, sp: 62, fps: 5, hop: 9, jump: 14, stop: .6, y: () => [GY0 + 10, GY1], note: 1500 },
+  guinea: { art: ['.......oh./.......bbw/.......br./..kkkkkb../.kwkkwkk../kkkwkkkk../kkwkkwk.../.kkkkk..../...l.l....', '........oh/.......bbw/.......br./..kkkkkb../.kkwkkwk../kwkkkkwk../kkkwkkk.../.kwkkk..../..l...l...'], pal: { k: '#4c5468', w: '#f0f4fc', b: '#4c9cdc', r: '#e8443c', o: '#d88c3c', h: '#d88c3c', l: '#a87848' }, mode: 'walk', n: 3, gap: 34, spread: 12, sp: 26, fps: 5, y: () => [GY0 + 20, GY1 - 6], note: 900, fx: 'feather' },
+  hare: { art: ['....t..t../....t.tp../....t.tp../....tttt../....tttet./..ttttttw./.tttttt.../wttttttt../.tt..t.t..', '...t..t.../...tp.tp../....tttt../....tttet./...tttttw./.ttttttt../wttttttt../tt.....tt.'], pal: { t: '#b88c5c', p: '#f0b8a8', e: '#241820', w: '#fff4e4' }, mode: 'walk', sp: 62, fps: 5, hop: 9, jump: 14, stop: .6, y: () => [GY0 + 10, GY1], note: 1500 },
   fennec: { art: ['.........f...f../.........fp..fp./.........fffffff/.ff......ffeffew/fffw.....fffffwk/fff.fffffffwww../.ffffffffffww.../..ffffffffff..../...ffffffff...../...f.f..f.f...../...k.k..k.k.....', '.........f...f../.........fp..fp./.........fffffff/ff.......ffeffew/ffff.....fffffwk/wffffffffffwww../..fffffffffww.../..ffffffffff..../...ffffffff...../..f..f..f..f..../..k..k..k..k....'], pal: { f: '#e8a45c', p: '#ffd0c0', e: '#241820', w: '#fff4e0', k: '#4c3024' }, mode: 'walk', sp: 44, fps: 7, y: () => [GY0 + 6, GY1 - 20], note: 1300 },
   hedgehog: { art: ['..ssss...../.sSsSsss.../sSsSsSssff./SsSsSsSffef/sSsSsSsffffk/.ffffffff../..k.k.k.k..', '..ssss...../.sSsSsss.../sSsSsSssff./SsSsSsSffef/sSsSsSsffffk/.ffffffff../.k.k.k.k...'], pal: { s: '#6c5444', S: '#a88c70', f: '#f0d0a0', e: '#241820', k: '#3c2820' }, mode: 'walk', sp: 13, fps: 5, y: () => [GY0 + 50, GY1 + 8], note: 1700 },
-  agama: { art: ['..........oo./bb......booeo/..bbbbbbbooo./...b.b..b.b..', '..........oo./.b......booeo/b.bbbbbbbooo./..b...bb...b.'], pal: { b: '#3c80d0', o: '#ff8448', e: '#241820' }, mode: 'walk', count: 2, sp: 50, fps: 10, stop: 1, y: () => [GY0 + 20, GY1 + 6], note: 1900 },
+  agama: { art: ['..........oo./bb......booeo/..bbbbbbbooo./...b.b..b.b..', '..........oo./.b......booeo/b.bbbbbbbooo./..b...bb...b.'], pal: { b: '#3c80d0', o: '#ff8448', e: '#241820' }, mode: 'walk', sp: 50, fps: 10, stop: 1, y: () => [GY0 + 20, GY1 + 6], note: 1900 },
   dung: { art: ['....dddd/.kk.dDdd/kkkkdddd/kkkkddDd/k.k..dd.', '....dddd/.kk.dddd/kkkkddDd/kkkkDddd/.k.k.dd.'], pal: { d: '#8c6038', D: '#c89458', k: '#2c2c48' }, mode: 'walk', sp: 9, fps: 4, stop: .1, y: () => [GY1 - 30, GY1 + 12], note: 700 },
-  hopper: { art: ['.......a.a/.gg...ggg./g.ggggggeg/gggGGggg../.g.g..g.g.'], pal: { g: '#84b83c', G: '#5c8c2c', a: '#5c8c2c', e: '#241820' }, mode: 'walk', count: 2, sp: 36, hop: 4, jump: 26, stop: .9, y: () => [GY0 + 40, GY1 + 10], note: 2500 },
+  hopper: { art: ['.......a.a/.gg...ggg./g.ggggggeg/gggGGggg../.g.g..g.g.'], pal: { g: '#84b83c', G: '#5c8c2c', a: '#5c8c2c', e: '#241820' }, mode: 'walk', sp: 36, hop: 4, jump: 26, stop: .9, y: () => [GY0 + 40, GY1 + 10], note: 2500 },
   dragonfly: { art: ['....ww.ww../.....www.../ccccccccCe./.....www...', '.........../....wwwww../ccccccccCe./...........'], bare: 1, pal: { w: '#f0fcff', c: '#e8503c', C: '#ff8c5c', e: '#241820' }, mode: 'fly', sp: 95, fps: 16, y: () => [scene.lake.y - 30, GY0 + 30], day: 1, note: 2400 },
 });
 // ── 멀리 지평선 쪽을 느릿느릿 걷는 무리: 풍경이 넓고 북적여 보인다 ──
@@ -1719,35 +1719,41 @@ function herdUpd(dt) {
 }
 const updHerd = update; update = function (dt, t) { updHerd(dt, t); herdUpd(dt); };
 function drawHerds(t) { for (const h of herds ?? []) for (const m of h.m) { const x = h.x - h.dir * m.o; if (x < -50 || x > W + 50) continue; const graze = h.stop > 0 && Math.sin(t * .3 + m.ph) > .2 && h.n !== 'elephant'; walker(m, farBody(h.n, HERD[h.n][0] * m.k), { x, y: h.y + m.dy, dir: h.dir, dist: h.x * h.dir + m.ph, mv: h.stop > 0 ? 0 : 1, nod: graze ? 1 : 0 }); } }
-// ── 독수리: 날개를 활짝 펴고 바람을 타다가 가끔 힘차게 친다 ──
-const EAGLE = { w: 112, h: 92, ax: 56, ay: 46 };
+// ── 독수리: 옆모습. 몸을 수평으로 눕히고 두 날개를 위아래로 친다. 바람을 탈 때는 날개를 들고 미끄러진다 ──
+const EAGLE = { w: 112, h: 136, ax: 60, ay: 70 };
 const eagleFrame = lazyOne(() => {
-  const N = native('eagle'), G = thin32(grow2(grow2(N)), 4), F = {};
-  return (f, tilt) => F[f + '_' + tilt] ??= (() => {
-    const A = art(EAGLE.w, EAGLE.h), cx = EAGLE.ax, cy = EAGLE.ay, L = 42 * (1 - .22 * Math.abs(f - .15)), C = ['#241610', '#38241a', '#523424', '#6e4a32', '#8c6444'];
-    // 부채꼴 흰 꼬리
-    A.poly([[cx - 4, cy + 7], [cx - 9, cy + 19], [cx - 5, cy + 21], [cx, cy + 22], [cx + 5, cy + 21], [cx + 8, cy + 18], [cx + 4, cy + 7]], (x, y) => (x - cx + 40) % 4 === 0 && y > cy + 11 ? '#b8b0a4' : y > cy + 19 ? '#d8d0c4' : '#fbf6ea');
-    for (const s of [-1, 1]) {
-      const X = v => cx + s * v, yw = cy - 3 - L * (.13 + .3 * f), yt = cy - 2 - L * (.05 + .62 * f), hand = Math.atan2(yt - yw, L * .5);
-      // 끝의 긴 칼깃 여섯 장: 손가락처럼 벌어진다
-      for (let i = 5; i >= 0; i--) { const u = i / 5, bx = L * (.74 - u * .17), by = lerp(yt, yw, .42 + u * .3) + u * 5, a = hand * .8 + u * 1.15 - .12, n = L * (.4 - u * .1), ex = bx + Math.cos(a) * n, ey = by + Math.sin(a) * n, px = -Math.sin(a) * 2, py = Math.cos(a) * 2; A.poly([[X(bx - 3), by - 1], [X(bx + px * -.6), by - py * .6], [X(ex), ey], [X(ex + px * .9), ey + py * .9], [X(bx + px * 1.5), by + py * 1.5]], i % 2 ? C[0] : C[1]); }
-      // 안쪽 날개: 앞은 밝은 덮깃, 뒤는 어두운 날개깃
-      const top = [[2, cy - 4], [L * .2, lerp(cy - 4, yw, .62)], [L * .42, yw], [L * .62, lerp(yw, yt, .35)], [L * .82, lerp(yw, yt, .72)]], lead = v => { for (let i = 0; i < 4; i++) if (v <= top[i + 1][0]) return lerp(top[i][1], top[i + 1][1], (v - top[i][0]) / (top[i + 1][0] - top[i][0])); return top[4][1]; };
-      for (let v = 1; v < L * .8; v += .5) { const y0 = lead(Math.max(2, v)), ch = 14 - Math.pow(v / L, 2) * 9 + (Math.floor(v) % 5 < 2 ? 1 : -.4); for (let k = 0; k <= ch; k++) { const q = k / ch; A.put(X(v), y0 + k, q < .1 ? C[4] : q < .34 ? (Math.floor(v + k * 1.5) % 5 === 0 ? C[2] : C[3]) : q < .52 ? (Math.floor(v) % 4 === 0 ? C[1] : C[2]) : Math.floor(v) % 5 === 0 ? C[0] : C[1]); } }
-    }
-    // 몸통과 접은 발
-    A.poly([[cx - 6, cy - 5], [cx - 7, cy + 2], [cx - 5, cy + 9], [cx, cy + 13], [cx + 5, cy + 9], [cx + 7, cy + 2], [cx + 6, cy - 5]], (x, y) => ramp(C, .72 - (x - cx) * .035 - (y - cy) * .025 + (grain(x, y >> 1) - .5) * .4));
-    for (const q of [-3, 2]) { A.rect(cx + q, cy + 10, 2, 3, '#f0b030'); A.put(cx + q - 1, cy + 13, '#d88c1c'); A.put(cx + q + 2, cy + 13, '#d88c1c'); }
-    // 머리는 받은 그림 그대로
-    const P = plane(EAGLE.w, EAGLE.h); for (let i = 0; i < A.g.length; i++) if (A.g[i]) P.d[i] = rgb32(A.g[i]);
-    for (let y = 0; y < 17; y++) for (let x = 0; x < 16; x++) { const nx = 17 + (x + .5) * 1.18, ny = (y + .5) * 1.18; if (ny > 17 + (nx > 27 ? -4 : 0)) continue; const c = at(G, Math.floor(nx * 4), Math.floor(ny * 4)); if (c && !(ny > 12 && lum32(c) < 90)) P.d[(cy - 15 + y) * EAGLE.w + cx - 6 + x] = c; }
-    return toCv(ink32(tilt ? turn(P, tilt * .14, cx, cy) : P));
+  const N = native('eagle'), G = thin32(grow2(grow2(N)), 4), F = {}, cx = EAGLE.ax, cy = EAGLE.ay;
+  // 날개 한 장: v 1 = 다 올림, -1 = 다 내림. 앞전 → 손목 → 벌어진 칼깃
+  const wingSide = (v, far) => {
+    const A = art(EAGLE.w, EAGLE.h), C = far ? ['#1a100c', '#281a14', '#38261c', '#483226', '#583e2e'] : ['#241610', '#3a261b', '#553726', '#724d34', '#946c48'];
+    const L = 48 * (.72 + .28 * Math.abs(v)), ox = cx + (far ? 15 : 5), oy = cy - 4, up = v >= 0 ? -1 : 1, e = Math.abs(v), hy = up * L * e;
+    const wr = [ox + 5 - (1 - e) * 5, oy + hy * .5 + (far ? -2 : 2)], tip = [ox - 9 - (1 - e) * 14, oy + hy * .93 + (far ? -4 : 4)], back = [cx - 13, oy + 3];
+    const hx = tip[0] - wr[0], hh = tip[1] - wr[1], n = Math.hypot(hx, hh) || 1, base = Math.atan2(hh, hx), s = up < 0 ? -1 : 1;
+    // 칼깃 여섯 장: 끝에서 뒤로 갈수록 눕는다
+    for (let i = 5; i >= 0; i--) { const u = i / 5, a = base + s * u * .95, bx = wr[0] + hx * (.45 - u * .3), by = wr[1] + hh * (.45 - u * .3), l = n * (.92 - u * .12) + 3, px = -Math.sin(a) * 2.3, py = Math.cos(a) * 2.3, ex = bx + Math.cos(a) * l, ey = by + Math.sin(a) * l; A.poly([[bx - px, by - py], [ex - px * .7, ey - py * .7], [ex + Math.cos(a) * 2, ey + Math.sin(a) * 2], [ex + px * .8, ey + py * .8], [bx + px, by + py]], i % 2 ? C[2] : C[1]); }
+    // 팔 부분: 앞은 밝은 덮깃, 뒤는 어두운 날개깃
+    const m = [lerp(wr[0], back[0], .62) - 5, lerp(wr[1], back[1], .4) + hy * .12], q = [wr[0] + hx * .5, wr[1] + hh * .5], root = [ox + 3, oy + 1];
+    A.poly([root, [lerp(root[0], wr[0], .5) + 2, lerp(root[1], wr[1], .5)], wr, q, m, [back[0] - 2, lerp(back[1], m[1], .4)], back], (x, y) => { const vx = wr[0] - root[0], vy = wr[1] - root[1], ll = vx * vx + vy * vy || 1, t = clamp(((x - root[0]) * vx + (y - root[1]) * vy) / ll, 0, 1), d = Math.hypot(x - root[0] - vx * t, y - root[1] - vy * t); return d < 2 ? C[4] : d < 7 ? ((x + y * 2) % 5 === 0 ? C[2] : C[3]) : d < 10 ? C[2] : (x * 2 + y) % 5 === 0 ? C[0] : C[1]; });
+    return A;
+  };
+  const toP = A => overArt(plane(EAGLE.w, EAGLE.h), A), lay = (O, P) => { for (let i = 0; i < P.d.length; i++) if (P.d[i]) O.d[i] = P.d[i]; };
+  return (v, tilt) => F[v + '_' + tilt] ??= (() => {
+    const O = ink32(toP(wingSide(v * .92 + .06, 1))), A = art(EAGLE.w, EAGLE.h), B = ['#2c1c14', '#442c1e', '#5e3f2a', '#785238', '#906848'];
+    // 흰 꼬리 → 유선형 몸통 → 접은 발
+    A.poly([[cx - 13, cy - 3], [cx - 27, cy - 3], [cx - 31, cy], [cx - 30, cy + 4], [cx - 25, cy + 6], [cx - 12, cy + 4]], (x, y) => (y - cy + 20) % 3 === 0 && x < cx - 16 ? '#c4bcae' : y > cy + 3 ? '#ddd5c6' : '#fbf6ea');
+    A.poly([[cx + 17, cy - 6], [cx + 6, cy - 7], [cx - 6, cy - 6], [cx - 17, cy - 2], [cx - 17, cy + 2], [cx - 7, cy + 6], [cx + 5, cy + 7], [cx + 14, cy + 4], [cx + 19, cy]], (x, y) => ramp(B, .7 - (y - cy) * .055 + ((x * 2 + y * 3) % 7 === 0 ? -.2 : 0)));
+    A.rect(cx - 11, cy + 5, 6, 2, '#f0b030'); A.rect(cx - 14, cy + 6, 4, 1, '#c8841c');
+    const P = toP(A);
+    // 머리는 받은 그림 그대로, 목을 앞으로 뻗는다
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 17; x++) { const nx = 17 + (x + .5) * 1.18, ny = (y + .5) * 1.18; if (ny > 16 - Math.max(0, nx - 27) * .5) continue; const c = at(G, Math.floor(nx * 4), Math.floor(ny * 4)); if (c && !(ny > 11 && lum32(c) < 90)) P.d[(cy - 12 + y) * EAGLE.w + cx + 11 + x] = c; }
+    lay(O, ink32(P)); lay(O, ink32(toP(wingSide(v, 0))));
+    return toCv(ink32(tilt ? turn(O, tilt * .16, cx, cy) : O));
   })();
 });
 Vulture.prototype.render = function (t) {
   if (this.mode === 'eat') { shadow(this.x, this.y + 14, 24); walker(this, getBody('eagle'), { x: this.x, y: this.y + 14, dir: this.dir, nod: .6 + Math.sin(t * 9) * .4 }); return; }
-  const c = (t * .16 + this.ph) % 1, beat = this.mode !== 'circle' || this.pa < .98 || c < .24, seq = [.2, .55, .95, .6, .1, -.35, -.5, -.15], f = this.mode === 'dive' ? .75 : beat ? seq[Math.floor(t * 9 + this.ph) % 8] : [.2, .28][Math.floor(t * .8 + this.ph) % 2], tilt = this.mode === 'dive' ? 2 : beat ? 0 : Math.round(Math.sin(t * .5 + this.ph));
-  put(this, { x0: 34, x1: 34, pad: 14, ay: EAGLE.ay + 14, top: 40 }, eagleFrame()(f, tilt), this.x, this.y, this.dir, EAGLE.ax, EAGLE.ay);
+  const c = (t * .13 + this.ph) % 1, beat = this.mode !== 'circle' || this.pa < .98 || c < .3, seq = [.9, .65, .2, -.35, -.75, -.5, .05, .6], v = this.mode === 'dive' ? .8 : beat ? seq[Math.floor(t * 9 + this.ph) % 8] : [.55, .65][Math.floor(t * .9 + this.ph) % 2], tilt = this.mode === 'dive' ? 3 : this.mode === 'return' ? -1 : 0;
+  put(this, { x0: 32, x1: 30, pad: 24, ay: EAGLE.ay + 14, top: 40 }, eagleFrame()(v, tilt), this.x, this.y, this.dir, EAGLE.ax, EAGLE.ay);
 };
 
 const meatDraw = drawMeat;
