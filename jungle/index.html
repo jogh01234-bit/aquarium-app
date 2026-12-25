@@ -1790,10 +1790,13 @@ function plant(kind, tone) {
 }
 const drawPlant = (kind, tone, X, Y, t, flip) => { const s = RIGID[kind] ? 0 : Math.sin(t * .8 + X * .02), im = plant(kind, tone)[s < -.45 ? 0 : s > .45 ? 2 : 1]; onPix(() => { ctx.translate(Math.round(X), Math.round(Y)); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, -62, -75); }); };
 // 땅 위에 서 있어 동물이 앞뒤로 지나다니는 식물 [가로, 깊이 0~1, 종류, 색]
-const MIDP = [[.03, .1, 'banana', 'g'], [.29, .02, 'taro', 'b'], [.41, .3, 'bromeliad', 'g'], [.875, .1, 'palm', 'g'], [.965, .35, 'banana', 'b'], [.13, .5, 'fern', 'b'],
-  [.345, .66, 'rafflesia', 'g'], [.87, .5, 'rafflesia', 'g'], [.245, .4, 'shroomR', 'g'], [.455, .02, 'shroomB', 'g'], [.6, .96, 'shroomY', 'g'], [.785, .02, 'shroomB', 'g'], [.075, .8, 'pitcher', 'g'], [.46, .7, 'croton', 'g'], [.175, .86, 'shroomB', 'g'], [.93, .74, 'anthurium', 'g'], [.7, .99, 'shroomR', 'g'], [.62, .0, 'croton', 'g'], [.27, .92, 'pitcher', 'b'], [.4, .94, 'shroomY', 'g'], [.54, .08, 'anthurium', 'b']];
+const MIDP = [[.03, .1, 'banana', 'g'], [.965, .3, 'banana', 'b'], [.88, .08, 'palm', 'g'], [.285, -.02, 'taro', 'b'],
+  // 나무 밑동 둘레와 그 뒤쪽 빈 땅 (깊이가 0보다 작으면 더 멀다)
+  [.155, .08, 'shroomR', 'g'], [.1, .2, 'pitcher', 'g'], [.235, .12, 'shroomY', 'g'], [.25, -.34, 'fern', 'b'], [.325, -.36, 'shroomB', 'g'], [.345, .1, 'croton', 'g'], [.37, -.3, 'bromeliad', 'g'],
+  [.415, .16, 'rafflesia', 'g'], [.44, -.3, 'heliconia', 'g'], [.465, .06, 'shroomB', 'g'], [.54, .1, 'shroomR', 'g'], [.555, -.34, 'fern', 'g'], [.59, -.06, 'anthurium', 'b'], [.635, -.36, 'croton', 'g'], [.655, .06, 'pitcher', 'g'],
+  [.7, -.3, 'taro', 'g'], [.725, .08, 'shroomY', 'g'], [.765, -.32, 'bromeliad', 'b'], [.79, .06, 'shroomB', 'g'], [.86, -.3, 'strelitzia', 'g'], [.925, .02, 'anthurium', 'g']];
 // 화면 맨 앞 식물 [가로, 아래로 내린 점 수, 종류, 색, 뒤집기]: 가운데는 낮게 두어 동물을 가리지 않는다
-const FRONTP = [[.2, 10, 'monstera', 'd', 0], [.115, 4, 'heliconia', 'g', 0], [.04, 2, 'monstera', 'g', 1], [.305, 14, 'fern', 'g', 0], [.39, 14, 'bromeliad', 'b', 0], [.475, 24, 'taro', 'd', 0], [.565, 15, 'fern', 'b', 1], [.655, 14, 'bromeliad', 'g', 1], [.735, 24, 'monstera', 'd', 1], [.815, 8, 'strelitzia', 'g', 0], [.9, 4, 'taro', 'g', 1], [.97, 2, 'heliconia', 'd', 1]];
+const FRONTP = [[.125, 16, 'heliconia', 'g', 0], [.035, 8, 'monstera', 'g', 1], [.225, 24, 'fern', 'g', 0], [.89, 14, 'taro', 'g', 1], [.97, 8, 'heliconia', 'd', 1], [.8, 24, 'fern', 'b', 1]];
 const midPlants = t => MIDP.map(([f, d, k, c], i) => { const y = GY0 + d * (GY1 - GY0); return [y, () => drawPlant(k, c, cv.width * f, sy(y), t, i & 1)]; });
 const drawFront0 = drawFront; drawFront = function (t) { for (const [f, dy, k, c, fl] of FRONTP) drawPlant(k, c, cv.width * f, cv.height + dy, t, fl); };
 // 누르면: 버섯은 홀씨를 날리고 라플레시아는 꽃가루를 뿜는다. 푸른 버섯은 밤에 은은하게 빛난다
