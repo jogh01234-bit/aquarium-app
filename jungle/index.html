@@ -14,7 +14,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2f7a3a; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
   html.rot #stage { width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; image-rendering: pixelated; }
   #clock { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); color: #fff; font: 800 clamp(34px, 12.7vmin, 76px)/1 sans-serif; text-align: right; text-shadow: 0 0 10px rgba(0, 30, 10, .8), 0 0 3px rgba(0, 30, 10, .9); pointer-events: none; }
   #clock small { display: block; font-size: clamp(13px, 4vmin, 24px); font-weight: 700; margin-top: 6px; }
   #snd { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); padding: 12px 20px; min-height: 24px; border-radius: 22px; background: rgba(255, 255, 255, .75); color: #123; font: 700 18px sans-serif; z-index: 2; user-select: none; }
@@ -38,6 +38,7 @@ const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 let seed = 1; const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const TOP = -120, VH = 720;   // 세계는 위로 120 더 넓다
 let W = 1000, H = 600, S = 1, DPR = 1, T = 0, night = 0, ROT = false;
 function fillPath(color, fn) { ctx.beginPath(); fn(); ctx.fillStyle = color; ctx.fill(); }
 function ell(x, y, rx, ry, rot = 0) { ctx.ellipse(x, y, Math.abs(rx) + 0.01, Math.abs(ry) + 0.01, rot, 0, TAU); }
@@ -963,7 +964,7 @@ class Hummer {
 // ───────── 출연 관리: 한 화면에는 적은 수만, 시간이 지나면 다른 동물과 교대 ─────────
 const monkeys = [new Monkey(0), new Monkey(1)], parrots = [new Parrot(0), new Parrot(1)], sloth = new Sloth(), tiger = new Tiger(), capy = new Capy(), frog = new Frog(), croc = new Croc(), bats = new Bats(), toucans = [new Toucan(0), new Toucan(1)], cham = new Chameleon(), snake = new Snake(), gorilla = new Gorilla(), turtle = new Turtle(), lemurs = [new Lemur(0), new Lemur(1)], hummer = new Hummer();
 const ALLC = [...monkeys, ...parrots, ...toucans, sloth, tiger, capy, frog, croc, bats, cham, snake, gorilla, turtle, ...lemurs, hummer];
-const STAGE_MAX = 11; let groups = [], stageT = 8;
+const STAGE_MAX = 8; let groups = [], stageT = 8;
 const G = (k, n, cat, w, get, ok, o) => Object.assign({ k, n, cat, w, get, ok: ok ?? (() => true), on: false, since: 0, offFor: rand(0, 60), stay: rand(50, 90), block: 0 }, o);
 function initGroups() {
   groups = [
@@ -1003,7 +1004,7 @@ function initStage() {
   const show = new URLSearchParams(location.search).get('show');
   if (show) { const ks = show.split(','); for (const g of groups) if (ks.includes(g.k)) setStage(g, true, true); stageT = 1e9; return; }
   for (const g of groups) if (g.perm) setStage(g, true, true);
-  for (let i = 0; i < 5; i++) addGroup(true);
+  for (let i = 0; i < 4; i++) addGroup(true);
   stageT = 8;
 }
 
@@ -1071,19 +1072,374 @@ function render(t) {
   for (const p of P) drawParticle(p);
 }
 
+const BAY = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const rgbOf = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+const mixC = (a, b, t) => { const x = rgbOf(a), y = rgbOf(b); return hex(x.reduce((s, v, i) => s * 256 + Math.round(v + (y[i] - v) * clamp(t, 0, 1)), 0)); };
+// 색 띠: cols 는 어두운 색 → 밝은 색. v(0~1)에 맞는 색을 점무늬로 섞어 고른다
+const ramp = (cols, v) => cols[clamp(Math.floor(v * cols.length), 0, cols.length - 1)];   // 섞지 않고 단색 면으로
+const grain = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295; };
+// 부드럽게 번지는 얼룩 무늬 (0~1)
+const mott = (x, y, s) => { const u = x / s, v = y / s, i = Math.floor(u), j = Math.floor(v), f = (u - i) ** 2 * (3 - 2 * (u - i)), g = (v - j) ** 2 * (3 - 2 * (v - j)); return lerp(lerp(grain(i, j), grain(i + 1, j), f), lerp(grain(i, j + 1), grain(i + 1, j + 1), f), g); };
+const hexC = {};
+const rgb32 = col => hexC[col] ?? (hexC[col] = (() => { const n = parseInt(col.slice(1), 16); return (0xff000000 | (n & 255) << 16 | (n & 0xff00) | n >> 16) >>> 0; })());
+
+// 점 도화지
+function art(w, h) {
+  w = Math.ceil(w); h = Math.ceil(h);
+  const g = new Array(w * h).fill(null);
+  const A = {
+    w, h, g, eyes: [],
+    put(x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) A.g[y * w + x] = c; },
+    get(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? A.g[y * w + x] : null; },
+    rect(x, y, rw, rh, c) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) A.put(x + i, y + j, c); },
+    // 다각형 채우기. col 은 색 또는 (x, y, 위에서부터 0~1) → 색
+    poly(pts, col) {
+      let y0 = 1e9, y1 = -1e9; for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(h - 1, Math.ceil(y1)); y++) {
+        const py = y + .5, xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[i], [bx, by] = pts[j]; if ((ay > py) !== (by > py)) xs.push(ax + (py - ay) / (by - ay) * (bx - ax)); }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(w, Math.round(xs[k + 1])); x++) A.g[y * w + x] = typeof col === 'string' ? col : col(x, y, (py - y0) / (y1 - y0 || 1));
+      }
+    },
+    line(x0, y0, x1, y1, c, only) { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!only || A.get(x, y)) A.put(x, y, c); } },
+    path(pts, c, only) { for (let i = 0; i + 1 < pts.length; i++) A.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], c, only); },
+    // 뿌리에서 끝으로 가늘어지는 띠(다리·촉수·꼬리). 위쪽이 밝다
+    band(pts, w0, w1, cols, deco) {
+      const L = [], R = [], n = pts.length;
+      for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d; if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; } const r = (w0 + (w1 - w0) * i / (n - 1)) / 2; L.push([pts[i][0] + dy * r, pts[i][1] - dx * r]); R.push([pts[i][0] - dy * r, pts[i][1] + dx * r]); }
+      for (let i = 0; i + 1 < n; i++) {
+        const q = [L[i], L[i + 1], R[i + 1], R[i]];
+        A.poly(q, (x, y) => ramp(cols, .72 - ((x - (L[i][0] + R[i][0]) / 2) * (R[i][0] - L[i][0]) + (y - (L[i][1] + R[i][1]) / 2) * (R[i][1] - L[i][1])) / (((R[i][0] - L[i][0]) ** 2 + (R[i][1] - L[i][1]) ** 2) || 1) * 1.1 + 0 * .16, x, y));
+        A.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], ramp(cols, .7, i, 0), true);
+      }
+      if (deco) for (let i = 1; i + 1 < n; i++) A.put((pts[i][0] + R[i][0]) / 2, (pts[i][1] + R[i][1]) / 2, deco);
+    },
+    // 실제 동물의 작은 눈: 어두운 눈동자, 홍채 테두리, 반짝임 한 점
+    eye(x, y, n = 2, iris = '#6a5430') {
+      x = Math.round(x); y = Math.round(y); A.eyes.push([x, y, n]);
+      if (n <= 2) { A.rect(x, y, n, n, '#04070c'); return; }
+      const m = n - 1;
+      for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) { const corner = (i === -1 || i === n) && (j === -1 || j === n); if (!corner) A.put(x + i, y + j, i < 0 || j < 0 || i > m || j > m ? iris : '#04070c'); }
+      A.put(x + m, y + (n > 4 ? 1 : 0), '#cfe2f2');
+    },
+  };
+  return A;
+}
+// 닫힌 점들을 둥글게 이어 준다 (지느러미·머리 윤곽)
+function smooth(pts, n = 6) {
+  const out = [], m = pts.length;
+  for (let i = 0; i < m; i++) { const p0 = pts[(i - 1 + m) % m], p1 = pts[i], p2 = pts[(i + 1) % m], p3 = pts[(i + 2) % m];
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(j => .5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t3))); } }
+  return out;
+}
+// 바위 모양: x 는 폭(-.5~.5), y 는 높이(0~1)
+const STONES = {
+  slabs: [[-.5, 0], [-.52, .2], [-.4, .27], [-.42, .46], [-.3, .52], [-.32, .74], [-.2, .8], [-.16, .98], [.2, 1], [.24, .82], [.36, .78], [.34, .58], [.47, .52], [.44, .3], [.54, .22], [.5, 0]],
+  arch: [[-.5, 0], [-.49, .4], [-.4, .7], [-.22, .92], [.02, 1], [.26, .95], [.42, .72], [.5, .36], [.48, 0], [.24, 0], [.25, .28], [.16, .5], [0, .6], [-.16, .52], [-.24, .3], [-.22, 0]],
+  spire: [[-.5, 0], [-.4, .22], [-.26, .3], [-.22, .56], [-.1, .7], [-.04, 1], [.06, .94], [.12, .66], [.22, .56], [.24, .34], [.4, .24], [.5, 0]],
+  columns: [[-.5, 0], [-.5, .5], [-.3, .54], [-.3, .8], [-.08, .84], [-.08, 1], [.14, .97], [.14, .66], [.32, .62], [.32, .34], [.5, .3], [.5, 0]],
+  mushroom: [[-.26, 0], [-.18, .3], [-.24, .5], [-.5, .62], [-.46, .84], [-.2, 1], [.18, .98], [.46, .86], [.5, .66], [.2, .5], [.14, .28], [.24, 0]],
+  lean: [[-.5, 0], [-.42, .3], [-.14, .5], [.06, .86], [.26, 1], [.4, .84], [.34, .56], [.42, .3], [.5, 0]],
+  boulders: [[-.5, 0], [-.48, .34], [-.34, .52], [-.16, .44], [-.08, .82], [.1, 1], [.28, .84], [.32, .4], [.44, .36], [.5, 0]],
+};
+const STONE_C = { blue: ['#182438', '#2a3c56', '#405876', '#5e7a98', '#8aa6c0'], brown: ['#2c1e1c', '#4a342c', '#6c4e3e', '#927058', '#bc9a7a'], violet: ['#221c38', '#382e56', '#524678', '#74669c', '#a094c4'] };
+// 모난 면마다 밝기가 다른 바위를 그린다
+function stone(F, rk, rnd) {
+  const x = rk.x / 2, y = rk.y / 2 + 4, w = rk.w / 2, h = rk.h / 2, pal = STONE_C[rk.tone ?? 'blue'], f = rk.flip ? -1 : 1;
+  const pts = STONES[rk.shape ?? 'boulders'].map(([u, v]) => [x + f * u * w + (rnd() - .5) * 4, y - v * h + (v > .02 && v < .98 ? (rnd() - .5) * 5 : 0)]);
+  const n = Math.max(8, Math.round(w * h / 260)), seeds = Array.from({ length: n }, () => { const u = rnd() - .5, v = rnd(); return [x + u * w, y - v * h, .22 + v * .5 - u * .32 + (rnd() - .5) * .26]; });
+  const inside = new Set();
+  F.poly(pts, (X, Y) => { let m = 1e9, q = 0, m2 = 1e9; for (const s of seeds) { const d = (X - s[0]) ** 2 + ((Y - s[1]) * 1.25) ** 2; if (d < m) { m2 = m; m = d; q = s[2]; } else if (d < m2) m2 = d; } inside.add(Y * F.w + X); return ramp(pal, q - (Math.sqrt(m2) - Math.sqrt(m) < 1.3 ? .16 : 0)); });
+  for (const k of inside) { const X = k % F.w, Y = (k - X) / F.w; if (!inside.has(k - F.w)) { const moss = rk.moss && grain(X >> 2, 9) > .35; F.rect(X, Y, 1, moss ? 3 + (grain(X, 3) * 4 | 0) : 2, moss ? (grain(X, 5) > .5 ? '#5cb46c' : '#3a8c54') : pal[4]); } else if (!inside.has(k + 1) || !inside.has(k - 1)) F.put(X, Y, pal[0]); }
+}
+const lazyOne = fn => { let v; return () => v ?? (v = fn()); };
+// ───────── 땅 화면(초원·정글) 공용 도트 도구 (build-land.py 가 끼워 넣는다) ─────────
+// 세계는 위로 120 더 넓다: y = TOP(-120) ~ 600. 화면은 세로 300점.
+const sx = x => Math.round(x * S), sy = y => Math.round((y - TOP) * S);
+const INK = '#120e18';
+function newCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function toImg(A, map) {
+  const c = newCanvas(A.w, A.h), k = c.getContext('2d'), im = k.createImageData(A.w, A.h), u = new Uint32Array(im.data.buffer), m = {};
+  for (let i = 0; i < u.length; i++) { const q = A.g[i]; if (q) u[i] = rgb32(map ? m[q] ?? (m[q] = map(q)) : q); }
+  k.putImageData(im, 0, 0); return c;
+}
+function outlineArt(A, c = INK) {
+  const o = A.g.slice();
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (!A.g[y * A.w + x] && (A.get(x - 1, y) || A.get(x + 1, y) || A.get(x, y - 1) || A.get(x, y + 1))) o[y * A.w + x] = c;
+  A.g = o; return A;
+}
+// 세계 좌표 (x, y) 에 그림을 점 단위로 맞춰 붙인다
+function blit(img, x, y, ax, ay) {
+  const m = ctx.getTransform(), X = Math.round(m.a * x + m.e) - ax, Y = Math.round(m.d * y + m.f) - ay;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(img, X, Y); ctx.restore();
+}
+// 점(화면 좌표) 사각형
+function dot(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+const onPix = fn => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); fn(); ctx.restore(); };
+
+// ── 동물: 작은 도화지에 그린 뒤, 쓴 색만 남기고 명암·검은 테두리를 입혀 도트로 굳힌다 (1초에 약 12장) ──
+const BW = 150, BH = 122, offCv = newCanvas(BW, BH), octx = offCv.getContext('2d', { willReadFrequently: true });
+let pal = null, marks = null;
+for (const p of ['fillStyle', 'strokeStyle']) {
+  const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, p);
+  Object.defineProperty(octx, p, { get() { return d.get.call(this); }, set(v) { if (pal && typeof v === 'string' && v[0] === '#') pal.add(v.length === 4 ? '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v); d.set.call(this, v); } });
+}
+const eyeV = eye, happyV = happyEye, smileV = smile;
+const mark = (x, y, r, k) => { const m = ctx.getTransform(); marks.push([m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, r * Math.hypot(m.a, m.b), k]); };
+eye = function (x, y, r, blink = 0, a, b) { if (ctx === octx) mark(x, y, r, blink > .6 ? 'shut' : 'eye'); else eyeV(x, y, r, blink, a, b); };
+happyEye = function (x, y, r) { if (ctx === octx) mark(x, y, r, 'happy'); else happyV(x, y, r); };
+smile = function (x, y, r, open = 0, c) { if (ctx === octx && !(open > .1)) mark(x, y + r * .8, r, 'smile'); else smileV(x, y, r, open, c); };
+// 머리·귀·몸이 겹치는 곳에 안쪽 윤곽선을 넣어 한 덩어리로 뭉쳐 보이지 않게 한다
+let ellR = 0; const ellV = ell, fillV = fillPath;
+ell = function (x, y, rx, ry, rot) { ellR = Math.min(Math.abs(rx), Math.abs(ry)); ellV(x, y, rx, ry, rot); };
+fillPath = function (color, fn) {
+  ellR = 0; fillV(color, fn); if (ctx !== octx || !ellR || typeof color !== 'string' || color[0] !== '#') return;
+  const m = ctx.getTransform(), k = Math.hypot(m.a, m.b) || 1; if (ellR * k < 3.6) return;
+  const full = color.length === 4 ? '#' + [1, 2, 3].map(i => color[i] + color[i]).join('') : color;
+  ctx.save(); ctx.clip(); ctx.strokeStyle = mixK(full, '#1c1034', .42); ctx.lineWidth = 2.1 / k; ctx.stroke(); ctx.restore();
+};
+const tones = {};
+const toneOf = c => tones[c] ?? (tones[c] = [c, mixC(c, '#fff6d8', .3), mixC(c, '#1c1034', .3)].map(rgb32));
+const lab = new Uint8Array(BW * BH);
+// box: 그림이 있는 네모만 읽고 다룬다 (전체를 다루면 느리다)
+function harden(water, [X0, Y0, X1, Y1]) {
+  const w = X1 - X0, h = Y1 - Y0, im = octx.getImageData(X0, Y0, w, h), d = new Uint32Array(im.data.buffer), cols = [...pal].map(c => [...rgbOf(c), toneOf(c)]), memo = new Map();
+  let a0 = w, a1 = -1, b0 = h, b1 = -1, lastC = -1, lastB = 0;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const c = d[i]; if (c >>> 24 < 115) { lab[i] = 0; continue; }
+    if (c !== lastC) {
+      lastC = c; const key = c & 0xf8f8f8; lastB = memo.get(key);
+      if (!lastB) { let q = 1e9; for (let n = 0; n < cols.length; n++) { const k = cols[n], e = (k[0] - (c & 255)) ** 2 * 2 + (k[1] - (c >> 8 & 255)) ** 2 * 3 + (k[2] - (c >> 16 & 255)) ** 2; if (e < q) { q = e; lastB = n + 1; } } memo.set(key, lastB); }
+    }
+    lab[i] = lastB; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y;
+  }
+  d.fill(0); const ink = rgb32(INK);
+  for (let x = a0; x <= a1; x++) for (let y = b0; y <= b1; y++) {
+    if (!lab[y * w + x]) continue;
+    let e = y; while (e <= b1 && lab[e * w + x]) e++;
+    const n = e - y, up = n > 4 ? Math.max(1, Math.min(4, n * .14)) : 0, lo = n > 5 ? Math.max(1, Math.min(6, n * .2)) : 0;
+    for (let k = 0; k < n; k++) { const i = (y + k) * w + x; d[i] = cols[lab[i] - 1][3][k < up ? 1 : k >= n - lo ? 2 : 0]; }
+    if (y > 0) d[(y - 1) * w + x] = ink; if (e < h && e + Y0 < water) d[e * w + x] = ink;
+    y = e;
+  }
+  for (let y = b0; y <= b1; y++) if (y + Y0 < water) for (let x = Math.max(1, a0); x <= a1 && x < w - 1; x++) { const i = y * w + x; if (lab[i]) { if (!lab[i - 1]) d[i - 1] = ink; if (!lab[i + 1]) d[i + 1] = ink; } }
+  const P1 = (x, y, c) => { x -= X0; y -= Y0; if (x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x]) d[y * w + x] = c; }, white = rgb32('#ffffff'), dark = rgb32('#17111c');
+  for (const [mx, my, r, k] of marks) {
+    const x = Math.round(mx - .5), y = Math.round(my - .5);
+    if (k === 'eye') { const n = r > 2.3 ? 3 : r > 1.05 ? 2 : 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P1(x + i - (n >> 1), y + j - (n >> 1), dark); if (n > 1) P1(x - (n >> 1) + (n > 2 ? 1 : 0), y - (n >> 1), white); }
+    else if (k === 'shut') { P1(x - 1, y, dark); P1(x, y, dark); }
+    else if (k === 'happy') { P1(x - 1, y, dark); P1(x, y - 1, dark); P1(x + 1, y, dark); }
+    else if (r > 1.4) { P1(x - 1, y, dark); P1(x, y, dark); }
+  }
+  const M = 10, full = a1 < 0 || (a0 < 2 && X0 > 0) || (b0 < 2 && Y0 > 0) || (a1 > w - 3 && X1 < BW) || (b1 > h - 3 && Y1 < BH);
+  return [im, full ? null : [Math.max(0, X0 + a0 - M), Math.max(0, Y0 + b0 - M), Math.min(BW, X0 + a1 + M + 1), Math.min(BH, Y0 + b1 + M + 1)]];
+}
+// 한 장면에 새로 그리는 동물은 셋까지, 나머지는 바로 앞 그림을 쓴다. key 가 같으면 다시 그리지 않는다
+let budget = 3, budgetT = -1;
+function sprite(o, draw, x = o.x, y = o.y, ay = 72, water = 999, key = null) {
+  let s = o._sp; if (!s) s = o._sp = { c: newCanvas(BW, BH), at: -9, box: null, key: null };
+  if (budgetT !== T) { budgetT = T; budget = 3; }
+  const fresh = s.at < 0, stale = key !== null ? key !== s.key : T - s.at > .095 || s.dir !== o.dir;
+  if (fresh || (stale && (budget > 0 || T - s.at > .25 || s.dir !== o.dir))) {
+    budget--; s.at = T; s.key = key; const keep = ctx, k = s.c.getContext('2d'); ctx = octx;
+    for (let pass = 0; pass < 2; pass++) {
+      if (s.dir !== o.dir) { s.box = null; s.dir = o.dir; }
+      const box = s.box ?? [0, 0, BW, BH]; pal = new Set(); marks = [];
+      octx.save(); octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, BW, BH); octx.setTransform(S, 0, 0, S, BW / 2 - x * S, ay - y * S);
+      try { draw(); } finally { octx.restore(); }
+      const [im, next] = harden(water, box); pal = null; s.box = next;
+      if (!next && box[2] - box[0] < BW) continue;   // 자세가 커져 네모를 벗어나면 전체로 한 번 더
+      k.clearRect(0, 0, BW, BH); k.putImageData(im, box[0], box[1]); break;
+    }
+    ctx = keep;
+  }
+  blit(s.c, x, y, BW / 2, ay);
+}
+function shadow(x, y, r) { const m = ctx.getTransform(), X = m.a * x + m.e, Y = Math.round(m.d * y + m.f), n = Math.round(r * S); onPix(() => { ctx.globalAlpha *= .24; dot(X - n, Y, n * 2, 1, '#1a1020'); dot(X - n * .85, Y - 1, Math.round(n * 1.7), 1, '#1a1020'); dot(X - n * .8, Y + 1, Math.round(n * 1.6), 1, '#1a1020'); }); }
+function ripple(x, y, r, t) { const X = sx(x), Y = sy(y), n = Math.round(r * S + Math.sin(t * 2 + x) * 1.5); onPix(() => { ctx.globalAlpha *= .75; dot(X - n - 4, Y, 7, 1, '#e8f8ff'); dot(X + n - 3, Y, 7, 1, '#e8f8ff'); dot(X - n + 6, Y + 2, 5, 1, '#bfe6f6'); dot(X + n - 12, Y + 2, 6, 1, '#bfe6f6'); }); }
+
+// ── 작은 효과들 ──
+const PAT = {
+  heart: ['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..'], star: ['..X..', '..X..', 'XXXXX', '..X..', '..X..'], leaf: ['.XX', 'XXX', 'XX.'], feather: ['..XX', 'XXX.', 'X...'],
+  puff: ['.XXX.', 'XXXXX', 'XXXXX', '.XXX.'], drop: ['X', 'X'], crumb: ['XX', 'XX'], bang: ['XX', 'XX', 'XX', '..', 'XX'],
+};
+const PCOL = { heart: '#ff6f9a', star: '#fff59a', ring: '#ffffff', puff: '#e1be82', crumb: '#c4343f', leaf: '#7db043', feather: '#ff9bb3', drop: '#8fdcff', bang: '#ffffff' };
+drawParticle = function (p) {
+  const a = clamp(1 - p.life / p.max, 0, 1), X = sx(p.x), Y = sy(p.y), c = p.c ?? PCOL[p.type] ?? '#ffffff';
+  onPix(() => {
+    ctx.globalAlpha = a > .45 ? 1 : a > .2 ? .6 : .3;
+    if (p.type === 'ring') { const r = Math.max(2, p.r * S), n = Math.max(8, Math.round(r * 3)); for (let i = 0; i < n; i++) dot(X + Math.cos(i / n * TAU) * r, Y + Math.sin(i / n * TAU) * r * .5, 1, 1, c); return; }
+    const g = PAT[p.type] ?? PAT.crumb, w = g[0].length;
+    if (p.type === 'heart' || p.type === 'bang') g.forEach((row, j) => { for (let i = 0; i < w; i++) if (row[i] === 'X') dot(X + i - (w >> 1) - 1, Y + j - 3, 3, 3, INK); });
+    g.forEach((row, j) => { for (let i = 0; i < w; i++) if (row[i] === 'X') dot(X + i - (w >> 1), Y + j - 2, 1, 1, c); });
+  });
+};
+function fireflies(list, pos, col) { for (const f of list) { const [x, y, a] = pos(f); if (a < .25) continue; const X = sx(x), Y = sy(y); onPix(() => { ctx.globalAlpha = a * .35; dot(X - 1, Y, 3, 1, col); dot(X, Y - 1, 1, 3, col); ctx.globalAlpha = Math.min(1, a * 1.2); dot(X, Y, 1, 1, '#fffbd0'); }); } }
+
+// ── 배경 붓 ──
+// 가지·줄기: 왼쪽이 밝고 나무껍질 결이 있는 띠
+function limb(A, pts, w0, w1, cols, moss) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0) || 1, n = Math.ceil(L * 2), dx = (x1 - x0) / L, dy = (y1 - y0) / L;
+    for (let s = 0; s <= n; s++) {
+      const u = (i + s / n) / (pts.length - 1), cx = x0 + (x1 - x0) * s / n, cy = y0 + (y1 - y0) * s / n, hw = (w0 + (w1 - w0) * u) / 2;
+      for (let k = -hw; k <= hw; k += .5) {
+        const x = Math.round(cx - dy * k), y = Math.round(cy + dx * k), lit = Math.abs(dx) > Math.abs(dy) ? (y - cy) / hw : (x - cx) / hw;
+        const bark = Math.abs(dy) > Math.abs(dx) ? grain(x, (y + (x * 5)) >> 3) : grain((x + y * 5) >> 3, y);
+        A.put(x, y, moss && lit < -.55 && grain(x >> 2, 7) > .35 ? (grain(x, y) > .5 ? moss[1] : moss[0]) : ramp(cols, .62 - lit * .34 + (bark - .5) * .34));
+      }
+    }
+  }
+}
+// 잎 덩어리: 작은 잎 뭉치를 뒤에서 앞으로 쌓는다. 위·왼쪽이 밝다
+function leaves(A, cx, cy, rx, ry, cols, rnd, big = 1) {
+  const n = Math.max(5, Math.round(rx * ry / 14 / big)), L = [];
+  for (let i = 0; i < n; i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()); L.push([cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, (2.6 + rnd() * 2.6) * Math.sqrt(big)]); }
+  L.sort((a, b) => b[1] - a[1]);
+  for (const [x, y, r] of L) for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r * 1.3); i <= r * 1.3; i++) {
+    const X = Math.round(x + i), Y = Math.round(y + j), q = Math.hypot(i / 1.3, j) / r; if (q > .82 + grain(X, Y) * .3) continue;
+    A.put(X, Y, ramp(cols, .56 - (y - cy) / (ry + 3) * .24 - (i * .3 + j) / r * .26 + (grain(X >> 1, Y) - .5) * .22));
+  }
+}
+// 길쭉한 잎 한 장
+function blade(A, x, y, len, ang, cols, wid = .2) {
+  const c = Math.cos(ang), s = Math.sin(ang), N = 7, up = [], dn = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, w = Math.sin(Math.PI * Math.pow(u, .8)) * len * wid; up.push([x + c * u * len + s * w, y + s * u * len - c * w + u * u * len * .12]); dn.unshift([x + c * u * len - s * w, y + s * u * len + c * w + u * u * len * .12]); }
+  A.poly([...up, ...dn], (X, Y) => { const v = -(X - x) * s + (Y - y) * c, u = ((X - x) * c + (Y - y) * s) / len; return ramp(cols, (v < u * u * len * .12 * Math.abs(c) ? .74 : .4) + ((X + Y * 2) % 5 === 0 ? -.16 : 0)); });
+  A.line(x, y, x + c * len * .9, y + s * len * .9 + len * .1, cols[0], true);
+}
+function rowsky(A, h, top, bot, n = 11) { for (let y = 0; y < h; y++) for (let x = 0; x < A.w; x++) { const b = clamp(Math.floor(y / h * n + Math.sin(x * .021 + Math.floor(y / h * n) * 2.1) * .16), 0, n - 1); A.g[y * A.w + x] = mixK(top, bot, b / (n - 1)); } }
+const mk = {}; const mixK = (a, b, t) => { const k = a + b + t; return mk[k] ?? (mk[k] = mixC(a, b, t)); };
+const seedR = n => () => (n = n * 16807 % 2147483647) / 2147483647;
+Object.assign(STONES, { cliff: [[-.5, 0], [-.48, .4], [-.42, .62], [-.43, .8], [-.33, .9], [-.3, 1], [-.1, .97], [.1, 1], [.3, .98], [.36, .86], [.44, .78], [.45, .5], [.5, .3], [.5, 0]] });
+const rockAt = (A, x, y, w, h, shape, tone, moss, flip, rnd) => stone(A, { x: x * 2, y: y * 2 - 8, w: w * 2, h: h * 2, shape, tone, moss, flip }, rnd);
+// 풀: 앞쪽에서 살랑이는 풀을 12장 미리 그려 돌려 쓴다
+const swayFrames = (n, h, paint) => { const L = []; return t => { const i = Math.floor(t * 1.2 / TAU * n) % n; let o = L[i]; if (!o || o.width !== cv.width) { const A = art(cv.width, h); paint(A, i / n * TAU); o = L[i] = toImg(A); } return o; }; };
+// ───────── 정글 도트 배경과 그리기 ─────────
+Object.assign(STONE_C, { moss: ['#28342c', '#40524a', '#5c7064', '#7c9080', '#a2b49c'] });
+const BARK = ['#24140e', '#40281a', '#5c3c26', '#7a5434', '#9c7048'], LEAF = ['#0e3420', '#1c5430', '#30783c', '#50a04c', '#88cc60'], LEAF2 = ['#144830', '#246c3c', '#3c944c', '#64b858', '#a4dc70'], MOSS = ['#3c8c48', '#70b850'];
+function paintJungle() {
+  const w = cv.width, h = cv.height, A = art(w, h), n = night, dusk = Math.sin(clamp(n, 0, 1) * Math.PI), rnd = seedR(91), hz = sy(HZ), X = x => x * S, Y = y => (y - TOP) * S;
+  rowsky(A, hz + 10, '#58b8a8', mixC('#e8f8c4', '#ffb468', dusk * .5), 10);
+  // 먼 숲 세 겹: 멀수록 옅다
+  for (const [cnt, trunk, C, base, tall] of [[13, '#8cc4a4', ['#7cbc9c', '#90ccaa', '#a4d8b4', '#b8e2bc'], 4, 150], [11, '#4c8c74', ['#48907a', '#5aa484', '#70b48c', '#88c498'], 6, 128], [9, '#2c6450', ['#256850', '#327c5a', '#449064', '#5ca470'], 9, 104]]) {
+    for (let i = 0; i < cnt; i++) { const x = (i + rnd() * .8) / cnt * w, k = tall * (.7 + rnd() * .5), tw = 3 + base * .6 + rnd() * 3; for (let y = hz + 6; y > hz - k; y--) { const q = tw / 2 * (1 + Math.max(0, y - hz + 12) * .03); A.rect(x - q + Math.sin(y * .03 + i) * 2, y, Math.round(q * 2), 1, trunk); } leaves(A, x, hz - k, 20 + rnd() * 14, 9 + rnd() * 5, C, rnd, 2); if (i % 2) leaves(A, x + 9, hz - k * .55, 12, 5, C, rnd, 1.5); }
+    for (let i = 0; i < w / 15; i++) leaves(A, rnd() * w, hz + 5, 11, 4 + base * .5, C, rnd, 1.4);
+  }
+  // 빛줄기
+  if (n < .7) for (const [fx, ww] of [[.28, 34], [.44, 20], [.64, 40], [.9, 20]]) for (let y = 0; y < hz + 6; y++) { const x0 = Math.round(w * fx + y * .42); for (let x = x0; x < x0 + ww + y * .06; x++) if (x < w && A.g[y * w + x]) A.g[y * w + x] = mixK(A.g[y * w + x], '#fff6b4', x - x0 < 3 ? .1 : .2); }
+  // 땅
+  const G = ['#1c4c28', '#2a6432', '#3c7c3a', '#549646', '#78b456'];
+  for (let y = hz + 4; y < h; y++) { const k = (y - hz) / (h - hz), sc = 7 + k * 22; for (let x = 0; x < w; x++) A.g[y * w + x] = ramp(G, .82 - k * .42 + (mott(x, y * 3, sc) - .5) * .5 + (mott(x + 400, y * 4, sc * .4) - .5) * .34); }
+  for (let i = 0; i < 60; i++) { const x = rnd() * w, y = hz + 14 + rnd() * (h - hz - 16); A.rect(x, y, 2 + rnd() * 3, 1, rnd() > .5 ? '#8c6a34' : '#6c4c28'); }
+  // 폭포 절벽과 아래 못
+  const fl = scene.fall, cx = X(fl.x), WT = ['#1c6474', '#2c8494', '#44a8b0', '#74cccc', '#b8f0e8'];
+  rockAt(A, cx - 2, Y(HZ + 34), 100, (HZ + 34 - fl.top) * S + 6, 'cliff', 'moss', 1, 0, rnd); leaves(A, cx - 34, Y(fl.top) - 2, 16, 6, LEAF2, rnd); leaves(A, cx + 34, Y(fl.top) - 1, 16, 6, LEAF, rnd);
+  for (const [dx, y0, k] of [[-28, 14, 26], [-38, 40, 18], [24, 20, 30], [33, 46, 20]]) for (let j = 0; j < k; j++) { A.put(cx + dx + Math.sin(j * .4), Y(fl.top) + y0 + j, j % 4 < 2 ? '#3c9048' : '#68b450'); if (j % 5 === 0) A.rect(cx + dx - 1, Y(fl.top) + y0 + j, 3, 1, '#68b450'); }
+  const pool = (px, py, rx, ry) => { for (let y = Math.floor(py - ry - 4); y <= py + ry + 5; y++) for (let x = Math.floor(px - rx - 10); x <= px + rx + 10; x++) { const q = Math.hypot((x - px) / rx, (y - py) / ry) + (mott(x, y * 2, 10) - .5) * .12, v = (y - py) / ry; if (q < 1) A.put(x, y, q > .94 && v < 0 ? WT[0] : mott(x * .35, y * 2.3, 5) > .73 ? WT[4] : ramp(WT, .6 - v * .34 + (mott(x * .3, y * 3, 4) - .5) * .3)); else if (q < 1.12) A.put(x, y, q < 1.05 ? '#4c3c24' : '#7c683c'); } };
+  pool(cx, Y(HZ + 30), 52, 7);
+  // 큰 나무 줄기와 가지 (동물이 앉는 자리와 정확히 맞춘다)
+  for (const tr of scene.trunks) {
+    const tx = tr.x, P0 = [tx, GY0 - 6], C0 = [tx + tr.lean * .5, 250], P2 = [tx + tr.lean, -140], pts = curve(P0, C0, P2, 12).map(([a, b]) => [X(a), Y(b)]);
+    for (const d of [-1, 1]) { limb(A, [[X(tx + d * 6), Y(GY0 - 46)], [X(tx + d * tr.w * .5), Y(GY0 - 14)], [X(tx + d * tr.w * 1.15), Y(GY0 + 8)]], tr.w * .5 * S, 3, BARK, MOSS); limb(A, [[X(tx + d * 3), Y(GY0 - 30)], [X(tx + d * tr.w * .35), Y(GY0 + 12)]], tr.w * .4 * S, 4, BARK); }
+    limb(A, pts, tr.w * 1.3 * S, tr.w * .85 * S, BARK);
+    for (let i = 0; i < 16; i++) { const y = Y(-90 + i * 34), u = i / 16, x = X(tx + tr.lean * (1 - u)) - tr.w * .42 * S + rnd() * 5; if (rnd() > .35) A.rect(x, y, 2 + rnd() * 3, 3 + rnd() * 8, MOSS[rnd() > .5 ? 1 : 0]); }
+    for (const b of tr.br) {
+      const q = curve([b.x0, b.y0], b.c, [b.ex, b.ey], 9).map(([a, c]) => [X(a), Y(c)]); limb(A, q, 24 * S, 7 * S, BARK, MOSS);
+      const d = b.ex > b.x0 ? 1 : -1; for (const [dx, dy, a, c, L] of [[6, 5, 17, 7, LEAF], [-8, -4, 11, 6, LEAF], [10, -5, 13, 6, LEAF2]]) leaves(A, X(b.ex) + dx * d, Y(b.ey) + dy, a, c, L, rnd);
+      for (const u of [.3, .65]) { const p = bez([b.x0, b.y0], b.c, [b.ex, b.ey], u), k = 6 + rnd() * 16; for (let j = 0; j < k; j++) A.put(X(p[0]) + Math.sin(j * .5), Y(p[1]) + 4 + j, j % 3 ? '#3c9048' : '#74bc54'); }
+      const p = bez([b.x0, b.y0], b.c, [b.ex, b.ey], .18), c = ['#ff7ab0', '#ffb03c', '#c890ff'][rnd() * 3 | 0]; for (const a of [-2.6, -2, -1.2, -.6]) blade(A, X(p[0]), Y(p[1]) - 3, 8, a, LEAF2, .16); A.rect(X(p[0]) - 1, Y(p[1]) - 9, 3, 3, c); A.put(X(p[0]), Y(p[1]) - 8, '#fff4a0');
+    }
+    for (let i = 0; i < 3; i++) { const y = Y(GY0 - 50 - i * 14), x = X(tx) + (i & 1 ? 1 : -1) * tr.w * .56 * S; A.rect(x - 3, y, 7, 1, '#fff0d0'); A.rect(x - 4, y + 1, 9, 2, '#e07040'); A.rect(x - 3, y + 3, 7, 1, '#8c3c24'); }
+  }
+  // 연못
+  const pd = scene.pond; pool(X(pd.x), Y(pd.y), pd.rx * S, pd.ry * S);
+  scene.pads.forEach((p, i) => { const x = Math.round(X(p.x)), y = Math.round(Y(p.y)); A.rect(x - 7, y + 1, 15, 2, '#1c5c34'); A.rect(x - 9, y - 1, 18, 2, '#389848'); A.rect(x - 7, y - 2, 14, 2, '#68bc54'); A.rect(x + 3, y - 2, 3, 2, '#389848'); if (i % 2) { A.rect(x + 4, y - 6, 5, 3, '#ff9cc8'); A.rect(x + 5, y - 7, 3, 1, '#ffd4e8'); A.put(x + 6, y - 5, '#ffe45c'); } });
+  rockAt(A, X(pd.x - pd.rx) + 6, Y(pd.y + 22), 26, 17, 'boulders', 'moss', 1, 0, rnd); rockAt(A, X(pd.x + pd.rx) + 4, Y(pd.y + 14), 30, 27, 'lean', 'moss', 1, 1, rnd); rockAt(A, cx + 56, Y(HZ + 44), 26, 20, 'boulders', 'moss', 1, 0, rnd); rockAt(A, w * .4, Y(HZ + 40), 34, 24, 'slabs', 'moss', 1, 0, rnd); rockAt(A, w * .93, Y(HZ + 46), 34, 40, 'arch', 'moss', 1, 0, rnd);
+  scene.rocks.slice(0, 7).forEach((r, i) => { if (Math.hypot((r.x - pd.x) / pd.rx, (r.y - pd.y) / pd.ry) > 1.3) rockAt(A, X(r.x), Y(r.y + 8), 26 * r.s, 15 * r.s, ['boulders', 'slabs', 'lean'][i % 3], 'moss', 1, i & 1, rnd); });
+  // 쓰러진 통나무와 버섯
+  { const x = w * .33, y = Y(GY1 + 4); limb(A, [[x - 34, y + 1], [x, y - 1], [x + 34, y + 2]], 12, 10, BARK, MOSS); for (const [dx, c] of [[-20, '#e8503c'], [-12, '#e8503c'], [16, '#f0b848']]) { A.rect(x + dx, y - 10, 2, 4, '#fff0d8'); A.rect(x + dx - 3, y - 12, 8, 2, c); A.rect(x + dx - 2, y - 14, 6, 2, c); A.put(x + dx - 1, y - 13, '#ffffff'); A.put(x + dx + 2, y - 12, '#ffffff'); } }
+  // 고사리·큰 잎·꽃
+  const wet = (x, y) => Math.hypot((x - X(pd.x)) / X(pd.rx), (y - Y(pd.y)) / (pd.ry * S)) < 1.2;
+  for (const f of scene.ferns.slice().sort((a, b) => a.y - b.y)) { const x = X(f.x), y = Y(f.y), k = 19 * f.s; if (wet(x, y)) continue; const C = f.a < .4 ? LEAF : f.a < .75 ? LEAF2 : ['#28543c', '#3c7c58', '#5ca474', '#88c890', '#b8e4ac']; for (const a of [-2.85, -2.4, -1.95, -1.57, -1.15, -.7, -.28]) blade(A, x, y, k * (1 - Math.abs(a + 1.57) * .16), a, C, f.a > .75 ? .26 : .12); }
+  for (const f of scene.flowers) { const x = Math.round(X(f.x)), y = Math.round(Y(f.y)), c = f.c.length === 4 ? '#ffffff' : f.c; if (wet(x, y)) continue; A.rect(x, y, 1, 4, '#2c7434'); A.rect(x - 1, y - 1, 3, 1, c); A.rect(x, y - 2, 1, 3, c); A.put(x, y - 1, '#ffe45c'); }
+  // 천장: 잎이 우거진 지붕
+  for (let i = 0; i < w / 9; i++) leaves(A, rnd() * w, 3 + rnd() * 7, 14, 8, LEAF, rnd, 1.6);
+  for (let i = 0; i < w / 17; i++) blade(A, (i + rnd()) * 17, 9 + rnd() * 8, 16 + rnd() * 15, Math.PI / 2 + (rnd() - .5) * 1.5, i % 3 ? LEAF : LEAF2, .2);
+  const N = c => mixC(c, '#081c34', n * .62), img = toImg(A, n > .02 ? N : null);
+  return img;
+}
+// 폭포: 흘러내리는 물줄기 8장
+const fallArt = lazyOne(() => [0, 1, 2, 3, 4, 5, 6, 7].map(f => {
+  const fl = scene.fall, k = Math.round((fl.bot - fl.top) * S) + 8, A = art(60, k + 8), C = ['#58b4cc', '#84d0e0', '#b4e8f0', '#e4fafc', '#ffffff'];
+  for (let y = 0; y < k; y++) { const hw = 11 + (y < 4 ? y - 4 : 0) + y * .02 + (grain(y >> 2, f) > .6 ? 1 : 0); for (let x = -Math.round(hw); x <= hw; x++) { const q = ((y - f * 4 + x * x) % 32 + 32) % 32; A.put(30 + x, y, ramp(C, .2 + grain(x + 50, q >> 3) * .5 + grain(x + 90, q >> 2) * .4)); } }
+  for (let i = 0; i < 46; i++) { const a = grain(i, f) * 44 - 22; A.rect(30 + a, k - 3 + grain(i, f + 20) * 9 - (1 - Math.abs(a) / 22) * 5, 2 + (i & 1), 2, i % 3 ? '#ffffff' : '#c8f0f4'); }
+  return toImg(A);
+}));
+drawFall = function (t) { const fl = scene.fall; ctx.save(); ctx.globalAlpha = 1 - night * .4; blit(fallArt()[Math.floor(t * 11) % 8], fl.x, fl.top, 30, -1); ctx.restore(); };
+drawVine = function (v, t) {
+  const L = Math.round((v.len + 120) * S);
+  if (!v.img || v.img.height !== L + 6) { const A = art(17, L + 6), r = seedR(Math.round(v.ph * 1000) + 3); for (let y = 0; y < L; y++) { A.put(8, y, y % 5 < 2 ? '#2c6c34' : '#48903c'); A.put(9, y, '#1c4c28'); if (y % 9 === 4) { const d = y % 18 === 4 ? 1 : -1; blade(A, 8 + (d > 0 ? 1 : 0), y, 6 + r() * 3, d > 0 ? .5 : Math.PI - .5, LEAF2, .24); } } A.rect(6, L - 1, 6, 3, '#ff7ab0'); A.rect(7, L - 2, 4, 5, '#ff7ab0'); A.rect(8, L, 2, 1, '#ffe45c'); v.img = toImg(A); }
+  const X = sx(v.x) - 8; onPix(() => { for (let y = 0; y < L + 6; y += 4) { const s = y / L; ctx.drawImage(v.img, 0, y, 17, 4, X + Math.round((Math.sin(t * 1.1 + v.ph + s * 2) * 6 * s * s + v.kick * Math.sin(t * 9 - s * 4) * s * 14) * S), y, 17, 4); } });
+};
+// 맨 앞의 큰 잎: 좌우 묶음을 한두 점씩 살랑이게
+const frontArt = lazyOne(() => [0, 1].map(k => { const A = art(100, 100), r = seedR(8 + k), D = ['#08241a', '#0f3c26', '#1a5830', '#2c7838', '#4c9c44']; for (const [x, y, len, a] of [[4, 98, 70, -1.35], [0, 96, 78, -.95], [14, 100, 62, -.6], [30, 101, 46, -1.2], [46, 102, 32, -.8], [2, 100, 52, -.25]]) blade(A, x, y, len, a, r() > .5 ? D : LEAF, .17); if (k) for (let y = 0; y < 100; y++) { const row = A.g.slice(y * 100, y * 100 + 100).reverse(); for (let x = 0; x < 100; x++) A.g[y * 100 + x] = row[x]; } return toImg(outlineArt(A, '#061a14')); }));
+drawFront = function (t) { const q = Math.round(Math.sin(t * .9) * 1.4), [a, b] = frontArt(); onPix(() => { ctx.drawImage(a, -9 + q, cv.height - 90); ctx.drawImage(b, cv.width - 91 - q, cv.height - 90); }); };
+
+// 동물 그리기를 도트로
+for (const [K, o] of [[Monkey, {}], [Parrot, {}], [Toucan, {}], [Lemur, {}], [Sloth, {}], [Tiger, { sh: 74 }], [Capy, { sh: 52 }], [Frog, {}], [Croc, { water: 1 }], [Chameleon, {}], [Snake, {}], [Gorilla, { sh: 54 }], [Turtle, { sh: 34 }], [Hummer, {}]]) {
+  if (!Object.prototype.hasOwnProperty.call(K.prototype, 'render')) continue;
+  const base = K.prototype.render;
+  K.prototype.render = function (t) {
+    if (o.sh) shadow(this.x, this.y + 2, o.sh * (this.sc ?? 1));
+    sprite(this, () => base.call(this, t), this.x, this.y, 72, o.water ? 72 + Math.round(3 * S) : 999);
+    if (o.water && this.em > .3) ripple(this.x + 20 * this.dir, this.y + 5, 88, t);
+  };
+}
+const batsDraw = Bats.prototype.render;
+Bats.prototype.render = function (t) { this.list.forEach((b, i) => sprite(b, () => batsDraw.call({ list: [b], dir: this.dir }, t), b.x, b.y)); };
+const banDraw = drawBanana; drawBanana = function (b) { shadow(b.x, b.ly + 4, 20); sprite(b, () => banDraw(b), b.x, b.y, 72, 999, Math.round(b.amt * 6)); };
+// 새는 먼 거리도 일정한 속도로 날아온다 (놀라서 달아날 때만 조금 빠르게)
+const flyBase = Parrot.prototype.flyTo;
+Parrot.prototype.flyTo = function (x, y, dur, high) { flyBase.call(this, x, y, Math.max(dur, Math.hypot(x - this.x, y - this.y) / (this instanceof Lemur ? 150 : 175)), high); };
+// 호랑이·고릴라 차례가 되면 자리가 날 때까지 다른 동물을 새로 부르지 않는다
+const addBase = addGroup;
+addGroup = function (quiet) {
+  const big = groups.filter(g => g.cat === 'big'), next = big.sort((a, b) => b.offFor - a.offFor)[0];
+  if (!quiet && !big.some(g => g.on || g.get().some(c => c.present)) && next.offFor > 60) { if (usedUnits() + next.w <= STAGE_MAX) setStage(next, true, false); return; }
+  addBase(quiet);
+};
+
+render = function (t) {
+  if (!layerBack || layerBack.width !== cv.width || Math.abs(night - layerNight) > .05) { layerNight = night; layerBack = paintJungle(); }
+  ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0); ctx.setTransform(S, 0, 0, S, 0, -TOP * S);
+  drawFall(t); for (const v of scene.vines) drawVine(v, t);
+  const items = [], air = [];
+  for (const c of ALLC) { if (!c.present) continue; if (c instanceof Bats || c instanceof Hummer || (c instanceof Parrot && c.fl)) air.push(c); else items.push([c.y, () => c.render(t)]); }
+  for (const b of bananas) items.push([b.ly - 1, () => { ctx.globalAlpha = foodFade(b.age); drawBanana(b); ctx.globalAlpha = 1; }]);
+  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1](); for (const c of air) c.render(t);
+  for (const b of bflies) { const X = sx(b.x), Y = sy(b.y), f = Math.sin(t * 18 + b.ph) > 0 ? 3 : 1; onPix(() => { ctx.globalAlpha = clamp(1 - Math.max(0, b.t - 5.5) / 1.5, 0, 1); dot(X - f, Y - 1, f, 3, b.c); dot(X + 1, Y - 1, f, 3, b.c); dot(X, Y - 1, 1, 4, INK); }); }
+  drawFront(t);
+  if (rain > .02) onPix(() => { ctx.globalAlpha = .55 * rain; ctx.fillStyle = '#d2ebff'; for (let i = 0; i < 90; i++) { const y = (i * 53.1 + t * 300 + i * 17) % (cv.height + 20) - 10, x = (i * 97.3 + t * 20) % (cv.width + 20) - y * .1; ctx.fillRect(Math.round(x), Math.round(y), 1, 6); } ctx.globalAlpha = .2 * rain; ctx.fillStyle = '#0a1e28'; ctx.fillRect(0, 0, cv.width, cv.height); });
+  if (night > .01) { ctx.fillStyle = `rgba(4,18,36,${.3 * night})`; ctx.fillRect(0, TOP, W, VH); }
+  if (night > .25) fireflies(flies, f => [f.x * W + Math.sin(t * f.sp + f.ph) * 30, f.y * H + Math.cos(t * f.sp * 1.3 + f.ph) * 14, (.5 + .5 * Math.sin(t * 2 + f.ph)) * clamp(night * 1.2, 0, 1)], '#c8f088');
+  for (const p of P) drawParticle(p);
+};
+
 // ───────── 입력, 시계, 반복 ─────────
 function resize() {
-  DPR = Math.min(2, devicePixelRatio || 1);
-  ROT = innerHeight > innerWidth; document.documentElement.classList.toggle('rot', ROT);
+  ROT = innerHeight > innerWidth; DPR = 300 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
   cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
-  S = cv.height / H; W = cv.width / S;
+  S = cv.height / VH; W = cv.width / S;
   const first = !scene; buildScene(); layerBack = null;
   if (first) initStage();
   else for (const c of ALLC) { if (c.perch && c.present && !c.hop && !c.fl && (c.st === 'perch' || c instanceof Sloth)) { c.x = c.perch.x; c.y = c.perch.y + (c instanceof Sloth ? 4 : 0); } if (c instanceof Frog && c.pad && !c.hop) { c.x = c.pad.x; c.y = c.pad.y - 2; } }
 }
 addEventListener('resize', resize); resize();
 cv.addEventListener('pointerdown', e => {
-  const px = ROT ? e.clientY : e.clientX, py = ROT ? innerWidth - e.clientX : e.clientY, x = px * DPR / S, y = py * DPR / S;
+  const px = ROT ? e.clientY : e.clientX, py = ROT ? innerWidth - e.clientX : e.clientY, x = px * DPR / S, y = py * DPR / S + TOP;
   document.getElementById('hint').style.opacity = 0; audio();
   for (const c of ALLC.filter(c => c.present).sort((a, b) => b.y - a.y)) if (c.hit(x, y)) { c.tap(); return; }
   if (sceneTap(x, y)) return;
