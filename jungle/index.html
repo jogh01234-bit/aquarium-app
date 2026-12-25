@@ -1638,6 +1638,107 @@ for (const K of [Monkey, Parrot, Tiger, Gorilla, Capy, Turtle, Croc, Frog, Chame
 Croc.prototype.hit = function (x, y) { return this.present && this.em > .5 && inBox(this, x, y); }; Frog.prototype.hit = function (x, y) { return this.present && !this.hop && inBox(this, x, y); };
 Sloth.prototype.hit = function (x, y) { return this.present && this.fade > .5 && inBox(this, x, y); }; Bats.prototype.hit = function (x, y) { return this.present && this.list.some(b => inBox(b, x, y)); };
 for (const [n, k] of [...Object.keys(SPEC).map(n => [n, 1]), ['tiger', .86], ['lemur', .92]]) getBody(n, k); getBody('monkey', .92, darkM, 'd'); getBody('parrot', 1, yellowP, 'y');
+// ───────── 작은 식구들: 곤충·작은 동물 (초원·정글 공용 도구) ─────────
+// 그림은 글자로 찍은 도트 2장(움직임), 모두 오른쪽을 본다. mode: walk 땅을 돌아다님 · fly 날아다님 · climb 나무줄기 · hang 거미줄
+const CRIT = {};
+const critArt = (k, v) => { const d = CRIT[k]; d.im ??= {}; return d.im[v] ??= d.art.map(s => { const R = s.split('/'), w = Math.max(...R.map(r => r.length)), A = art(w + 2, R.length + 2), P = { ...d.pal, ...(d.vars?.[v] ?? {}) }; R.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') A.put(x + 1, y + 1, P[r[x]]); }); return toImg(d.bare ? A : outlineArt(A)); }); };
+// 물(정글 연못·초원 웅덩이)은 가장자리를 따라 돌아간다
+const shoreY = (x, y) => { const p = scene.pond ?? scene.puddle, u = (x - p.x) / (p.rx + 26); if (Math.abs(u) >= 1) return y; const e = (p.ry + 12) * Math.sqrt(1 - u * u); return Math.abs(y - p.y) >= e ? y : y >= p.y || p.y - e < GY0 - 20 ? p.y + e : p.y - e; };
+class Critter {
+  constructor(kind, i) { this.kind = kind; this.d = CRIT[kind]; this.i = i; this.ph = rand(0, 9); this.v = i % (this.d.vars?.length ?? 1); this.dir = Math.random() < .5 ? 1 : -1; this.rt = 0; this.stop = 0; this.wait = Math.random() < (this.d.near ?? .6) ? 0 : rand(5, 25); this.gone = this.wait > 0; this.n = this.d.n ?? 1; this.place(true); }
+  get out() { return this.n * (this.d.gap ?? 30) + 40; }
+  place(quiet) {
+    const d = this.d; this.stop = 0;
+    if (d.mode === 'climb') { const t = scene.trunks[(this.i + (Math.random() * 3 | 0)) % 3]; this.tr = t; this.y = rand(180, 400); this.up = Math.random() < .5 ? -1 : 1; return; }
+    if (d.mode === 'hang') { this.x = W * (this.i ? .74 : .41); this.top = -120; this.y = rand(60, 200); this.ty = rand(60, 260); return; }
+    this.x = quiet ? rand(60, W - 60) : this.dir > 0 ? -30 : W + 30; const [a, b] = d.y(); this.y = this.by = rand(a, b);
+    if (d.mode === 'fly') this.aim();
+  }
+  aim() { const [a, b] = this.d.y(), r = this.d.x ? this.d.x() : [40, W - 40]; this.tx = rand(r[0], r[1]); this.ty = rand(a, b); }
+  update(dt, t) {
+    const d = this.d; this.rt = Math.max(0, this.rt - dt); if (this.gone) { this.wait -= dt; if (this.wait <= 0 && !(d.day && night > .6)) { this.gone = false; this.dir = Math.random() < .5 ? 1 : -1; this.place(false); } return; }
+    const fast = this.rt > 0 ? 3 : 1;
+    if (d.mode === 'climb') { if (this.stop > 0 && !this.rt) { this.stop -= dt; return; } this.y += this.up * d.sp * fast * dt; if (this.y < 120) this.up = 1; if (this.y > 430) this.up = -1; if (Math.random() < dt * .25) this.stop = rand(2, 6); if (Math.random() < dt * .05) this.up *= -1; const k = (GY0 - this.y) / (GY0 + 120); this.x = this.tr.x + this.tr.lean * k; return; }
+    if (d.mode === 'hang') { if (this.rt > 0) this.y += (-10 - this.y) * Math.min(1, dt * 3); else { const e = this.ty - this.y; this.y += Math.sign(e) * Math.min(Math.abs(e), 16 * dt); if (Math.abs(e) < 2 && Math.random() < dt * .3) this.ty = rand(60, 270); } return; }
+    if (d.mode === 'fly') {
+      if (d.day && night > .6) { this.tx = this.x < W / 2 ? -80 : W + 80; if (this.x < -40 || this.x > W + 40) { this.gone = true; this.wait = 5; return; } }
+      if (this.stop > 0 && !this.rt) { this.stop -= dt; return; } const dx = this.tx - this.x, dy = this.ty - this.y, L = Math.hypot(dx, dy); if (L < 8) { this.aim(); this.stop = Math.random() < .5 ? rand(.5, 2.5) : 0; return; }
+      this.x += dx / L * d.sp * fast * dt; this.y += dy / L * d.sp * fast * dt + Math.sin(t * 5 + this.ph) * (d.bob ?? 14) * dt; if (Math.abs(dx) > 6) this.dir = Math.sign(dx); return;
+    }
+    if (this.stop > 0 && !this.rt) { this.stop -= dt; return; }
+    this.x += this.dir * d.sp * fast * dt; if (d.stop !== 0 && Math.random() < dt * (d.stop ?? .25)) this.stop = rand(1, 4);
+    if (this.dir > 0 ? this.x > W + this.out : this.x < -this.out) { this.gone = true; this.wait = rand(6, 22); }
+  }
+  // 무리는 앞선 하나를 줄지어 따라간다
+  each(fn, t) { const g = this.d.gap ?? 30; for (let i = 0; i < this.n; i++) fn(this.x - this.dir * i * g * (1 + (i % 2) * .15), this.y + (i ? Math.sin(i * 2.3 + this.ph) * (this.d.spread ?? 10) : 0), i); }
+  hit(px, py) { if (this.gone) return false; let r = false; this.each((x, y) => { if (this.d.mode === 'walk') y = shoreY(x, y); if (Math.abs(px - x) < 26 && py > y - 40 && py < y + 14) r = true; }); return r; }
+  tap() { this.rt = 1.1; const f = this.d.note ?? 1500; for (let i = 0; i < 3; i++) tone(f * (1 + i * .16), f * (1.3 + i * .16), .07, { at: i * .09, vol: .13 }); burst(this.d.fx ?? 'star', this.x, this.y - 16, 4, 50, { r: 5 }); if (this.d.mode === 'fly') this.aim(); if (this.d.mode === 'walk' && this.d.turn) this.dir *= -1; }
+  render(t) {
+    if (this.gone) return; const d = this.d, F = critArt(this.kind, this.v), fly = d.mode === 'fly', mov = fly || this.stop <= 0 || this.rt > 0;
+    if (d.mode === 'hang') { const X = sx(this.x), Y = sy(this.y); onPix(() => { ctx.globalAlpha *= .35; dot(X, 0, 1, Math.max(0, Y - 3), '#e8f4f0'); }); }
+    this.each((x, y, i) => {
+      if (d.mode === 'walk') y = shoreY(x, y);
+      const f = mov ? Math.floor(t * (d.fps ?? 6) * (this.rt > 0 ? 1.8 : 1) + i * .7 + this.ph) % F.length : 0, im = F[f], hop = d.hop && mov ? Math.abs(Math.sin(t * d.hop + i + this.ph)) * (d.jump ?? 10) : 0, tp = this.rt > 0 && !fly ? Math.abs(Math.sin(this.rt * 9)) * 12 : 0;
+      if (d.mode === 'walk') shadow(x, y + 1, im.width * .5 / S0 * .6);
+      const m = ctx.getTransform(), X = Math.round(m.a * x + m.e), Y = Math.round(m.d * (y - hop - tp) + m.f), up = d.mode === 'climb' && this.up > 0 ? -1 : 1;
+      ctx.save(); ctx.setTransform(d.mode === 'climb' ? 1 : this.dir, 0, 0, up, X, Y); ctx.drawImage(im, -(im.width >> 1), d.mode === 'walk' ? 1 - im.height : -(im.height >> 1)); ctx.restore();
+    }, t);
+  }
+}
+let critters = null;
+const updCore = update; update = function (dt, t) { updCore(dt, t); if (!critters) critters = Object.entries(CRIT).flatMap(([k, d]) => Array.from({ length: d.count ?? 1 }, (_, i) => new Critter(k, i))); for (const c of critters) c.update(dt, t); };
+const tapCore = sceneTap; sceneTap = function (x, y) { const c = critters?.find(c => c.hit(x, y)); if (c) { c.tap(); return true; } return tapCore(x, y); };
+const crits = fly => (critters ?? []).filter(c => !c.gone && (c.d.mode !== 'walk') === fly);
+// 두 화면에 모두 나오는 나비
+const FLY2 = ['BB...BB/BWb.bWB/.BBkBB./.bbkbb./..b.b..', '.B...B./.Bb.bB./..BkB../..bkb../..b.b..'];
+CRIT.butterfly = { art: FLY2, bare: 1, pal: { B: '#ff9a3c', b: '#e0602c', W: '#ffe08a', k: '#241820' }, vars: [{}, { B: '#4cb4ff', b: '#2468d8', W: '#c8f0ff' }, { B: '#ffffff', b: '#e8d8f0', W: '#ffd84c' }, { B: '#ff78b4', b: '#c83c88', W: '#ffd8ec' }], mode: 'fly', count: 3, sp: 34, fps: 7, y: () => [GY0 - 60, GY1 - 30], day: 1, note: 2100, near: 1 };
+// ── 정글의 작은 식구들 ──
+const FROGART = ['....bbb./..bbbbeb/.bkbbbbb/bbbbkbb./b.bb..b./bb.bb.bb', '.....bbb./...bbbbeb/.bbkbbbbb/bbbbbkb../bb...bb../b.....bb.'];
+Object.assign(CRIT, {
+  ants: { art: ['..gg...../.gGgg..../..ggg..../...rr.rrr/..r.r.r..', '...gg..../..gGgg.../...gg..../...rr.rrr/...r.r.r.'], pal: { g: '#5cb84c', G: '#a4e070', r: '#a83c20' }, mode: 'walk', n: 8, gap: 25, spread: 3, sp: 15, fps: 7, stop: 0, y: () => [GY0 + 30, GY1 - 4], note: 2600 },
+  dartfrog: { art: FROGART, pal: { b: '#2c8cf0', k: '#142048', e: '#f8fcff' }, vars: [{}, { b: '#f04838', k: '#401018' }, { b: '#ffc82c', k: '#342408' }], mode: 'walk', count: 3, sp: 34, fps: 4, hop: 5, jump: 20, stop: .9, y: () => [GY0 + 10, GY1 + 4], note: 1800 },
+  snail: { art: ['...sss...../..sSSss..../.sSssSs.y.y/.sSsSSs.yyy/..sssssyyy./.yyyyyyyy..', '...sss...../..sSSss..../.sSssSs..y.y/.sSsSSs..yyy/..sssssyyyy./.yyyyyyyyy..'], pal: { s: '#b8643c', S: '#f0b070', y: '#f0dca0' }, mode: 'walk', count: 1, sp: 5, fps: 1.5, stop: .1, y: () => [GY0 + 40, GY1 + 6], note: 800 },
+  ladybug: { art: ['..rrkr../.rkrkrr./rrrrkrkk/rkrrkrkk/.k.k.k..', '..rrkr../.rkrkrr./rrrrkrkk/rkrrkrkk/..k.k.k.'], pal: { r: '#f04030', k: '#241420' }, mode: 'walk', count: 2, sp: 12, fps: 5, y: () => [GY0 + 30, GY1 + 10], note: 2300 },
+  beetle: { art: ['..........h/..ssss...h./.sSSsss.hh./ssSsssshh../sssssskkk../.k.k..k.k..', '..........h/..ssss...h./.sSSsss.hh./ssSsssshh../sssssskkk../k..k.k..k..'], pal: { s: '#6c3c1c', S: '#c88444', h: '#3c2014', k: '#2c1810' }, mode: 'walk', sp: 12, fps: 4, y: () => [GY0 + 20, GY1 + 8], note: 600 },
+  caterpillar: { art: ['..........k.k/..gyggyg..ggg/.gggggggggGeg/gg.g.gg.g.gg.', '....gyg...k.k/...ggggg..ggg/.ggg...ggggeg/gg.g....g.gg.'], pal: { g: '#84d048', y: '#ffd83c', G: '#a8e868', e: '#241820', k: '#e85030' }, mode: 'walk', sp: 7, fps: 2, y: () => [GY0 + 20, GY1 + 6], note: 1400 },
+  coati: { art: ['.b.................../.w.................../.b............b.b..../.w...........bbbbb.../.bb..bbbbbbbbbbewbb../..bbbbbbbbbbbbbbwwbbk/...bbbbbbbbbbbb..ww../...bbbbbbbbbbb......./...bb.bb..bb.bb....../...k...k..k...k......', '..b................../..w................../.b............b.b..../.w...........bbbbb.../.bb..bbbbbbbbbbewbb../..bbbbbbbbbbbbbbwwbbk/...bbbbbbbbbbbb..ww../...bbbbbbbbbbb......./....bbb....bbb......./....k.k....k.k.......'], pal: { b: '#9c5c34', w: '#f4dcb4', e: '#201418', k: '#301c14' }, mode: 'walk', n: 2, gap: 62, spread: 8, sp: 34, fps: 6, y: () => [GY0 + 6, GY1 - 24], note: 1200 },
+  gecko: { art: ['...ggg.../...geg.../...ggg.../.g.ggg.g./..ggogg../...ggg.../...gog.../..ggggg../.g.ggg.g./....g..../....gg.../.....g...', '...ggg.../...geg.../g..ggg.../.g.ggg.../..ggoggg./...ggg..g/...gog.../.gggggg../g..ggg.g./....g...g/...gg..../...g.....'], pal: { g: '#50d070', o: '#ff7c3c', e: '#143820' }, mode: 'climb', count: 2, sp: 34, fps: 7, note: 2000 },
+  spider: { art: ['p..ppp..p/.p.pPp.p./..ppppp../pppkpkppp/..ppppp../.p.....p./p.......p', '.p.ppp.p./.p.pPp.p./..ppppp../.ppkpkpp./p.ppppp.p/p.p...p.p/..p...p..'], pal: { p: '#8c54b8', P: '#d0a0f0', k: '#ffffff' }, mode: 'hang', count: 2, fps: 2, sp: 1, note: 1600 },
+  dragonfly: { art: ['....ww.ww../.....www.../ccccccccCe./.....www...', '.........../....wwwww../ccccccccCe./...........'], bare: 1, pal: { w: '#e8fcff', c: '#20b8d8', C: '#80f0f0', e: '#102838' }, vars: [{}, { c: '#e84c3c', C: '#ff9c6c' }], mode: 'fly', count: 2, sp: 95, fps: 16, x: () => [scene.pond.x - scene.pond.rx * 1.4, scene.pond.x + scene.pond.rx * 1.4], y: () => [GY0 - 40, GY0 + 60], day: 1, note: 2400 },
+  morpho: { art: ['BBB.....BBB/BbbB...BbbB/BbbbBkBbbbB/.BbbbkbbbB./..kbbkbbk../..kbb.bbk../...k...k...', '..B.....B../..BB...BB../..BbBkBbB../..BbbkbbB../...bbkbb.../...kb.bk...'], bare: 1, pal: { B: '#1c54d0', b: '#48b8ff', k: '#101830' }, mode: 'fly', count: 2, sp: 42, fps: 5, bob: 30, y: () => [200, GY0 + 20], day: 1, note: 2200 },
+  bee: { art: ['..ww.../.yky.../ykykyk./.kyk...', '......./.ykyww./ykykyk./.kyk...'], pal: { w: '#f4fcff', y: '#ffc830', k: '#2c1c14' }, bare: 1, mode: 'fly', count: 2, sp: 70, fps: 18, y: () => [GY0 - 10, GY1], day: 1, note: 2800 },
+});
+// ── 열대식물: 한 그루씩 그려 두고 세 장(왼쪽·가운데·오른쪽)으로 살랑인다 ──
+const TROP = { d: ['#0a2c1e', '#124428', '#1e6434', '#34883e', '#5cb04c'], g: ['#0e3a22', '#1a5c30', '#2e843c', '#52ac48', '#94d45c'], b: ['#0c3c34', '#145c48', '#24805c', '#48a878', '#8cd8a4'] };
+const plantArt = {
+  banana(A, x, y, r, C) { for (const [a, l] of [[-2.75, 40], [-.4, 40], [-2.3, 54], [-.85, 54], [-1.85, 62], [-1.25, 64]]) blade(A, x, y, l * (.9 + r() * .15), a, C, .17); for (let i = 0; i < 12; i++) A.rect(x - 2, y - i, 5, 1, i % 4 ? C[2] : C[1]); },
+  monstera(A, x, y, r, C) {
+    for (const [dx, dy, q] of [[-24, -16, 12], [25, -18, 12], [-13, -34, 13], [15, -38, 14], [1, -22, 13]]) {
+      const cx = x + dx, cy = y + dy, s = dx < 0 ? -1 : 1; A.line(x, y, cx, cy, C[1]); A.line(x + 1, y, cx + 1, cy, C[2]);
+      for (let j = -q; j <= q * 1.2; j++) for (let i = -q * 1.15; i <= q * 1.15; i++) { const v = j / q, w = v < -.55 ? .86 - (v + .55) * -.7 : Math.cos((v + .55) / 1.75 * 1.57) * 1.12, u = Math.abs(i) / q; if (u > w || (v < -.6 && u < .16)) continue; if (u > .45 && ((j + Math.round(u * 5) + 60) % 6) < 1.6) continue; if (u > .22 && u < .32 && (j + 60) % 7 === 0) continue; A.put(cx + i, cy + j, Math.abs(i) < 1 ? C[4] : ramp(C, .72 - i * s * .012 - v * .16 + ((j + Math.round(u * 5) + 60) % 6 === 2 ? .14 : 0))); }
+    }
+  },
+  heliconia(A, x, y, r, C) { for (const [a, l] of [[-2.2, 40], [-.95, 40], [-1.85, 52], [-1.3, 50]]) blade(A, x, y, l, a, C, .15); for (const [dx, k] of [[-9, 40], [10, 34]]) { A.line(x, y, x + dx, y - k, C[2]); for (let i = 0; i < 5; i++) { const s = i % 2 ? 1 : -1, yy = y - k + i * 5 - 6; A.poly([[x + dx, yy + 4], [x + dx + s * 9, yy - 3], [x + dx + s * 3, yy + 5]], i < 4 ? '#f0402c' : '#c82c28'); A.line(x + dx + s * 4, yy + 1, x + dx + s * 9, yy - 3, '#ffd23c'); } } },
+  strelitzia(A, x, y, r, C) { for (const [a, l] of [[-2.4, 32], [-.7, 32], [-1.95, 40], [-1.2, 40]]) blade(A, x, y, l, a, C, .16); for (const [dx, k, s] of [[-7, 38, -1], [9, 44, 1]]) { const X = x + dx, Y = y - k; A.line(x, y, X, Y, C[2]); A.poly([[X - s * 3, Y + 1], [X + s * 13, Y - 2], [X, Y + 4]], '#d84c6c'); for (const [ex, ey] of [[2, -13], [7, -11], [-3, -10]]) A.poly([[X - 1, Y], [X + s * ex, Y + ey], [X + 3, Y]], '#ff9820'); A.poly([[X + s * 2, Y - 1], [X + s * 12, Y - 8], [X + s * 5, Y]], '#3c64e8'); } },
+  fern(A, x, y, r, C) { for (const a of [-2.95, -2.6, -2.2, -1.85, -1.5, -1.15, -.8, -.45, -.12]) { const l = 34 - Math.abs(a + 1.57) * 5; for (let i = 0; i < l; i++) { const u = i / l, X = x + Math.cos(a) * i, Y = y + Math.sin(a) * i + u * u * 11, k = (1 - u) * 4 + 1; A.put(X, Y, C[2]); if (i % 2 === 0) for (let j = 1; j <= k; j++) { A.put(X + Math.cos(a) * j * .5, Y - j, C[4]); A.put(X + Math.cos(a) * j * .5, Y + j, C[2 + (i % 4 ? 1 : 0)]); } } } },
+  bromeliad(A, x, y, r, C) { for (const a of [-3, -2.6, -2.2, -.95, -.55, -.15, -1.9, -1.25]) blade(A, x, y - 2, 24, a, C, .11); const P = r() > .5 ? ['#a81c54', '#e83c78', '#ff7ca4', '#ffb4cc'] : ['#b84014', '#f0682c', '#ff9c48', '#ffd88c']; for (const a of [-2.3, -.85, -1.95, -1.2, -1.57]) blade(A, x, y - 5, 16, a, [P[0], P[1], P[1], P[2], P[3]], .18); A.rect(x - 1, y - 14, 3, 3, '#ffe45c'); },
+  palm(A, x, y, r, C) { for (const [dx, k, q] of [[-15, 26, 17], [14, 34, 19]]) { const X = x + dx, Y = y - k; A.line(x, y, X, Y, C[1]); A.line(x + 1, y, X + 1, Y, C[2]); for (let i = 0; i <= 10; i++) blade(A, X, Y, q, -3.3 + i * .35, C, .1); } },
+  taro(A, x, y, r, C) { for (const [dx, dy, q] of [[-17, -20, 13], [18, -22, 13], [0, -38, 15]]) { const X = x + dx, Y = y + dy, s = dx < 0 ? -1 : 1; A.line(x, y, X, Y, C[1]); A.poly([[X, Y - q * .35], [X - q * .55, Y - q], [X - q * .85, Y - q * .2], [X - q * .45, Y + q * .6], [X + s * 2, Y + q * 1.25], [X + q * .5, Y + q * .6], [X + q * .85, Y - q * .2], [X + q * .55, Y - q]], (a, b) => ramp(C, .66 - (a - X) * .014 - (b - Y) * .01 + ((Math.abs(a - X) + b) % 5 === 0 ? .18 : 0))); A.line(X, Y - 3, X + s, Y + q, C[4], true); } },
+};
+const plants = {};
+function plant(kind, tone) {
+  return plants[kind + tone] ??= (() => {
+    const w = 124, h = 78, A = art(w, h); plantArt[kind](A, w / 2, h - 3, seedR(kind.length * 31 + tone.charCodeAt(0)), TROP[tone]); outlineArt(A, '#071c14');
+    return [-1, 0, 1].map(s => { if (!s) return toImg(A); const B = art(w, h); for (let y = 0; y < h; y++) { const d = Math.round(s * Math.pow((h - y) / h, 1.6) * 2.6); for (let x = 0; x < w; x++) { const c = A.g[y * w + x]; if (c && x + d >= 0 && x + d < w) B.g[y * w + x + d] = c; } } return toImg(B); });
+  })();
+}
+const drawPlant = (kind, tone, X, Y, t, flip) => { const s = Math.sin(t * .8 + X * .02), im = plant(kind, tone)[s < -.45 ? 0 : s > .45 ? 2 : 1]; onPix(() => { ctx.translate(Math.round(X), Math.round(Y)); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, -62, -75); }); };
+// 땅 위에 서 있어 동물이 앞뒤로 지나다니는 식물 [가로, 깊이 0~1, 종류, 색]
+const MIDP = [[.03, .1, 'banana', 'g'], [.29, .02, 'taro', 'b'], [.41, .3, 'bromeliad', 'g'], [.875, .1, 'palm', 'g'], [.965, .35, 'banana', 'b'], [.13, .5, 'fern', 'b']];
+// 화면 맨 앞 식물 [가로, 아래로 내린 점 수, 종류, 색, 뒤집기]: 가운데는 낮게 두어 동물을 가리지 않는다
+const FRONTP = [[.2, 10, 'monstera', 'd', 0], [.115, 4, 'heliconia', 'g', 0], [.04, 2, 'monstera', 'g', 1], [.305, 14, 'fern', 'g', 0], [.39, 14, 'bromeliad', 'b', 0], [.475, 24, 'taro', 'd', 0], [.565, 15, 'fern', 'b', 1], [.655, 14, 'bromeliad', 'g', 1], [.735, 24, 'monstera', 'd', 1], [.815, 8, 'strelitzia', 'g', 0], [.9, 4, 'taro', 'g', 1], [.97, 2, 'heliconia', 'd', 1]];
+const midPlants = t => MIDP.map(([f, d, k, c], i) => { const y = GY0 + d * (GY1 - GY0); return [y, () => drawPlant(k, c, cv.width * f, sy(y), t, i & 1)]; });
+const drawFront0 = drawFront; drawFront = function (t) { for (const [f, dy, k, c, fl] of FRONTP) drawPlant(k, c, cv.width * f, cv.height + dy, t, fl); };
 
 const banDraw = drawBanana; drawBanana = function (b) { shadow(b.x, b.ly + 4, 20); sprite(b, () => banDraw(b), b.x, b.y, 72, 999, Math.round(b.amt * 6)); };
 // 새는 먼 거리도 일정한 속도로 날아온다 (놀라서 달아날 때만 조금 빠르게)
@@ -1654,11 +1755,12 @@ addGroup = function (quiet) {
 render = function (t) {
   if (!layerBack || layerBack.width !== cv.width || Math.abs(night - layerNight) > .05) { layerNight = night; layerBack = paintJungle(); }
   ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0); ctx.setTransform(S, 0, 0, S, 0, -TOP * S);
-  drawFall(t); for (const v of scene.vines) drawVine(v, t);
+  drawFall(t); for (const v of scene.vines) drawVine(v, t); for (const c of crits(true)) if (c.d.mode === 'climb') c.render(t);
   const items = [], air = [];
   for (const c of ALLC) { if (!c.present) continue; if (c instanceof Bats || c instanceof Hummer || (c instanceof Parrot && c.fl)) air.push(c); else items.push([c.y, () => c.render(t)]); }
   for (const b of bananas) items.push([b.ly - 1, () => { ctx.globalAlpha = foodFade(b.age); drawBanana(b); ctx.globalAlpha = 1; }]);
-  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1](); for (const c of air) c.render(t);
+  for (const c of crits(false)) items.push([c.y, () => c.render(t)]); items.push(...midPlants(t));
+  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1](); for (const c of air) c.render(t); for (const c of crits(true)) if (c.d.mode !== 'climb') c.render(t);
   for (const b of bflies) { const X = sx(b.x), Y = sy(b.y), f = Math.sin(t * 18 + b.ph) > 0 ? 3 : 1; onPix(() => { ctx.globalAlpha = clamp(1 - Math.max(0, b.t - 5.5) / 1.5, 0, 1); dot(X - f, Y - 1, f, 3, b.c); dot(X + 1, Y - 1, f, 3, b.c); dot(X, Y - 1, 1, 4, INK); }); }
   drawFront(t);
   if (rain > .02) onPix(() => { ctx.globalAlpha = .55 * rain; ctx.fillStyle = '#d2ebff'; for (let i = 0; i < 90; i++) { const y = (i * 53.1 + t * 300 + i * 17) % (cv.height + 20) - 10, x = (i * 97.3 + t * 20) % (cv.width + 20) - y * .1; ctx.fillRect(Math.round(x), Math.round(y), 1, 6); } ctx.globalAlpha = .2 * rain; ctx.fillStyle = '#0a1e28'; ctx.fillRect(0, 0, cv.width, cv.height); });

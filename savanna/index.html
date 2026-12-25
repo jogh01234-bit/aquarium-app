@@ -330,7 +330,7 @@ function buildScene() {
   const tx = [0.03, 0.12, 0.2, 0.9, 0.96, 0.84];
   tx.forEach((f, i) => trees.push({ x: W * f + (srand() - 0.5) * 40, y: HZ + 22 + srand() * 26, s: 0.55 + srand() * 0.5, lean: (srand() - 0.5) * 30 }));
   for (const f of [0.13, 0.58, 0.92]) rocks.push({ x: W * f, y: GY0 - 8 + srand() * 20, s: 0.7 + srand() * 0.6 });
-  scene = { tufts, dots, stars, trees, rocks, lake: { x: W * 0.55, y: HZ + 42, rx: W * 0.31, ry: 21 }, mound: { x: W * 0.9, y: GY0 + 22 } };
+  scene = { tufts, dots, stars, trees, rocks, lake: { x: W * 0.56, y: HZ + 31, rx: W * 0.235, ry: 14 }, mound: { x: W * 0.9, y: GY0 + 22 }, puddle: { x: W * 0.3, y: GY0 + 34, rx: 74, ry: 10 } };
   clouds = Array.from({ length: 5 }, (_, i) => ({ x: srand() * W, y: 40 + srand() * 130, s: 0.7 + srand() * 0.7, v: 6 + srand() * 8 }));
   flies = Array.from({ length: 22 }, () => ({ x: srand() * W, y: HZ + 40 + srand() * 190, ph: srand() * 9, sp: 0.4 + srand() }));
 }
@@ -411,6 +411,7 @@ function herdRun() {   // 얼룩말 무리가 같이 달린다
   const dir = Math.random() < 0.5 ? 1 : -1, tx = dir > 0 ? W * 0.86 : W * 0.14;
   for (const b of beasts) if (b.id === 'zebra' && ['idle', 'graze', 'walk'].includes(b.st)) { b.dashV = 230 + rand(0, 50); b.dir = dir; b.go(tx + rand(-80, 80), clamp(b.d + rand(-0.15, 0.15), 0, 1), 'dash'); b.then = null; }
 }
+const roomy = (me, lo, hi) => { let best = null, bs = -1e9; for (let i = 0; i < 9; i++) { const x = rand(lo, hi); if (inZone(x)) continue; let s = -Math.abs(x - me.x) * .12; for (const b of beasts) if (b !== me && b.onStage && !['hidden', 'away', 'exit'].includes(b.st)) s -= Math.max(0, 1 - Math.abs((b.tx ?? b.x) - x) / 260) * 100 * (b.id === me.id ? .45 : 1); if (s > bs) { bs = s; best = x; } } return best; };
 const groundY = d => GY0 + d * (GY1 - GY0);
 class Beast {
   constructor(id, x, d, o = {}) {
@@ -421,13 +422,13 @@ class Beast {
   get sc() { return this.sp.bs * this.k * (0.78 + 0.32 * this.d); }
   get react() { return this.rt > 0 ? this.rt / this.rd : 0; }
   go(x, d, st) { this.tx = clamp(x, 30, W - 30); this.td = clamp(d, 0, 1); this.st = st; }
-  roamX() { const M = W * 0.08; for (let i = 0; i < 6; i++) { const x = Math.random() < 0.5 ? clamp(this.x + rand(-300, 300), M, W - M) : rand(M, W - M); if (!inZone(x)) return x; } return null; }
+  roamX() { const M = W * 0.08; return roomy(this, M, W - M); }
   leave() {   // 화면 밖으로 걸어 나갔다가 한참 뒤에 다시 들어온다
     const side = this.x < W / 2 ? -1 : 1; this.tx = side < 0 ? -240 : W + 240; this.td = this.d; this.st = 'exit'; this.then = null; this.fast = 1; this.alert = 0;
   }
   comeBack() {
     const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -240 : W + 240; this.d = rand(0.1, 0.9); this.dir = side < 0 ? 1 : -1;
-    for (let i = 0; i < 6; i++) { this.tx = W * rand(0.15, 0.85); if (!inZone(this.tx)) break; }
+    this.tx = roomy(this, W * .1, W * .9) ?? W * rand(.15, .85);
     this.td = this.d; this.st = 'enter'; this.fast = 1;
   }
   pick() {
@@ -442,8 +443,8 @@ class Beast {
     }
     if (id === 'zebra' && r < 0.08 && ZONES.length === 0) { herdRun(); return; }
     if (['elephant', 'giraffe', 'zebra', 'rhino', 'wildebeest', 'gazelle', 'warthog'].includes(id) && r > 0.78) {   // 호수 가에서 물 마시기, 코뿔소는 진흙 목욕
-      const lk = scene.lake, x = lk.x + rand(-0.8, 0.8) * lk.rx;
-      if (!inZone(x)) { this.then = id === 'rhino' ? 'mud' : 'drink'; this.go(x, rand(0, 0.06), 'walk'); return; }
+      const pw = scene.puddle, side = this.x < pw.x ? -1 : 1, x = id === 'rhino' ? pw.x : pw.x + side * (pw.rx * .75 + sp.hw * .75);
+      if (!inZone(x) && beasts.filter(b => b !== this && Math.abs((b.tx ?? b.x) - pw.x) < 190 && b.onStage && b.st !== 'away').length < 2) { this.then = id === 'rhino' ? 'mud' : 'drink'; this.go(x, (pw.y + 6 - GY0) / (GY1 - GY0), 'walk'); return; }
     }
     if (r < 0.62) { const x = this.roamX(); if (x !== null) { this.go(x, rand(0.05, 0.95), 'walk'); return; } }
     if (r < 0.8 && sp.graze) { this.st = 'graze'; this.tm = rand(2, 4.5); }
@@ -833,29 +834,29 @@ class Vulture {
 class Swimmer {
   constructor(kind, fx) { this.kind = kind; this.fx = fx; this.ph = rand(0, 9); this.dir = kind === 'hippo' ? 1 : -1; this.m = 0; this.rt = 0; this.sink = 0; this.dive = 0; this.tm = rand(4, 9); this.x = 0; this.tx = null; this.blink = 0; this.sp = 0; }
   get lk() { return scene.lake; }
-  get y() { return this.lk.y + (this.kind === 'hippo' ? 8 : 6); }
+  get y() { return this.lk.y + (this.kind === 'hippo' ? 4 : 5); }
   update(dt, t) {
     const lk = this.lk; if (this.tx === null) { this.x = this.tx = lk.x + this.fx * lk.rx; }
     this.blink = ((t * 0.6 + this.ph) % 5) < 0.14 ? 1 : 0; this.rt = Math.max(0, this.rt - dt);
     this.tm -= dt;
     if (this.kind === 'hippo') {
-      if (this.dive === 0 && this.tm <= 0) { this.dive = 1; this.tm = 3.2; for (let i = 0; i < 5; i++) spawn('ring', this.x + 40 * this.dir, this.y, { r: 6 + i * 3, max: 0.6 + i * 0.12, c: 'rgba(255,255,255,.8)' }); }
-      else if (this.dive === 1 && this.tm <= 0) { this.dive = 2; this.tm = 1; burst('drop', this.x + 70 * this.dir, this.y - 20, 6, 70, { r: 4, max: 0.8, vy: -140 }); }
+      if (this.dive === 0 && this.tm <= 0) { this.dive = 1; this.tm = 3.2; for (let i = 0; i < 5; i++) spawn('ring', this.x + 24 * this.dir, this.y, { r: 6 + i * 3, max: 0.6 + i * 0.12, c: 'rgba(255,255,255,.8)' }); }
+      else if (this.dive === 1 && this.tm <= 0) { this.dive = 2; this.tm = 1; burst('drop', this.x + 42 * this.dir, this.y - 20, 6, 70, { r: 4, max: 0.8, vy: -140 }); }
       else if (this.dive === 2 && this.tm <= 0) { this.dive = 0; this.tm = rand(8, 15); }
       const target = this.dive === 1 ? 1 : 0; this.sink += (target - this.sink) * Math.min(1, dt * 2.5);
-      if (this.dive === 1 && Math.random() < dt * 3) spawn('ring', this.x + rand(-20, 80) * this.dir, this.y - 2, { r: 3, max: 0.5, c: 'rgba(255,255,255,.8)', vy: -30 });
-      if (this.rt > 0) { this.m = Math.min(1, this.m + dt * 4); if (Math.random() < dt * 14) spawn('drop', this.x + 88 * this.dir, this.y - 34, { vx: rand(-25, 25) * this.dir, vy: rand(-190, -110), r: 5, max: 0.9, drag: 0.99 }); } else this.m = Math.max(0, this.m - dt * 3);
+      if (this.dive === 1 && Math.random() < dt * 3) spawn('ring', this.x + rand(-12, 46) * this.dir, this.y - 2, { r: 3, max: 0.5, c: 'rgba(255,255,255,.8)', vy: -30 });
+      if (this.rt > 0) { this.m = Math.min(1, this.m + dt * 4); if (Math.random() < dt * 14) spawn('drop', this.x + 52 * this.dir, this.y - 24, { vx: rand(-25, 25) * this.dir, vy: rand(-190, -110), r: 5, max: 0.9, drag: 0.99 }); } else this.m = Math.max(0, this.m - dt * 3);
     } else {
-      if (this.tm <= 0) { const tx = lk.x + rand(-0.85, 0.85) * lk.rx; this.tx = tx; this.tm = rand(5, 9); }
-      const dx = this.tx - this.x, v = Math.min(Math.abs(dx), 22 * dt); this.x += Math.sign(dx) * v; this.sp = Math.abs(dx) > 3 ? 1 : 0; if (Math.abs(dx) > 8) this.dir = dx > 0 ? 1 : -1;
-      if (this.sp && Math.random() < dt * 1.2) spawn('ring', this.x - 60 * this.dir, this.y, { r: 4, max: 0.7, c: 'rgba(255,255,255,.7)' });
-      if (this.rt > 0) { const k = 1 - this.rt / 1.3; this.m = Math.abs(Math.sin(k * Math.PI * 3)) > 0.5 ? 1 : 0.1; if (Math.random() < dt * 12) spawn('drop', this.x + 90 * this.dir, this.y - 6, { vx: rand(-60, 60), vy: rand(-240, -80), r: 4, max: 0.8, drag: 0.99 }); } else this.m = 0.12 + Math.max(0, Math.sin(t * 0.9 + this.ph)) * 0.12;
+      if (this.tm <= 0) { const tx = lk.x + rand(0.0, 0.8) * lk.rx; this.tx = tx; this.tm = rand(5, 9); }
+      const dx = this.tx - this.x, v = Math.min(Math.abs(dx), 14 * dt); this.x += Math.sign(dx) * v; this.sp = Math.abs(dx) > 3 ? 1 : 0; if (Math.abs(dx) > 8) this.dir = dx > 0 ? 1 : -1;
+      if (this.sp && Math.random() < dt * 1.2) spawn('ring', this.x - 36 * this.dir, this.y, { r: 4, max: 0.7, c: 'rgba(255,255,255,.7)' });
+      if (this.rt > 0) { const k = 1 - this.rt / 1.3; this.m = Math.abs(Math.sin(k * Math.PI * 3)) > 0.5 ? 1 : 0.1; if (Math.random() < dt * 12) spawn('drop', this.x + 54 * this.dir, this.y - 6, { vx: rand(-60, 60), vy: rand(-240, -80), r: 4, max: 0.8, drag: 0.99 }); } else this.m = 0.12 + Math.max(0, Math.sin(t * 0.9 + this.ph)) * 0.12;
     }
   }
   hit(px, py) { return Math.abs(px - (this.x + 25 * this.dir)) < (this.kind === 'hippo' ? 70 : 80) && py > this.y - 48 && py < this.y + 14 && !(this.kind === 'hippo' && this.sink > 0.6); }
   tap() {
-    if (this.kind === 'hippo') { this.rt = 1.6; SFX.hippo(); burst('heart', this.x + 40 * this.dir, this.y - 50, 3, 50, { r: 7 }); }
-    else { this.rt = 1.3; SFX.croc(); for (let i = 0; i < 3; i++) spawn('ring', this.x + 80 * this.dir, this.y, { r: 6 + i * 4, max: 0.6 + i * 0.12, c: 'rgba(255,255,255,.9)' }); }
+    if (this.kind === 'hippo') { this.rt = 1.6; SFX.hippo(); burst('heart', this.x + 24 * this.dir, this.y - 36, 3, 50, { r: 7 }); }
+    else { this.rt = 1.3; SFX.croc(); for (let i = 0; i < 3; i++) spawn('ring', this.x + 48 * this.dir, this.y, { r: 6 + i * 4, max: 0.6 + i * 0.12, c: 'rgba(255,255,255,.9)' }); }
   }
   render(t) {
     const y = this.y, bob = Math.sin(t * 1.6 + this.ph) * 1.4;
@@ -957,12 +958,12 @@ function drawCroc(c, t) {
 function init() {
   beasts = [
     new Beast('giraffe', W * 0.2, 0.3, { k: 1 }), new Beast('giraffe', W * 0.34, 0.7, { k: 0.72 }),
-    new Beast('elephant', W * 0.7, 0.45), new Beast('rhino', W * 0.86, 0.75),
-    new Beast('zebra', W * 0.45, 0.2), new Beast('zebra', W * 0.55, 0.6),
+    new Beast('elephant', W * 0.7, 0.35), new Beast('elephant', W * 0.6, 0.6, { k: 0.56 }), new Beast('rhino', W * 0.86, 0.75),
+    new Beast('zebra', W * 0.45, 0.2), new Beast('zebra', W * 0.55, 0.6), new Beast('zebra', W * 0.5, 0.75, { k: 0.7 }),
     new Beast('lion', W * 0.28, 0.9), new Beast('lioness', W * 0.62, 0.9),
     new Beast('cheetah', W * 0.4, 0.5), new Beast('cheetah', W * 0.78, 0.25),
-    new Beast('meerkat', scene.mound.x - 50, 0.1), new Beast('meerkat', scene.mound.x - 80, 0.2, { k: 0.9 }),
-    new Beast('ostrich', W * 0.5, 0.4), new Beast('wildebeest', W * 0.3, 0.6), new Beast('wildebeest', W * 0.4, 0.35, { k: 0.9 }), new Beast('gazelle', W * 0.7, 0.5), new Beast('gazelle', W * 0.8, 0.7, { k: 0.9 }), new Beast('warthog', W * 0.6, 0.8), new Beast('warthog', W * 0.65, 0.85, { k: 0.6 }),
+    new Beast('meerkat', scene.mound.x - 50, 0.1), new Beast('meerkat', scene.mound.x - 80, 0.2, { k: 0.9 }), new Beast('meerkat', scene.mound.x - 116, 0.35),
+    new Beast('ostrich', W * 0.5, 0.4), new Beast('wildebeest', W * 0.3, 0.6), new Beast('wildebeest', W * 0.4, 0.35, { k: 0.9 }), new Beast('gazelle', W * 0.7, 0.5), new Beast('gazelle', W * 0.8, 0.7, { k: 0.9 }), new Beast('gazelle', W * 0.75, 0.25), new Beast('warthog', W * 0.6, 0.8), new Beast('warthog', W * 0.65, 0.85, { k: 0.6 }),
   ];
   vultures = [new Vulture(0), new Vulture(1)];
   swimmers = [new Swimmer('hippo', -0.38), new Swimmer('croc', 0.4)];
@@ -990,7 +991,7 @@ function sceneTap(x, y) {
   return false;
 }
 // ───────── 출연 관리: 한 번에 적은 수만 보이고, 시간이 지나면 다른 동물과 교대한다 ─────────
-const STAGE_MAX = 5;   // 동시에 보이는 '자리' 수 (쌍으로 다니는 동물은 2자리)
+const STAGE_MAX = 12;   // 동시에 보이는 '자리' 수 (쌍으로 다니는 동물은 2자리)
 let stageT = 6, groups = [];
 const cpos = c => ({ x: c.x, y: c.y });
 const vis = c => c.pa > 0.03;
@@ -1025,7 +1026,7 @@ const busy = g => g.get().some(c => (c instanceof Beast && (c.meat || ['eat', 'c
 const usedUnits = () => groups.filter(g => g.on).reduce((s, g) => s + g.w, 0);
 function addGroup(quiet) {
   const on = groups.filter(g => g.on), used = usedUnits(), cnt = cat => on.filter(g => g.cat === cat).length;
-  const cand = groups.filter(g => !g.on && used + g.w <= STAGE_MAX + 0.01 && !(g.cat === 'carn' && cnt('carn') >= 1) && !(g.cat === 'water' && cnt('water') >= 2) && !(g.cat === 'small' && cnt('small') >= 1));
+  const cand = groups.filter(g => !g.on && used + g.w <= STAGE_MAX + 0.01 && !(g.cat === 'carn' && cnt('carn') >= 2) && !(g.cat === 'water' && cnt('water') >= 2) && !(g.cat === 'small' && cnt('small') >= 1));
   if (!cand.length) return;
   cand.sort((a, b) => b.offFor - a.offFor);   // 오래 못 나온 동물을 우선
   setStage(cand[Math.floor(Math.random() * Math.min(3, cand.length))], true, quiet);
@@ -1051,14 +1052,14 @@ function initStage() {
   const by = id => () => beasts.filter(b => b.id === id && !b.visitor);
   const G = (n, cat, w, get) => ({ n, cat, w, get, on: false, since: 0, offFor: rand(0, 60), stay: 60 });
   groups = [
-    G('기린', 'herb', 2, by('giraffe')), G('코끼리', 'herb', 2, by('elephant')), G('코뿔소', 'herb', 1, by('rhino')), G('얼룩말', 'herb', 2, by('zebra')),
-    G('타조', 'herb', 1, by('ostrich')), G('누', 'herb', 2, by('wildebeest')), G('가젤', 'herb', 2, by('gazelle')), G('멧돼지', 'herb', 2, by('warthog')),
+    G('기린', 'herb', 2, by('giraffe')), G('코끼리', 'herb', 3, by('elephant')), G('코뿔소', 'herb', 1, by('rhino')), G('얼룩말', 'herb', 3, by('zebra')),
+    G('타조', 'herb', 1, by('ostrich')), G('누', 'herb', 2, by('wildebeest')), G('가젤', 'herb', 3, by('gazelle')), G('멧돼지', 'herb', 2, by('warthog')),
     G('사자', 'carn', 1, by('lion')), G('암사자', 'carn', 1, by('lioness')), G('치타', 'carn', 2, by('cheetah')),
     G('미어캣', 'small', 1, by('meerkat')), G('독수리', 'sky', 1, () => vultures),
     G('하마', 'water', 1, () => [swimmers[0]]), G('악어', 'water', 1, () => [swimmers[1]]), G('플라밍고', 'water', 2, () => flamingos),
   ];
   for (const g of groups) setStage(g, false, true);   // 먼저 모두 무대 밖으로
-  for (let i = 0; i < 4 && usedUnits() < STAGE_MAX - 1; i++) addGroup(true);   // 처음에는 서로 다른 3~4종만
+  for (let i = 0; i < 9 && usedUnits() < STAGE_MAX - 1; i++) addGroup(true);   // 처음에는 서로 다른 3~4종만
   stageT = 8;
 }
 // ───────── 지나가는 손님: 타조, 누 떼, 가젤 떼, 멧돼지 가족 ─────────
@@ -1066,7 +1067,7 @@ let nextVisit = 25;
 const VISITS = ['ostrich', 'wildebeest', 'gazelle', 'warthog', 'wildebeest', 'ostrich'];
 function startVisit(kind) {
   const dir = Math.random() < 0.5 ? 1 : -1, x0 = dir > 0 ? -240 : W + 240, x1 = dir > 0 ? W + 190 : -190;
-  trimStage(2);   // 손님이 오면 기존 동물이 먼저 자리를 비운다
+  trimStage(7);   // 손님이 오면 기존 동물이 먼저 자리를 비운다
   const add = (id, back, d, v, k = 1) => { const b = new Beast(id, x0 - dir * back, clamp(d, 0.05, 0.95), { k }); b.visitor = true; b.dir = dir; b.st = 'cross'; b.crossV = v; b.tx = x1; b.td = b.d; b.walk = rand(0, 9); beasts.push(b); };
   if (kind === 'ostrich') { const n = Math.random() < 0.5 ? 1 : 2; for (let i = 0; i < n; i++) add('ostrich', i * rand(90, 140), rand(0.2, 0.85), rand(300, 400), rand(0.92, 1.05)); }
   else if (kind === 'wildebeest') { const n = Math.floor(rand(3, 6)); for (let i = 0; i < n; i++) add('wildebeest', i * rand(40, 90), rand(0.1, 0.92), rand(95, 130), rand(0.88, 1.08)); }
@@ -1557,8 +1558,10 @@ function paintSavanna() {
     const q = Math.hypot((x - cx) / rx, (y - cy) / ry) + (mott(x, y * 2, 12) - .5) * .12, v = (y - cy) / ry;
     if (q < 1) A.put(x, y, q > .95 && v < 0 ? WT[0] : mott(x * .35, y * 2.3, 5) > .7 ? WT[4] : ramp(WT, .62 - v * .32 + (mott(x * .3, y * 3, 4) - .5) * .3)); else if (q < 1.05 + (v > 0 ? .1 : .04)) A.put(x, y, q < 1.07 ? '#8c6a38' : '#c8a868');
   }
-  for (const [fx, fy, fl] of [[-.62, .3, 1], [.7, .4, 0], [-.1, .55, 1], [.3, -.35, 0], [.12, .3, 0], [-.4, -.2, 1]]) { const x = Math.round(cx + fx * rx), y = Math.round(cy + fy * ry); A.rect(x - 4, y, 9, 1, '#2c6c34'); A.rect(x - 5, y - 1, 10, 1, '#4c9c44'); A.rect(x - 3, y - 2, 6, 1, '#74bc54'); if (fl) { A.rect(x, y - 4, 3, 2, '#ff9cc0'); A.put(x + 1, y - 5, '#ffd0e0'); } }
-  for (let i = 0; i < 46; i++) { const a = rnd() * TAU; if (Math.sin(a) > .75) continue; const x = Math.round(cx + Math.cos(a) * (rx + 3)), y = Math.round(cy + Math.sin(a) * (ry + 1)), k = 6 + rnd() * 9; A.line(x, y, x + (rnd() - .5) * 4, y - k, rnd() > .5 ? '#5c8434' : '#83a444'); if (i % 3 === 0) A.rect(x, y - k - 2, 2, 5, '#6c3c1c'); }
+  for (const [fx, fy, fl] of [[-.62, .3, 1], [.7, .4, 0], [-.1, .6, 1], [.3, -.35, 0], [.12, .3, 0]]) { const x = Math.round(cx + fx * rx), y = Math.round(cy + fy * ry); A.rect(x - 2, y, 5, 1, '#2c6c34'); A.rect(x - 2, y - 1, 4, 1, '#5cac4c'); if (fl) A.rect(x, y - 2, 2, 1, '#ff9cc0'); }
+  for (let i = 0; i < 46; i++) { const a = rnd() * TAU; if (Math.sin(a) > .75) continue; const x = Math.round(cx + Math.cos(a) * (rx + 3)), y = Math.round(cy + Math.sin(a) * (ry + 1)), k = 3 + rnd() * 5; A.line(x, y, x + (rnd() - .5) * 3, y - k, rnd() > .5 ? '#5c8434' : '#83a444'); if (i % 3 === 0) A.rect(x, y - k - 1, 1, 3, '#6c3c1c'); }
+  // 앞쪽 물웅덩이: 가장자리는 젖은 진흙
+  { const pw = scene.puddle, px = X(pw.x), py = Y(pw.y), pr = pw.rx * S, ps = pw.ry * S; for (let y = Math.floor(py - ps - 4); y <= py + ps + 4; y++) for (let x = Math.floor(px - pr - 8); x <= px + pr + 8; x++) { const q = Math.hypot((x - px) / pr, (y - py) / ps) + (mott(x, y * 2, 8) - .5) * .3, v = (y - py) / ps; if (q < 1) A.put(x, y, q > .86 && v < 0 ? WT[0] : mott(x * .35, y * 2.3, 5) > .7 ? WT[4] : ramp(WT, .6 - v * .25)); else if (q < 1.36) A.put(x, y, q < 1.18 ? '#7a5630' : '#a07c44'); } }
   // 나무
   const tree = (x, y, s, lean) => {
     x = X(x); y = Y(y); const q = s * S, tx = x + lean * q, ty = y - 92 * q;
@@ -1572,7 +1575,7 @@ function paintSavanna() {
   A.poly([[-9, 0], [-8, -20], [0, -30], [8, -20], [9, 0]].map(([a, b]) => [bx + a * bs * .9, by + b * bs]), '#2c1810');
   for (const t of scene.trees.slice().sort((a, b) => a.y - b.y)) tree(t.x, t.y, t.s, t.lean);
   // 바위산·바위·흰개미 언덕: 모양이 모두 다르다
-  rockAt(A, w * .715, Y(HZ + 26), 74, 34, 'boulders', 'sand', 0, 0, rnd); rockAt(A, w * .775, Y(HZ + 32), 30, 22, 'lean', 'sand', 0, 1, rnd); rockAt(A, w * .29, Y(HZ + 28), 40, 27, 'slabs', 'sand', 0, 0, rnd);
+  rockAt(A, w * .845, Y(HZ + 24), 54, 26, 'boulders', 'sand', 0, 0, rnd); rockAt(A, w * .9, Y(HZ + 28), 22, 16, 'lean', 'sand', 0, 1, rnd); rockAt(A, w * .27, Y(HZ + 26), 30, 19, 'slabs', 'sand', 0, 0, rnd);
   const RS = ['boulders', 'slabs', 'lean']; scene.rocks.forEach((r, i) => rockAt(A, X(r.x), Y(r.y + 14), 40 * r.s, 21 * r.s, RS[i % 3], 'sand', 1, i & 1, rnd));
   const m = scene.mound; rockAt(A, X(m.x), Y(m.y + 2), 38, 40, 'spire', 'clay', 0, 0, rnd); A.rect(X(m.x) - 3, Y(m.y) - 5, 6, 5, '#2c140c'); A.rect(X(m.x) - 2, Y(m.y) - 6, 4, 1, '#2c140c'); rockAt(A, X(m.x + 46), Y(m.y + 2), 17, 17, 'spire', 'clay', 0, 1, rnd);
   // 쓰러진 나무
@@ -1606,9 +1609,9 @@ Object.assign(SPEC, {
   gazelle: { h: 44, sx: 1.08, leg: [42, 1.15], head: [35, 15, 13, 17, .78], legs: [[2, 10, 44, 0, 1], [21, 28, 45, Math.PI, 1], [10, 18, 43, Math.PI, 0], [28, 35, 45, 0, 0]], neck: [27, 34, 34, 20, 4, 13, 1.2], nod: 1.3, face: .3, eyes: [[32, 19, 4, 5]], tail: [4, 30, 41], cx: 18, pad: 18 },
   warthog: { h: 33, sx: 1.18, leg: [35, 1.25], head: [39, 17, 17, 16, .76], legs: [[2, 10, 36, 0, 1], [22, 31, 37, Math.PI, 1], [11, 21, 36, Math.PI, 0], [32, 40, 36, 0, 0]], neck: [23, 26, 40, 19, 6, 17, 1.2], nod: .42, eyes: [[32, 12, 3, 4], [44, 12, 3, 4]], tail: [5, 3, 22], cx: 21 },
   eagle: { h: 34, head: [25, 8, 10, 9, .8], neck: [24, 21, 26, 7, 2, 9, 1.1], nod: .9, eyes: [[25, 4, 3, 3]], cx: 21, pad: 34, fly: { x: 20, y: 23, head: .85, tilt: .95, feet: 36, fx: 10, sh: -5, len: 42, chord: 14, cols: ['#6b4632', '#5a3a2a', '#4a3024', '#38241c', '#241814'] } },
-  hippo: { h: 62, sx: 1.12, head: [51, 15, 18, 16, .84], neck: [30, 24, 52, 14, 8, 26, 1.5], up: .16, eyes: [[43, 9, 4, 5], [57, 8, 3, 4]], cx: 34, maw: 0 },
-  croc: { h: 42, sx: 1.15, neck: [39, 20, 58, 10, 1.5, 7, .5], up: .3, maw: 26, eyes: [[43, 10, 4, 3]], tail: [16, 0, 18], cx: 34 },
-  flamingo: { h: 46, leg: [31, 1.35], head: [30, 8, 8, 9, .8], legs: [[14, 24, 33, 0, 1]], neck: [28, 24, 27, 8, 3, 10, .8], nod: 2.1, eyes: [[28, 4, 2, 3]], cx: 18, pad: 30, fly: { x: 16, y: 21, head: 0, tilt: 0, sh: 0, len: 30, chord: 16, trail: '#e8607c', cols: ['#ff9cac', '#f87c94', '#e85c7c', '#3a2430', '#241820'] } },
+  hippo: { h: 30, sx: 1.12, head: [51, 15, 18, 16, .84], neck: [30, 24, 52, 14, 8, 26, 1.5], up: .16, eyes: [[43, 9, 4, 5], [57, 8, 3, 4]], cx: 34, maw: 0 },
+  croc: { h: 21, sx: 1.15, neck: [39, 20, 58, 10, 1.5, 7, .5], up: .3, maw: 26, eyes: [[43, 10, 4, 3]], tail: [16, 0, 18], cx: 34 },
+  flamingo: { h: 27, leg: [31, 1.35], head: [30, 8, 8, 9, .8], legs: [[14, 24, 33, 0, 1]], neck: [28, 24, 27, 8, 3, 10, .8], nod: 2.1, eyes: [[28, 4, 2, 3]], cx: 18, pad: 30, fly: { x: 16, y: 21, head: 0, tilt: 0, sh: 0, len: 30, chord: 16, trail: '#e8607c', cols: ['#ff9cac', '#f87c94', '#e85c7c', '#3a2430', '#241820'] } },
 });
 // 눌리는 넓이와 발자국도 그림 크기에 맞춘다. 원근에 따른 크기 변화는 없앤다 (도트가 떨리지 않게)
 const young = k => k >= .85 ? 1 : k;
@@ -1625,25 +1628,127 @@ Beast.prototype.render = function (t) {
   if (id === 'elephant') { const tp = A.mp(66, 14); this.tipLocal = [(tp[0] - A.ax) / S0, (tp[1] - A.ay) / S0 - 22]; }
   walker(this, A, { x: this.x + shake, y: this.y - this.hop - jump, dir: this.dir, dist: this.dst, mv: this.mv, run, nod, blink: this.blink || (r > 0 && id !== 'lion'), tail: Math.sin(t * 2.4 + this.ph) * 1.3, tuck: this.hop > 12 ? 1 : 0 });
 };
-Vulture.prototype.render = function (t) {
-  const A = getBody('eagle'); if (this.mode !== 'eat') { flyPut(this, A, this.x, this.y, this.dir, this.mode === 'circle' ? 4 : 9, t); return; }
-  shadow(this.x, this.y + 14, 24); walker(this, A, { x: this.x, y: this.y + 14, dir: this.dir, nod: .6 + Math.sin(t * 9) * .4 });
-};
 // 물속 동물: 물 위로 나온 만큼만 그린다
 Swimmer.prototype.render = function (t) {
-  const hip = this.kind === 'hippo', A = getBody(hip ? 'hippo' : 'croc'), bob = Math.sin(t * 1.6 + this.ph) * .8, up = hip ? 40 - this.sink * 32 : 28, cut = Math.round(A.pad + up + bob), m = this.m > .3 ? this.m : 0;
+  const hip = this.kind === 'hippo', A = getBody(hip ? 'hippo' : 'croc'), bob = Math.sin(t * 1.6 + this.ph) * .6, up = hip ? 20 - this.sink * 16 : 14, cut = Math.round(A.pad + up + bob), m = this.m > .3 ? this.m : 0;
   const nd = -step5(m), bl = this.blink || (hip && m > .5) ? 1 : 0, tl = hip ? 0 : Math.round(Math.sin(t * 1.8 + this.ph) * 1.3), img = frame(A, ['w', nd, bl, tl].join(), () => pose(A, { nod: nd / 5 * A.s.up, blink: bl, tail: tl }));
-  put(this, A, img, this.x, this.y + 5, this.dir, A.ax, cut, cut); if (up > 3) ripple(this.x, this.y + 6, (hip ? 78 : 104) * clamp(up / 26, .5, 1), t);
+  put(this, A, img, this.x, this.y + 5, this.dir, A.ax, cut, cut); if (up > 3) ripple(this.x, this.y + 6, (hip ? 38 : 52) * clamp(up / 14, .5, 1), t);
 };
 Flamingo.prototype.render = function (t) {
-  const A = getBody('flamingo', this.k > .87 ? 1 : .88); if (this.pa < .98) { flyPut(this, A, this.x, this.y - 60, this.dir, 9, t); return; }
-  if (this.flap > .3) flyPut(this, A, this.x, this.y - this.hop - 66, this.dir, 12, t);
+  const A = getBody('flamingo', this.k > .87 ? 1 : .88); if (this.pa < .98) { flyPut(this, A, this.x, this.y - 40, this.dir, 9, t); return; }
+  if (this.flap > .3) flyPut(this, A, this.x, this.y - this.hop - 44, this.dir, 12, t);
   else walker(this, A, { x: this.x, y: this.y - this.hop, dir: this.dir, dist: this.x, mv: this.st === 'wade' ? 1 : 0, nod: this.neck * (.85 + Math.sin(t * 5 + this.ph) * .15), blink: this.blink });
-  if (this.hop < 4) ripple(this.x, this.y + 1, 16 * this.k, t);
+  if (this.hop < 4) ripple(this.x, this.y + 1, 11 * this.k, t);
 };
 Vulture.prototype.hit = Flamingo.prototype.hit = function (x, y) { return inBox(this, x, y); };
 Swimmer.prototype.hit = function (x, y) { return inBox(this, x, y) && !(this.kind === 'hippo' && this.sink > .6); };
-for (const [n, k] of [...Object.keys(SPEC).map(n => [n, 1]), ['giraffe', .72], ['warthog', .6], ['flamingo', .88]]) getBody(n, k);   // 처음에 모두 만들어 두어 도중에 멈칫하지 않게
+for (const [n, k] of [...Object.keys(SPEC).map(n => [n, 1]), ['giraffe', .72], ['elephant', .56], ['zebra', .7], ['warthog', .6], ['flamingo', .88]]) getBody(n, k);   // 처음에 모두 만들어 두어 도중에 멈칫하지 않게
+// ───────── 작은 식구들: 곤충·작은 동물 (초원·정글 공용 도구) ─────────
+// 그림은 글자로 찍은 도트 2장(움직임), 모두 오른쪽을 본다. mode: walk 땅을 돌아다님 · fly 날아다님 · climb 나무줄기 · hang 거미줄
+const CRIT = {};
+const critArt = (k, v) => { const d = CRIT[k]; d.im ??= {}; return d.im[v] ??= d.art.map(s => { const R = s.split('/'), w = Math.max(...R.map(r => r.length)), A = art(w + 2, R.length + 2), P = { ...d.pal, ...(d.vars?.[v] ?? {}) }; R.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') A.put(x + 1, y + 1, P[r[x]]); }); return toImg(d.bare ? A : outlineArt(A)); }); };
+// 물(정글 연못·초원 웅덩이)은 가장자리를 따라 돌아간다
+const shoreY = (x, y) => { const p = scene.pond ?? scene.puddle, u = (x - p.x) / (p.rx + 26); if (Math.abs(u) >= 1) return y; const e = (p.ry + 12) * Math.sqrt(1 - u * u); return Math.abs(y - p.y) >= e ? y : y >= p.y || p.y - e < GY0 - 20 ? p.y + e : p.y - e; };
+class Critter {
+  constructor(kind, i) { this.kind = kind; this.d = CRIT[kind]; this.i = i; this.ph = rand(0, 9); this.v = i % (this.d.vars?.length ?? 1); this.dir = Math.random() < .5 ? 1 : -1; this.rt = 0; this.stop = 0; this.wait = Math.random() < (this.d.near ?? .6) ? 0 : rand(5, 25); this.gone = this.wait > 0; this.n = this.d.n ?? 1; this.place(true); }
+  get out() { return this.n * (this.d.gap ?? 30) + 40; }
+  place(quiet) {
+    const d = this.d; this.stop = 0;
+    if (d.mode === 'climb') { const t = scene.trunks[(this.i + (Math.random() * 3 | 0)) % 3]; this.tr = t; this.y = rand(180, 400); this.up = Math.random() < .5 ? -1 : 1; return; }
+    if (d.mode === 'hang') { this.x = W * (this.i ? .74 : .41); this.top = -120; this.y = rand(60, 200); this.ty = rand(60, 260); return; }
+    this.x = quiet ? rand(60, W - 60) : this.dir > 0 ? -30 : W + 30; const [a, b] = d.y(); this.y = this.by = rand(a, b);
+    if (d.mode === 'fly') this.aim();
+  }
+  aim() { const [a, b] = this.d.y(), r = this.d.x ? this.d.x() : [40, W - 40]; this.tx = rand(r[0], r[1]); this.ty = rand(a, b); }
+  update(dt, t) {
+    const d = this.d; this.rt = Math.max(0, this.rt - dt); if (this.gone) { this.wait -= dt; if (this.wait <= 0 && !(d.day && night > .6)) { this.gone = false; this.dir = Math.random() < .5 ? 1 : -1; this.place(false); } return; }
+    const fast = this.rt > 0 ? 3 : 1;
+    if (d.mode === 'climb') { if (this.stop > 0 && !this.rt) { this.stop -= dt; return; } this.y += this.up * d.sp * fast * dt; if (this.y < 120) this.up = 1; if (this.y > 430) this.up = -1; if (Math.random() < dt * .25) this.stop = rand(2, 6); if (Math.random() < dt * .05) this.up *= -1; const k = (GY0 - this.y) / (GY0 + 120); this.x = this.tr.x + this.tr.lean * k; return; }
+    if (d.mode === 'hang') { if (this.rt > 0) this.y += (-10 - this.y) * Math.min(1, dt * 3); else { const e = this.ty - this.y; this.y += Math.sign(e) * Math.min(Math.abs(e), 16 * dt); if (Math.abs(e) < 2 && Math.random() < dt * .3) this.ty = rand(60, 270); } return; }
+    if (d.mode === 'fly') {
+      if (d.day && night > .6) { this.tx = this.x < W / 2 ? -80 : W + 80; if (this.x < -40 || this.x > W + 40) { this.gone = true; this.wait = 5; return; } }
+      if (this.stop > 0 && !this.rt) { this.stop -= dt; return; } const dx = this.tx - this.x, dy = this.ty - this.y, L = Math.hypot(dx, dy); if (L < 8) { this.aim(); this.stop = Math.random() < .5 ? rand(.5, 2.5) : 0; return; }
+      this.x += dx / L * d.sp * fast * dt; this.y += dy / L * d.sp * fast * dt + Math.sin(t * 5 + this.ph) * (d.bob ?? 14) * dt; if (Math.abs(dx) > 6) this.dir = Math.sign(dx); return;
+    }
+    if (this.stop > 0 && !this.rt) { this.stop -= dt; return; }
+    this.x += this.dir * d.sp * fast * dt; if (d.stop !== 0 && Math.random() < dt * (d.stop ?? .25)) this.stop = rand(1, 4);
+    if (this.dir > 0 ? this.x > W + this.out : this.x < -this.out) { this.gone = true; this.wait = rand(6, 22); }
+  }
+  // 무리는 앞선 하나를 줄지어 따라간다
+  each(fn, t) { const g = this.d.gap ?? 30; for (let i = 0; i < this.n; i++) fn(this.x - this.dir * i * g * (1 + (i % 2) * .15), this.y + (i ? Math.sin(i * 2.3 + this.ph) * (this.d.spread ?? 10) : 0), i); }
+  hit(px, py) { if (this.gone) return false; let r = false; this.each((x, y) => { if (this.d.mode === 'walk') y = shoreY(x, y); if (Math.abs(px - x) < 26 && py > y - 40 && py < y + 14) r = true; }); return r; }
+  tap() { this.rt = 1.1; const f = this.d.note ?? 1500; for (let i = 0; i < 3; i++) tone(f * (1 + i * .16), f * (1.3 + i * .16), .07, { at: i * .09, vol: .13 }); burst(this.d.fx ?? 'star', this.x, this.y - 16, 4, 50, { r: 5 }); if (this.d.mode === 'fly') this.aim(); if (this.d.mode === 'walk' && this.d.turn) this.dir *= -1; }
+  render(t) {
+    if (this.gone) return; const d = this.d, F = critArt(this.kind, this.v), fly = d.mode === 'fly', mov = fly || this.stop <= 0 || this.rt > 0;
+    if (d.mode === 'hang') { const X = sx(this.x), Y = sy(this.y); onPix(() => { ctx.globalAlpha *= .35; dot(X, 0, 1, Math.max(0, Y - 3), '#e8f4f0'); }); }
+    this.each((x, y, i) => {
+      if (d.mode === 'walk') y = shoreY(x, y);
+      const f = mov ? Math.floor(t * (d.fps ?? 6) * (this.rt > 0 ? 1.8 : 1) + i * .7 + this.ph) % F.length : 0, im = F[f], hop = d.hop && mov ? Math.abs(Math.sin(t * d.hop + i + this.ph)) * (d.jump ?? 10) : 0, tp = this.rt > 0 && !fly ? Math.abs(Math.sin(this.rt * 9)) * 12 : 0;
+      if (d.mode === 'walk') shadow(x, y + 1, im.width * .5 / S0 * .6);
+      const m = ctx.getTransform(), X = Math.round(m.a * x + m.e), Y = Math.round(m.d * (y - hop - tp) + m.f), up = d.mode === 'climb' && this.up > 0 ? -1 : 1;
+      ctx.save(); ctx.setTransform(d.mode === 'climb' ? 1 : this.dir, 0, 0, up, X, Y); ctx.drawImage(im, -(im.width >> 1), d.mode === 'walk' ? 1 - im.height : -(im.height >> 1)); ctx.restore();
+    }, t);
+  }
+}
+let critters = null;
+const updCore = update; update = function (dt, t) { updCore(dt, t); if (!critters) critters = Object.entries(CRIT).flatMap(([k, d]) => Array.from({ length: d.count ?? 1 }, (_, i) => new Critter(k, i))); for (const c of critters) c.update(dt, t); };
+const tapCore = sceneTap; sceneTap = function (x, y) { const c = critters?.find(c => c.hit(x, y)); if (c) { c.tap(); return true; } return tapCore(x, y); };
+const crits = fly => (critters ?? []).filter(c => !c.gone && (c.d.mode !== 'walk') === fly);
+// 두 화면에 모두 나오는 나비
+const FLY2 = ['BB...BB/BWb.bWB/.BBkBB./.bbkbb./..b.b..', '.B...B./.Bb.bB./..BkB../..bkb../..b.b..'];
+CRIT.butterfly = { art: FLY2, bare: 1, pal: { B: '#ff9a3c', b: '#e0602c', W: '#ffe08a', k: '#241820' }, vars: [{}, { B: '#4cb4ff', b: '#2468d8', W: '#c8f0ff' }, { B: '#ffffff', b: '#e8d8f0', W: '#ffd84c' }, { B: '#ff78b4', b: '#c83c88', W: '#ffd8ec' }], mode: 'fly', count: 3, sp: 34, fps: 7, y: () => [GY0 - 60, GY1 - 30], day: 1, note: 2100, near: 1 };
+// ── 초원의 작은 식구들 ──
+Object.assign(CRIT, {
+  guinea: { art: ['.......oh./.......bbw/.......br./..kkkkkb../.kwkkwkk../kkkwkkkk../kkwkkwk.../.kkkkk..../...l.l....', '........oh/.......bbw/.......br./..kkkkkb../.kkwkkwk../kwkkkkwk../kkkwkkk.../.kwkkk..../..l...l...'], pal: { k: '#4c5468', w: '#f0f4fc', b: '#4c9cdc', r: '#e8443c', o: '#d88c3c', h: '#d88c3c', l: '#a87848' }, mode: 'walk', n: 4, gap: 34, spread: 12, sp: 26, fps: 5, y: () => [GY0 + 20, GY1 - 6], note: 900, fx: 'feather' },
+  hare: { art: ['....t..t../....t.tp../....t.tp../....tttt../....tttet./..ttttttw./.tttttt.../wttttttt../.tt..t.t..', '...t..t.../...tp.tp../....tttt../....tttet./...tttttw./.ttttttt../wttttttt../tt.....tt.'], pal: { t: '#b88c5c', p: '#f0b8a8', e: '#241820', w: '#fff4e4' }, mode: 'walk', count: 2, sp: 62, fps: 5, hop: 9, jump: 14, stop: .6, y: () => [GY0 + 10, GY1], note: 1500 },
+  fennec: { art: ['.........f...f../.........fp..fp./.........fffffff/.ff......ffeffew/fffw.....fffffwk/fff.fffffffwww../.ffffffffffww.../..ffffffffff..../...ffffffff...../...f.f..f.f...../...k.k..k.k.....', '.........f...f../.........fp..fp./.........fffffff/ff.......ffeffew/ffff.....fffffwk/wffffffffffwww../..fffffffffww.../..ffffffffff..../...ffffffff...../..f..f..f..f..../..k..k..k..k....'], pal: { f: '#e8a45c', p: '#ffd0c0', e: '#241820', w: '#fff4e0', k: '#4c3024' }, mode: 'walk', sp: 44, fps: 7, y: () => [GY0 + 6, GY1 - 20], note: 1300 },
+  hedgehog: { art: ['..ssss...../.sSsSsss.../sSsSsSssff./SsSsSsSffef/sSsSsSsffffk/.ffffffff../..k.k.k.k..', '..ssss...../.sSsSsss.../sSsSsSssff./SsSsSsSffef/sSsSsSsffffk/.ffffffff../.k.k.k.k...'], pal: { s: '#6c5444', S: '#a88c70', f: '#f0d0a0', e: '#241820', k: '#3c2820' }, mode: 'walk', sp: 13, fps: 5, y: () => [GY0 + 50, GY1 + 8], note: 1700 },
+  agama: { art: ['..........oo./bb......booeo/..bbbbbbbooo./...b.b..b.b..', '..........oo./.b......booeo/b.bbbbbbbooo./..b...bb...b.'], pal: { b: '#3c80d0', o: '#ff8448', e: '#241820' }, mode: 'walk', count: 2, sp: 50, fps: 10, stop: 1, y: () => [GY0 + 20, GY1 + 6], note: 1900 },
+  dung: { art: ['....dddd/.kk.dDdd/kkkkdddd/kkkkddDd/k.k..dd.', '....dddd/.kk.dddd/kkkkddDd/kkkkDddd/.k.k.dd.'], pal: { d: '#8c6038', D: '#c89458', k: '#2c2c48' }, mode: 'walk', sp: 9, fps: 4, stop: .1, y: () => [GY1 - 30, GY1 + 12], note: 700 },
+  hopper: { art: ['.......a.a/.gg...ggg./g.ggggggeg/gggGGggg../.g.g..g.g.'], pal: { g: '#84b83c', G: '#5c8c2c', a: '#5c8c2c', e: '#241820' }, mode: 'walk', count: 2, sp: 36, hop: 4, jump: 26, stop: .9, y: () => [GY0 + 40, GY1 + 10], note: 2500 },
+  dragonfly: { art: ['....ww.ww../.....www.../ccccccccCe./.....www...', '.........../....wwwww../ccccccccCe./...........'], bare: 1, pal: { w: '#f0fcff', c: '#e8503c', C: '#ff8c5c', e: '#241820' }, mode: 'fly', sp: 95, fps: 16, y: () => [scene.lake.y - 30, GY0 + 30], day: 1, note: 2400 },
+});
+// ── 멀리 지평선 쪽을 느릿느릿 걷는 무리: 풍경이 넓고 북적여 보인다 ──
+const HERD = { zebra: [.2, 5, 34], elephant: [.19, 3, 74], giraffe: [.19, 3, 58] };
+const HAZE = c => { const f = s => c >> s & 255; return (255 << 24 | Math.round(f(16) * .68 + 150 * .32) << 16 | Math.round(f(8) * .68 + 186 * .32) << 8 | Math.round(f(0) * .68 + 184 * .32)) >>> 0; };
+const farBody = (n, k) => { const A = getBody(n, k, null, 'far'); if (!A.far) { A.far = 1; for (let i = 0; i < A.d.length; i++) if (A.d[i]) A.d[i] = HAZE(A.d[i]); } return A; };
+let herds = null;
+function herdUpd(dt) {
+  if (!herds) herds = ['zebra', 'elephant', 'giraffe'].map((n, i) => ({ n, x: W * [.36, .8, .6][i], dir: i % 2 ? -1 : 1, y: HZ + [13, 8, 10][i], stop: i * 3, wait: 0, m: Array.from({ length: HERD[n][1] }, (_, j) => ({ o: j * HERD[n][2] * rand(.8, 1.15), dy: rand(-2, 3), ph: rand(0, 60), k: j && j % 3 === 2 ? .72 : 1 })) }));
+  for (const h of herds) { if (h.stop > 0) { h.stop -= dt; continue; } h.x += h.dir * 5 * dt; if (Math.random() < dt * .05) h.stop = rand(4, 12); const L = HERD[h.n][1] * HERD[h.n][2] + 60; if (h.dir > 0 ? h.x > W + L : h.x < -L) { h.dir *= -1; h.x = h.dir > 0 ? -20 : W + 20; } }
+}
+const updHerd = update; update = function (dt, t) { updHerd(dt, t); herdUpd(dt); };
+function drawHerds(t) { for (const h of herds ?? []) for (const m of h.m) { const x = h.x - h.dir * m.o; if (x < -50 || x > W + 50) continue; const graze = h.stop > 0 && Math.sin(t * .3 + m.ph) > .2 && h.n !== 'elephant'; walker(m, farBody(h.n, HERD[h.n][0] * m.k), { x, y: h.y + m.dy, dir: h.dir, dist: h.x * h.dir + m.ph, mv: h.stop > 0 ? 0 : 1, nod: graze ? 1 : 0 }); } }
+// ── 독수리: 날개를 활짝 펴고 바람을 타다가 가끔 힘차게 친다 ──
+const EAGLE = { w: 112, h: 92, ax: 56, ay: 46 };
+const eagleFrame = lazyOne(() => {
+  const N = native('eagle'), G = thin32(grow2(grow2(N)), 4), F = {};
+  return (f, tilt) => F[f + '_' + tilt] ??= (() => {
+    const A = art(EAGLE.w, EAGLE.h), cx = EAGLE.ax, cy = EAGLE.ay, L = 42 * (1 - .22 * Math.abs(f - .15)), C = ['#241610', '#38241a', '#523424', '#6e4a32', '#8c6444'];
+    // 부채꼴 흰 꼬리
+    A.poly([[cx - 4, cy + 7], [cx - 9, cy + 19], [cx - 5, cy + 21], [cx, cy + 22], [cx + 5, cy + 21], [cx + 8, cy + 18], [cx + 4, cy + 7]], (x, y) => (x - cx + 40) % 4 === 0 && y > cy + 11 ? '#b8b0a4' : y > cy + 19 ? '#d8d0c4' : '#fbf6ea');
+    for (const s of [-1, 1]) {
+      const X = v => cx + s * v, yw = cy - 3 - L * (.13 + .3 * f), yt = cy - 2 - L * (.05 + .62 * f), hand = Math.atan2(yt - yw, L * .5);
+      // 끝의 긴 칼깃 여섯 장: 손가락처럼 벌어진다
+      for (let i = 5; i >= 0; i--) { const u = i / 5, bx = L * (.74 - u * .17), by = lerp(yt, yw, .42 + u * .3) + u * 5, a = hand * .8 + u * 1.15 - .12, n = L * (.4 - u * .1), ex = bx + Math.cos(a) * n, ey = by + Math.sin(a) * n, px = -Math.sin(a) * 2, py = Math.cos(a) * 2; A.poly([[X(bx - 3), by - 1], [X(bx + px * -.6), by - py * .6], [X(ex), ey], [X(ex + px * .9), ey + py * .9], [X(bx + px * 1.5), by + py * 1.5]], i % 2 ? C[0] : C[1]); }
+      // 안쪽 날개: 앞은 밝은 덮깃, 뒤는 어두운 날개깃
+      const top = [[2, cy - 4], [L * .2, lerp(cy - 4, yw, .62)], [L * .42, yw], [L * .62, lerp(yw, yt, .35)], [L * .82, lerp(yw, yt, .72)]], lead = v => { for (let i = 0; i < 4; i++) if (v <= top[i + 1][0]) return lerp(top[i][1], top[i + 1][1], (v - top[i][0]) / (top[i + 1][0] - top[i][0])); return top[4][1]; };
+      for (let v = 1; v < L * .8; v += .5) { const y0 = lead(Math.max(2, v)), ch = 14 - Math.pow(v / L, 2) * 9 + (Math.floor(v) % 5 < 2 ? 1 : -.4); for (let k = 0; k <= ch; k++) { const q = k / ch; A.put(X(v), y0 + k, q < .1 ? C[4] : q < .34 ? (Math.floor(v + k * 1.5) % 5 === 0 ? C[2] : C[3]) : q < .52 ? (Math.floor(v) % 4 === 0 ? C[1] : C[2]) : Math.floor(v) % 5 === 0 ? C[0] : C[1]); } }
+    }
+    // 몸통과 접은 발
+    A.poly([[cx - 6, cy - 5], [cx - 7, cy + 2], [cx - 5, cy + 9], [cx, cy + 13], [cx + 5, cy + 9], [cx + 7, cy + 2], [cx + 6, cy - 5]], (x, y) => ramp(C, .72 - (x - cx) * .035 - (y - cy) * .025 + (grain(x, y >> 1) - .5) * .4));
+    for (const q of [-3, 2]) { A.rect(cx + q, cy + 10, 2, 3, '#f0b030'); A.put(cx + q - 1, cy + 13, '#d88c1c'); A.put(cx + q + 2, cy + 13, '#d88c1c'); }
+    // 머리는 받은 그림 그대로
+    const P = plane(EAGLE.w, EAGLE.h); for (let i = 0; i < A.g.length; i++) if (A.g[i]) P.d[i] = rgb32(A.g[i]);
+    for (let y = 0; y < 17; y++) for (let x = 0; x < 16; x++) { const nx = 17 + (x + .5) * 1.18, ny = (y + .5) * 1.18; if (ny > 17 + (nx > 27 ? -4 : 0)) continue; const c = at(G, Math.floor(nx * 4), Math.floor(ny * 4)); if (c && !(ny > 12 && lum32(c) < 90)) P.d[(cy - 15 + y) * EAGLE.w + cx - 6 + x] = c; }
+    return toCv(ink32(tilt ? turn(P, tilt * .14, cx, cy) : P));
+  })();
+});
+Vulture.prototype.render = function (t) {
+  if (this.mode === 'eat') { shadow(this.x, this.y + 14, 24); walker(this, getBody('eagle'), { x: this.x, y: this.y + 14, dir: this.dir, nod: .6 + Math.sin(t * 9) * .4 }); return; }
+  const c = (t * .16 + this.ph) % 1, beat = this.mode !== 'circle' || this.pa < .98 || c < .24, seq = [.2, .55, .95, .6, .1, -.35, -.5, -.15], f = this.mode === 'dive' ? .75 : beat ? seq[Math.floor(t * 9 + this.ph) % 8] : [.2, .28][Math.floor(t * .8 + this.ph) % 2], tilt = this.mode === 'dive' ? 2 : beat ? 0 : Math.round(Math.sin(t * .5 + this.ph));
+  put(this, { x0: 34, x1: 34, pad: 14, ay: EAGLE.ay + 14, top: 40 }, eagleFrame()(f, tilt), this.x, this.y, this.dir, EAGLE.ax, EAGLE.ay);
+};
 
 const meatDraw = drawMeat;
 drawMeat = function (m, t) { shadow(m.x, m.ly + 5, 26); sprite(m, () => meatDraw(m, t), m.x, m.y, 72, 999, Math.round(m.amt * 6)); };
@@ -1663,6 +1768,7 @@ render = function (t) {
   if (!layerS.img || layerS.img.width !== cv.width || !layerBack || Math.abs(night - layerNight) > .05) { layerNight = night; layerBack = layerS.img = paintSavanna(); }
   ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0); ctx.setTransform(S, 0, 0, S, 0, -TOP * S);
   for (const c of clouds) drawCloud(c);
+  drawHerds(t);
   for (const w of swimmers) stage(w, () => w.render(t));
   const fly = f => f.pa <= .98; for (const f of flamingos) if (!fly(f)) stage(f, () => f.render(t));
   for (const b of birds) { const X = sx(b.x), Y = sy(b.y), f = Math.round(Math.sin(t * 9 + b.ph) * 2), c = night > .5 ? '#9fb0d8' : '#28344c'; onPix(() => { dot(X, Y, 2, 1, c); dot(X - 2, Y - (f > 0 ? 1 : 0), 2, 1, c); dot(X + 2, Y - (f > 0 ? 1 : 0), 2, 1, c); dot(X - 4, Y - f, 2, 1, c); dot(X + 4, Y - f, 2, 1, c); }); }
@@ -1670,7 +1776,8 @@ render = function (t) {
   for (const b of beasts) items.push([b.y, () => stage(b, () => b.render(t))]);
   for (const m of meats) items.push([m.ly - 1, () => { ctx.globalAlpha = foodFade(m.age); drawMeat(m, t); ctx.globalAlpha = 1; }]);
   for (const v of vultures) if (v.mode === 'eat') items.push([v.y + 8, () => stage(v, () => v.render(t))]);
-  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1]();
+  for (const c of crits(false)) items.push([c.y, () => c.render(t)]);
+  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1](); for (const c of crits(true)) c.render(t);
   for (const f of flamingos) if (fly(f)) stage(f, () => f.render(t));
   for (const v of vultures) if (v.mode !== 'eat') stage(v, () => v.render(t));
   drawGrass(t);
