@@ -46,8 +46,8 @@ const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 let seed = 1; const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-let W = 1000, H = 600, S = 1, DPR = 1, scene = null, T = 0, night = 0;
-const sandY = x => 512 + Math.sin(x * 0.011) * 9 + Math.sin(x * 0.029 + 1) * 4;
+let W = 1500, H = 900, S = 1, DPR = 1, scene = null, T = 0, night = 0;
+const sandY = x => 812 + Math.sin(x * 0.011) * 9 + Math.sin(x * 0.029 + 1) * 4;
 
 // ───────── 그리기 도구 ─────────
 function fillPath(color, fn) { ctx.beginPath(); fn(); ctx.fillStyle = color; ctx.fill(); }
@@ -413,15 +413,15 @@ class Fish extends Critter {
   constructor(kind) {
     const k = FISH[kind];
     super({ kind, draw: k.draw, sc: rand(...k.sz), speed: k.sp * rand(0.85, 1.15), box: k.box, puff: 0 });
-    this.x = rand(100, W - 100); this.y = rand(180, 430); this.retarget = 0;
+    this.x = rand(100, W - 100); this.y = rand(279, 666); this.retarget = 0;
   }
   pickTarget() {
     const an = scene.anemone;
-    if (this.kind === 'clown') return { x: clamp(an.x + rand(-260, 260), 60, W - 60), y: rand(250, 440) };
+    if (this.kind === 'clown') return { x: clamp(an.x + rand(-260, 260), 60, W - 60), y: rand(388, 682) };
     if (this.kind === 'chromis') return { x: school.x + rand(-70, 70), y: school.y + rand(-40, 40) };
-    if (this.kind === 'puffer') return { x: rand(80, W - 80), y: rand(300, 450) };
-    if (Math.random() < 0.15) { this.away = true; return { x: Math.random() < 0.5 ? -120 : W + 120, y: rand(120, 400) }; }
-    return { x: rand(80, W - 80), y: rand(120, 420) };
+    if (this.kind === 'puffer') return { x: rand(80, W - 80), y: rand(465, 698) };
+    if (Math.random() < 0.15) { this.away = true; return { x: Math.random() < 0.5 ? -120 : W + 120, y: rand(186, 620) }; }
+    return { x: rand(80, W - 80), y: rand(186, 651) };
   }
   update(dt, t) {
     this.blinkUpd(dt); this.act = Math.max(0, this.act - dt);
@@ -447,7 +447,7 @@ class Fish extends Critter {
     }
     if (this.spin > 0) { this.spin -= dt; this.rot = (1 - this.spin / 0.7) * TAU; if (this.spin <= 0) this.rot = 0; }
     this.swimTo(this.tgt.x, this.tgt.y, sp * (this.puff > 0.5 ? 0.3 : 1), 1.8, dt);
-    if (!this.away) this.y = clamp(this.y, 70, 470);
+    if (!this.away) this.y = clamp(this.y, 108, 728);
     this.ph += dt * (6 + Math.hypot(this.vx, this.vy) * 0.08);
     this.mouth = food && best < 60 ? 0.5 + Math.sin(t * 16) * 0.5 : Math.max(0, this.mouth - dt * 3);
     if (food && best < 18) { eatFood(food); this.mouth = 1; if (Math.random() < 0.4) spawn('heart', this.x, this.y - 20, { r: 6, vy: -20, max: 1.2 }); }
@@ -462,11 +462,11 @@ class Fish extends Critter {
   tap() {
     this.act = 1.2;
     if (this.kind === 'clown') { this.spin = 0.7; burst('heart', this.x, this.y - 20, 5, 70, { r: 7 }); }
-    else if (this.kind === 'blueTang') { this.dash = 1.2; this.tgt = { x: clamp(this.x + this.face * rand(200, 320), 60, W - 60), y: clamp(this.y + rand(-90, 90), 100, 440) }; this.vx = this.face * 260; burst('star', this.x, this.y, 6, 80, { r: 7 }); }
+    else if (this.kind === 'blueTang') { this.dash = 1.2; this.tgt = { x: clamp(this.x + this.face * rand(200, 320), 60, W - 60), y: clamp(this.y + rand(-90, 90), 155, 682) }; this.vx = this.face * 260; burst('star', this.x, this.y, 6, 80, { r: 7 }); }
     else if (this.kind === 'yellowTang') { this.spin = 0.7; for (let i = 0; i < 10; i++) bubbleAt(this.x + rand(-20, 20), this.y + rand(-20, 20), rand(3, 8)); }
-    else if (this.kind === 'chromis') { school.scatter = 1.6; for (const f of fishes) if (f.kind === 'chromis') { const a = Math.atan2(f.y - this.y, f.x - this.x) + rand(-0.5, 0.5); f.tgt = { x: f.x + Math.cos(a) * 200, y: clamp(f.y + Math.sin(a) * 140, 80, 460) }; f.retarget = 1.6; } spawn('ring', this.x, this.y, { r: 10, max: 0.8 }); }
+    else if (this.kind === 'chromis') { school.scatter = 1.6; for (const f of fishes) if (f.kind === 'chromis') { const a = Math.atan2(f.y - this.y, f.x - this.x) + rand(-0.5, 0.5); f.tgt = { x: f.x + Math.cos(a) * 200, y: clamp(f.y + Math.sin(a) * 140, 124, 713) }; f.retarget = 1.6; } spawn('ring', this.x, this.y, { r: 10, max: 0.8 }); }
     else if (this.kind === 'angel') { this.spin = 0.7; burst('heart', this.x, this.y - 30, 5, 70, { r: 7 }); }
-    else if (this.kind === 'lionfish') { this.dash = 1.0; this.tgt = { x: clamp(this.x + this.face * rand(160, 260), 60, W - 60), y: clamp(this.y + rand(-70, 70), 100, 440) }; this.vx = this.face * 220; spawn('ring', this.x, this.y, { r: 24, max: 0.7 }); burst('star', this.x, this.y - 10, 6, 90, { r: 6, c: '#ff9a7a' }); }
+    else if (this.kind === 'lionfish') { this.dash = 1.0; this.tgt = { x: clamp(this.x + this.face * rand(160, 260), 60, W - 60), y: clamp(this.y + rand(-70, 70), 155, 682) }; this.vx = this.face * 220; spawn('ring', this.x, this.y, { r: 24, max: 0.7 }); burst('star', this.x, this.y - 10, 6, 90, { r: 6, c: '#ff9a7a' }); }
     else if (this.kind === 'mola') { this.spin = 0.7; for (let i = 0; i < 8; i++) bubbleAt(this.x + rand(-40, 40), this.y + rand(-30, 30), rand(3, 8)); burst('note', this.x, this.y - 50, 2, 40, { r: 8, max: 1.4 }); }
     else if (this.kind === 'puffer') { this.puffT = 3.5; spawn('ring', this.x, this.y, { r: 30, max: 0.7 }); burst('star', this.x, this.y, 5, 90, { r: 6, max: 0.8 }); }
   }
@@ -510,13 +510,13 @@ function drawShark(s, t) {
 class Shark extends Critter {
   constructor(hammer) {
     super({ hammer, roamer: true, sc: hammer ? 0.7 : 0.85, box: [10, 0, 250, 90], col: hammer ? '#4f8fd6' : undefined, col2: hammer ? '#3c75bb' : undefined });
-    this.x = hammer ? W + 300 : -300; this.y = rand(160, 300); this.wait = hammer ? rand(10, 25) : 3;
+    this.x = hammer ? W + 300 : -300; this.y = rand(248, 465); this.wait = hammer ? rand(10, 25) : 3;
   }
   get active() { return !(this.wait > 0) && this.onStage && this.x > -150 && this.x < W + 150; }
   update(dt, t) {
     this.blinkUpd(dt); this.ph += dt * 3.2; this.chomp = Math.max(0, (this.chomp ?? 0) - dt);
     this.mouth = this.chomp > 0 ? Math.max(0, Math.sin(this.chomp * 12)) : 0;
-    this.roam(dt, { y0: 140, y1: 330, sp: this.chomp > 0 ? 190 : (this.hammer ? 65 : 75), pAway: 0.4, off: 320, k: 0.6, near: 50 });
+    this.roam(dt, { y0: 217, y1: 512, sp: this.chomp > 0 ? 190 : (this.hammer ? 65 : 75), pAway: 0.4, off: 320, k: 0.6, near: 50 });
     this.rot = clamp(this.vy / 400, -0.15, 0.15);
   }
   tap() {
@@ -547,7 +547,7 @@ function drawWhale(s, t) {
 }
 class Whale extends Critter {
   constructor() { super({ sc: 0.9, box: [0, 0, 420, 120] }); this.reset(6); }
-  reset(w) { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -450 : W + 450; this.y = rand(150, 230); this.wait = w ?? rand(25, 60); }
+  reset(w) { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -450 : W + 450; this.y = rand(232, 356); this.wait = w ?? rand(25, 60); }
   update(dt, t) {
     this.blinkUpd(dt); if (this.wait > 0) { this.wait -= dt; return; }
     this.ph += dt * 1.4; this.x += this.dir * 32 * dt; this.y += Math.sin(t * 0.3) * 4 * dt;
@@ -585,7 +585,7 @@ class Dolphin extends Critter {
       if (this.jump <= 0) { this.rot = 0; this.y = this.jy; }
       return;
     }
-    this.roam(dt, { y0: 120, y1: 330, sp: 110, pAway: 0.4, off: 260, k: 1 });
+    this.roam(dt, { y0: 186, y1: 512, sp: 110, pAway: 0.4, off: 260, k: 1 });
     this.rot = clamp(this.vy / 300, -0.3, 0.3);
     if (Math.random() < dt * 0.15 && this.x > 0 && this.x < W) burst('note', this.x + this.face * 60, this.y - 30, 1, 30, { r: 8, max: 1.4 });
   }
@@ -622,7 +622,7 @@ class Turtle extends Critter {
     if (this.hideT > 0) { this.vx *= 0.95; this.vy = 15; this.x += this.vx * dt; this.y = Math.min(this.y + this.vy * dt, 440); if (this.hideT < 0.1) { this.act = 1.5; burst('star', this.x, this.y - 30, 6, 80, { r: 7 }); } return; }
     let [food, best] = this.near(null, 300);
     if (food) { this.swimTo(food.x, food.y, 70, 1, dt); if (best < 30) { eatFood(food); this.mouth = 1; } }
-    else this.roam(dt, { y0: 150, y1: 400, sp: 45, pAway: 0.3, off: 200, k: 0.7 });
+    else this.roam(dt, { y0: 232, y1: 620, sp: 45, pAway: 0.3, off: 200, k: 0.7 });
     this.mouth = Math.max(0, this.mouth - dt * 2);
     this.ph += dt * (food ? 3.4 : 2.2); this.rot = clamp(this.vy / 200, -0.25, 0.25);
     if (Math.random() < dt * 0.08) bubbleAt(this.x + this.face * 70, this.y - 10);
@@ -651,7 +651,7 @@ class Manta extends Critter {
   update(dt, t) {
     this.blinkUpd(dt); this.ph += dt * 2.2;
     if (this.flip > 0) { this.flip -= dt; const k = 1 - this.flip / 1.6; this.rot = -ease(k) * TAU; this.x += this.face * 60 * dt; this.y -= Math.sin(k * TAU) * 60 * dt; if (Math.random() < dt * 25) bubbleAt(this.x + rand(-40, 40), this.y + rand(-40, 40), rand(3, 6)); if (this.flip <= 0) this.rot = 0; return; }
-    this.roam(dt, { y0: 80, y1: 230, sp: 70, pAway: 0.35, off: 220, k: 0.5, near: 40 });
+    this.roam(dt, { y0: 124, y1: 356, sp: 70, pAway: 0.35, off: 220, k: 0.5, near: 40 });
     this.rot = clamp(this.vy / 300, -0.2, 0.2);
   }
   tap() { this.flip = 1.6; spawn('ring', this.x, this.y, { r: 30, max: 0.8 }); burst('heart', this.x, this.y - 40, 4, 60, { r: 7 }); }
@@ -679,7 +679,7 @@ function drawJelly(j, t) {
   smile(0, -8, 4); cheek(-19, -8, 4); cheek(19, -8, 4);
 }
 class Jelly extends Critter {
-  constructor(col, col2) { super({ col, col2, sc: rand(0.75, 1), box: [0, 10, 80, 100], draw: drawJelly, glow: 0 }); this.x = rand(60, W - 60); this.y = rand(100, 380); this.drift = rand(-12, 12); }
+  constructor(col, col2) { super({ col, col2, sc: rand(0.75, 1), box: [0, 10, 80, 100], draw: drawJelly, glow: 0 }); this.x = rand(60, W - 60); this.y = rand(155, 589); this.drift = rand(-12, 12); }
   update(dt) {
     this.ph += dt * (this.act > 0 ? 6 : 1.7); this.act = Math.max(0, this.act - dt); this.glow = Math.max(0, this.glow - dt * 0.6);
     const c = Math.max(0, Math.sin(this.ph));
@@ -1060,11 +1060,11 @@ function drawSquid(s, t) {
   cheek(30, 10, 5.5); smile(38, 7, 4);
 }
 class Squid extends Critter {
-  constructor() { super({ sc: 0.9, box: [-20, 0, 220, 70], draw: drawSquid, roamer: true }); this.x = -300; this.y = rand(160, 320); this.wait = rand(3, 10); }
+  constructor() { super({ sc: 0.9, box: [-20, 0, 220, 70], draw: drawSquid, roamer: true }); this.x = -300; this.y = rand(248, 496); this.wait = rand(3, 10); }
   update(dt, t) {
     this.blinkUpd(dt); this.act = Math.max(0, this.act - dt); this.ph += dt * (this.act > 0 ? 9 : 3.2);
     const jet = Math.max(0, Math.sin(this.ph));
-    this.roam(dt, { y0: 110, y1: 380, sp: (this.act > 0 ? 190 : 38) + jet * 70, pAway: 0.3, off: 240, k: 1.6, near: 40 });
+    this.roam(dt, { y0: 170, y1: 589, sp: (this.act > 0 ? 190 : 38) + jet * 70, pAway: 0.3, off: 240, k: 1.6, near: 40 });
     this.rot = clamp(this.vy / 260, -0.3, 0.3);
     if (jet > 0.9 && Math.random() < dt * 8) bubbleAt(this.x - this.face * 60, this.y + rand(-10, 10), rand(2, 5));
   }
@@ -1097,7 +1097,7 @@ class Orca extends Dolphin {
 // ───────── 정어리 떼 (반짝이며 한 무리가 지나감) ─────────
 class Sardines extends Critter {
   constructor() { super({ sc: 1, box: [0, 0, 230, 130] }); this.fs = Array.from({ length: 18 }, () => ({ ox: rand(-95, 95), oy: rand(-48, 48), ph: rand(0, 9), s: rand(0.85, 1.15) })); this.run = false; this.wait = rand(2, 8); this.scat = 0; this.dir = 1; }
-  start() { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -280 : W + 280; this.y0 = this.y = rand(140, 360); this.run = true; }
+  start() { this.dir = Math.random() < 0.5 ? 1 : -1; this.face = this.dir; this.x = this.dir > 0 ? -280 : W + 280; this.y0 = this.y = rand(217, 558); this.run = true; }
   update(dt, t) {
     this.scat = Math.max(0, this.scat - dt);
     if (!this.run) { this.wait -= dt; if (this.wait <= 0) this.start(); return; }
@@ -1285,9 +1285,9 @@ function init() {
   stars = [new Star(0.31, 46, '#ff7f6e'), new Star(0.76, 50, '#ffc94d')];
   initStage();
 }
-const allUpdaters = () => [...fishes, shark, hammer, whale, dolphin, orca, squid, sardines, turtle, manta, ...jellies, octo, crab, hermit, ...seahorses, moray, eels, clam, ...stars];
+const allUpdaters = () => [...fishes, shark, hammer, whale, dolphin, orca, squid, sardines, turtle, manta, ...jellies, octo, crab, hermit, ...seahorses, moray, eels, clam, ...stars, ...crawlers];
 // 누를 때 위에 그려진 것부터 확인 (무대 위에 있는 것만)
-const tapOrder = () => [...stars, clam, hermit, crab, ...fishes.slice().reverse(), ...jellies, ...seahorses, octo, eels, moray, squid, turtle, dolphin, orca, shark, hammer, manta, sardines, whale].filter(c => c.onStage && c.pa > 0.5);
+const tapOrder = () => [...stars, ...crawlers, clam, hermit, crab, ...fishes.slice().reverse(), ...jellies, ...seahorses, octo, eels, moray, squid, turtle, dolphin, orca, shark, hammer, manta, sardines, whale].filter(c => c.onStage && c.pa > 0.5);
 
 // ───────── 출연 관리: 한 번에 적은 수만 보이고, 시간이 지나면 다른 생물과 교대한다 ─────────
 const STAGE_MAX = 11;   // 동시에 보이는 '자리' 수 (큰 생물은 2자리). 해파리·크로미스 떼는 항상 보이는 고정 멤버
@@ -1309,11 +1309,11 @@ function enterStage(c, quiet) {
   c.pa = quiet || offscreenStart ? 1 : 0;
   if (c instanceof Fish) {
     c.wait = 0; c.away = false; c.tgt = null; c.retarget = 0; c.vx = c.vy = 0;
-    if (c.kind === 'chromis') { c.x = school.x + rand(-60, 60); c.y = school.y + rand(-30, 30); } else { c.x = rand(120, W - 120); c.y = rand(150, 400); }
+    if (c.kind === 'chromis') { c.x = school.x + rand(-60, 60); c.y = school.y + rand(-30, 30); } else { c.x = rand(120, W - 120); c.y = rand(232, 620); }
   } else if (c instanceof Whale) c.reset(0);
   else if (c instanceof Sardines) { c.wait = 0; c.run = false; }
-  else if (c.roamer) { c.wait = 0; c.away = false; c.tgt = null; c.vx = c.vy = 0; const side = Math.random() < 0.5 ? -1 : 1; const far = (c.half ?? 200) + 60; c.x = side < 0 ? -far : W + far; c.y = rand(150, 320); }
-  else if (c instanceof Jelly) { c.x = rand(80, W - 80); c.y = rand(120, 360); }
+  else if (c.roamer) { c.wait = 0; c.away = false; c.tgt = null; c.vx = c.vy = 0; const side = Math.random() < 0.5 ? -1 : 1; const far = (c.half ?? 200) + 60; c.x = side < 0 ? -far : W + far; c.y = rand(232, 496); }
+  else if (c instanceof Jelly) { c.x = rand(80, W - 80); c.y = rand(186, 558); }
   if (!quiet && !offscreenStart && c.ek !== 'sand') { c.eSide = Math.random() < 0.5 ? -1 : 1; c.face = -c.eSide; }   // 옆에서 헤엄쳐 들어온다
   if (!quiet && c.ek === 'sand') { const p = cpos(c); for (let i = 0; i < 6; i++) bubbleAt(p.x + rand(-26, 26), p.y + rand(-10, 6), rand(3, 8)); }
 }
@@ -1367,7 +1367,7 @@ function dayLevel() {
 // ───────── 업데이트와 그리기 ─────────
 function update(dt, t) {
   school.t -= dt; school.scatter = Math.max(0, school.scatter - dt);
-  if (school.t <= 0) { school.x = rand(150, W - 150); school.y = rand(130, 330); school.t = rand(6, 12); }
+  if (school.t <= 0) { school.x = rand(150, W - 150); school.y = rand(202, 512); school.t = rand(6, 12); }
   anemoneShy += (((shark.active && Math.abs(shark.x - scene.anemone.x) < 260) ? 1 : 0) - anemoneShy) * Math.min(1, dt * 3);
   stageTick(dt);
   for (const c of allUpdaters()) {
@@ -1408,7 +1408,7 @@ function render(t) {
   for (const s of [shark, hammer]) if (!(s.wait > 0)) stage(s, () => { s.draw = drawShark; s.render(t); });
   for (const f of fishes) if (vis(f)) drawShadow(f.x, f.y, 24 * f.sc);
   for (const c of [turtle, dolphin, orca]) if (!(c.wait > 0) && vis(c)) drawShadow(c.x, c.y, 60);
-  for (const b of scene.mid) drawBlade(b, t);
+  drawWeeds(scene.mid, 0, t);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerFront, 0, 0);
   ctx.setTransform(S, 0, 0, S, 0, 0);
   stage(moray, () => moray.draw(t));
@@ -1420,7 +1420,7 @@ function render(t) {
   if (!(dolphin.wait > 0)) stage(dolphin, () => dolphin.render(t));
   if (!(orca.wait > 0)) stage(orca, () => orca.render(t));
   stage(crab, () => crab.render(t));
-  stage(clam, () => clam.draw(t)); for (const s of stars) stage(s, () => s.draw());
+  stage(clam, () => clam.draw(t)); for (const s of stars) stage(s, () => s.draw()); for (const c of crawlers) stage(c, () => c.render(t));
   stage(hermit, () => hermit.render(t));
   stage(sardines, () => sardines.render(t));
   for (const p of foods) { ctx.globalAlpha = foodFade(p.life); stamp(pellet, p.x, p.y); }
@@ -1429,7 +1429,7 @@ function render(t) {
   for (const f of fishes) if (!(f.wait > 0)) stage(f, () => f.render(t));
   if (!(squid.wait > 0)) stage(squid, () => squid.render(t));
   for (const j of jellies) stage(j, () => j.render(t));
-  for (const b of scene.front) drawBlade(b, t);
+  drawWeeds(scene.front, 1, t);
   // 밤: 전체를 어둡게, 해파리는 빛나게
   if (night > 0.01) {
     ctx.fillStyle = `rgba(8,20,58,${0.55 * night})`; ctx.fillRect(0, 0, W, H);
@@ -1446,8 +1446,37 @@ function render(t) {
   for (const p of P) if (p.type !== 'ink') drawParticle(p);
 }
 
+// 사용자가 준 동물 그림에서 뽑은 도트 (sheet-extract.mjs 가 만든다)
+const SHEET = {
+clown: { p: '090403 f7f4f4 fb700e 6f6d7c 872408 e8ae9a 3e3b41 c06047 cac6d6 fbeab8 ea500a 42190c e6aa53 b78c8a 8a4e39 c93c09 f88730 b1a9b7', r: '....................00000................../...................0004f000b.............../..................000fb42cc00............../..................004ffffg99b0............./..................0ffffaaf299e0............/............0000..044fffaafa2gb00........../............00f00000f22222222f40000......../...........00fffb81122222222f1117f000....../...0000....04f4421112222222f111f222200...../..000000...04b42g111222222f111422gg2200..../.00002200be004222g11122222511b2222222200.../.0002222f00ha2222g1112222a814f22222222200../00ba2222a51122222g1119222d114222222222220../00ba2222a51122222g111122fd1e42222f062222b0./00ba2222a51122222g100b2a711422222001022220./00baa222a5112222a50000ba711422222000022220./00baaaaaf511aaaaa80b2240e114222220000222220/004a222afd88aaaaa80b222ae11b222222002222220/000aaaaafd88aaaaa80b222aa81ba2222222222afa0/.000aaaa4638aaaaa80bf22afh1d42222222222cg00/.0000ff00000fffffh0bfa2afd8842a22222222af0./..000000..0f4bfffhh00affafh844aaa222aaaf0b./..........04f44f7hh3bb4aaaf88efaaaaaa440b../..........004ff4b6hh7ffaaaf788dffff4b0b..../..........b0044b00334fffffff78hdebbb00...../...........b000b..b00b4fffffb666b0b0......./....................b0fffaa4b0000........../.....................04faa4440............./.....................00b4b040............../......................000b00...............' },
+tang: { p: '02050e f1f1f1 0574f2 efb508 95986d 789ef7 0740c0 333324 f5dd52 3e4e80 c29710 26315d 0b51f4 facc10 718bca 0a1f58 2066f8 bab05c', r: '................0000000..................../.............0000666f6000................../............0066f622f622000................/...........0ff622f622f6222000............../..........0f22fc22fc220f2226000............/.........00f62cf226000000fffff000........../.........06cf626f00fbbbbbbbbbbbb00........./........00f2ccf00fbbbbbbb99999bbb00......../.000....0cff2f0fb9bbbbbbbbb999e9bb00......./.0ff0...066600b99bbbbbbbbbbbb99ee6900....../.0ahf0..0f6f0b9bbbbbbbbbbbbbbb9g55g600...../.0ad800770009bbbbbbb6c6bbbbbbbbcg55g600..../07ad8800000bbbbbbb6cccggbbbbbbcccggggc00.../0a33d88000bbbbbbfcccccggcbbbb6cccggggcc0.../0adddd88bfbbbbbb6ccccccccbbb0cccc00gccc00../0a3ddddd8d7bbbbb6cccccccbbbf6ccc0010gccc0../0a33333dddd7fbbbb6cc66ccbbbfcccc0000cccc0f./03dd3dd3333afbbbbfffaa7fbbb0cccc0000ccccf0./033dd333337fffbfbff06h89fff0ccccg00cccccc0./03d3aaaf00fffffffbb06cge4ff0ccccccccccccc60/0a3a900000f6cc6fbbf00ccggg00ccccccccccccc60/0ff000.70f06cccccfff06cccgc06ccccccccgh0000/.007...706f066cccccc00ccccc60cccccccccg4h0./........0f6f066ccccccf0fffccf6ccccccccc600./........0f66ff66cccccc666cccc6fcccccccf0f../.........0f6c6f666cccccccccccc66ccccc000.../.........b0fcc60066cccccccccccc6666600...../..........f0066660f66ccc663336666f000....../............00f666f00666fdddf660000......../.............000f6660000ddd40000.........../..............00ffff000fddhf0............../................0000..0fh400.............../......................0ff00................/......................000..................' },
+butter: { p: '0c0905 f3f1f0 eba503 919196 915616 f5cc5f cf9644 cac5cc 6a4734 cf8607 f8bf13 e7e0da 85716d 4c2f14 ddbc8e b6731c a58b6a e6ab28', r: '............0000000000...................../...........0f22222222400000................/..........0f22224442aaaah0000............../..........0999f4d884f222aa5g000............/..........099ffd00044d9a22a5b600.........../...00.....0f9fff00044bbaaaa211b00........../..09f0....0d999ff0441119aa29111b808......../..0aaa0...d09ffffff1111faa961111ff00......./.002aa04..40fff4ffe1111faa6111116f40......./.022aad0..40fffff411111faa611111f6640....../.022aaa0d.40df9ff411111faa611111f6hbd0...../.0222aaa0d40d2fff4111119aa611111fffeg0...../.02222aah0002af446b111eaa9e11111f485b00..../.02a222255h22244411111eaa9111111888bbf0..../.0222222aaaa2a44411111e2af111111888b160..../d0aaa222222aaf4441111bf22f111118888b1e0..../04222222222aa44441111b922f11111d888b170..../d4222990d92aa444411111922e11111dgb881b00.../04222000f992a444e1111e929f1111ddb033b1b0.../0d22d04099922444b11116hh5he111ddb000b1b00../.000..0099922444b11116eh555511ddc7031117d0./......0929992444b7b1bh75hh55e19dd8e11111780/......0922992f44777bbhe7haa5b1h88d71116fgc0/......0922229f447777bhh77555b1h88g1111bb300/......092222994477777hhh75ebbbhd8c11bbb800./......0d9aa2999477777hhh777bbbhddcbbbd00.../.......0f92222999977ehhh777777eddc7000...../.......00422aaa29f000gee777777748000......./........0000000000d8d0000022aa0000........./.......................00a2aa00............/......................00aaa400............./......................0922d0d............../......................0000d0...............' },
+yellow: { p: '080601 fbfaf9 eda602 fcdd6b 7a6a2c 443713 fdd234 a67402 fef5bf fcd554 885c05 dc9705 987a2b f7bb0b 191304 5b4818 c47f03 fde794', r: '..............0000000000.............../...........000bddd66666b00e............/.........a0dddddddddd6666600f........../.........0dd2d22b2d99333h333e0........./........022bd22266666663h88h3e0......../........0222bb66666666663388hh50......./.......0722bb66666666666633h8hhe0....../.......02bbb6666666666666693h8h3e0...../e0e....022b666666666666666639h8330...../07g0...02b6666666666666666993339990..../07dde..0gb66666666666666d99999999904.../e7ddd0fa0266666666666666d99999003990.../e7dddb0e0dd666666ggd666299999e01e390.../e7dddddgbddd6666g99bb66299999e00e990.../e7d222ddd22d2ddd793hhb6b39999000e99c0../e7ddd22dd2222222g2333h2b39999900999950./e7222222222222222799993bhh9999399999340/e722222g2222222227b999336h399999999fcfe/e72222aea222222222gb393968h9999999335e./0722bee02b22222222bggg2666h999999995e../e72g0..02gb222222222b222669h999999e0.../.000...022gg222222222222d699h933350..../.......02bbgg222222222222dd69669f0...../.......0ebb2gg222222222222222b200....../........0bb22ggaaggbbb222277700......../........e0b22220000eeb2dda000........../.........e00000e...0222d50............./..................eg22000............../...................eeee................' },
+stripe: { p: '111a2b eceff4 3699f3 99a7ba 074cb3 4f5f73 abceec 0769eb 5393dd 020409 cdd7e7 05307c 74b7ec 1e70cd 2b3a4b a5bbde 5f789d 225a90', r: '..................999990.................../.................99477799................../...............9992b4722d9................./.............999777247722790.............../...........9944b7d87747727799............../...........9b727447749990b409999.........../...........9b77774999ga4bbb618bb999......../99.........9047709bbb114bb411dbbb999......./9409.......9b709db44411bbba11b4dbdf99....../97799.....9bb9bfabbba14bbba14bbbb11899...../977799....e99b61hbbb11bbbba1bbbbb11d499..../9777790...99b461bbbb11bbba11bbbb81d44499.../97777790.90bb31abbbd11bb4a1fbbbb11d44dd9.../94777749994b4f1fbbb6184b461gbbb01ac22d7b9../9b7777745f444f1f444618444f1gbbb41ag9e2279../.9477778a6448a1f44411844411gbbb6aa903h22b9./.9777778a6ddc11f44411844d11gbbb11a999h22d9./9477777c1a8dc11fdd8118ddd11gbbb11a099gc2c99/97777773a1f8f11fdd8116dd8112bbb11139eccccc9/9777774995acfa1688811f88c111bb4111111c664h9/97777b90e90ffa1accf11688c1111db111111100b9./977799...09efaaafff11afca1111a4a1111111a99./97790.....9003faaffa116faa1111a8a1111a390../999e......974b953aaaaaaaaaaaaaaaaaaaa09..../..........9777hbeeefaaaaaaaa6ffffffee0...../..........97727d4090000000ecc6600000......./..........99722d09......e92cc6e95........../...........99999........9d2ca59............/........................9228g99............/........................9hhh90............./.........................000...............' },
+tuna: { p: '050708 edeef0 dbb211 2684e3 4f665f 98bcdd 043586 c5be5d 494e26 65788e 9a8d22 2c424a 55a7ed 1055ab c5d0e0 8a99ac 111824 9e9d4b', r: '.........................00......................./........................0gg00...................../........................0224000.................../........................0aa27h00................../.......................08aaa22200................./......................002246444d00000............./.....................0bd66000gg66666g00.........../..............000..004bgg6666666666d3dd00........./..............08000660666666dddd66666cc3g00......./.............gg2hh0666666c555555c36666d5c600....../00...........g0440666dccc55ccccc55c366665ed00...../0h00.........04bg66dcccccccccccccccccd66dded00..../0aa00.......08gg66ccccc3333333c333c3c33cdd6dd0g.../082700.....088g66ccc333333333333333cccccc336dd0b../.022700...g8gg63cc3333333333ccccc3c55cce45ccdd60../.0a22700b.0066333333333ccccccccccc55551094ecc3d0g./.08227200006d3333333ccccccccccccc955ee1000eccc330./..0h222666dd3333cccccccccceeeeee5feee11000eeee1e90/..0b277cc555555555555555e1egggge5f11111e0e111100b0/..02222455eee1111111111111gb77fggf1111111111ge11f0/.0a222h0000f5eee1111111111eg477f39e11111111e111e0./.0222700b.000b5eeee11111111eg97dd451111111111190../0022h0g...g0a8g45eeeee111111egg9ee9e11111111eb0.../022208.....ggaag0fe55eeeeee11111111fe11111ee00..../02808.......g08abgg5555eeeeeeeeeeeeeeeee55g0b...../0000..........00aah004fff5555555555e5ff9gg0......./...............0aa804g0g49999fff59994gg0........../...............0ag0.....gg008h2h90g00............./................00.......bgg22740................./.........................00a22b0................../.........................0g280g.................../..........................000.....................' },
+shark: { p: '06060a f2f1f1 d85253 969cb4 46517a 861821 b6bcd0 787887 1c2030 694957 3a0f16 be2c2e ac7483 b5a0a9 343c5c 6a769e d5d6e0 56628b', r: '...........................00000....................................../...........................0eeee000.................................../...........................08e4hhh80................................../............................0ee44hh400................................/............................00ee444hh008............................../.00..........................0eeee44ff480............................./.880.........................00eeee44hfh00...88888888888............../.8480.........................0eeeee44hfh808888888888888000000......../08e4e0........................08eeeee444hheeehhhhhhhhhh448888000....../0844480.......................80eeeeee4hfffffffffffffffffffh4eee8000../.0e44408........000...........80eeee4hffffffhhhhhhhhhhhfffffffff4ee80./.0e444e0........0800..........00eehhffhhhhhhhhhhh448hhhhhhhhhhfffh4480/.084h4400.......0eee0.......000e4hhhhhhhhhhhhhhhh4808hhhhhehhhhhhfh480/..04hf440.......084400..0000eeehhhhhhhhhhhhhhhhhhh000hhhhhe6ggggggg380/..0ehf44e0......08e440000eee4hhhhhhhhhhhhhh4hhhhhhh08hh33111111gggg90./..084hf4400....00ee8844hhhhhhhhhhhhhhhhhh4f4hhhhhhhfh11111111gggggg80./...04fffh408.000ee4hhhhhhhhhhhhhhhhhhhhh4hhehhhhhhf1111ggggggggggg70../...044ffh4400ee4hhhhhhhhhhhhhhhhhhhhhh4hehhehhhhg11113aaa86gggggg609../....04hhh444h44hhhhhhhhhhhhhhhhh44h44h4hehhe4hf1111da01ag98eaa99g0..../....0e4hh444444444444444444444444444444hhehef3111170aaaaaa60699d0...../....0e4hh444f3344444444444444444444444444e6e1111111a5555baaaaa70....../...e0e4hh340007333366hhhhhh44444444444h4geg131111111agb2bbba500......./...084hhff00.80000033666663hhh44ee4444f631311111111119dg222bcd0......./...0e4hh600.......00843666ggg68ehhhhhffg1111111gg1111169c6cd970......./...044h680.........0eee00336784hhhhhh6ghggggggggggg111111dddd60......./..084h3e0..........0888ee00h84hhhhh316f6gggggggggggggggggggg708......./..0e4fe0..................004hhhhh6g3e66666666666666666666300........./.08e480...................0444hh6ggee66666666666666666668008........../.08800...................08444hg1300000h36666666666680000............./.000....................004444g3800eee80000000000000880.............../........................04446g000.............800eee4e0.............../.......................0eehf400.................800ee80.............../.......................0eee00......................000................/.......................0000...........................................' },
+gape: { p: '08080b f2f0f2 da3531 8590b2 3f4463 710d15 bebdcf 915359 b98d93 282b3e 5a6081 9d2f34 50090f d3d5e0 a1acc9 702229 ba2223 6f7596', r: '.....................000000..................................../.....................044aa400................................../.....................0044aaa400................................/......................09444aaa40.............................../......................0944444ha40............................../00.....................0944444aa90.......000000000............./040....................09444444aa00..0000aaaaaaaa900000000000../0440...................094444444aa000hhhhhhhhhhhhhaahhhhhhaa90./04a90...................09444444444hhhhhhhaaaaaaaahhahhaaa4aa90/04ah0...................09444499ahhhhaaaaaaaaaaaaaaaaa4ah33ha90/04aha0..................094499ahhhhaaaaaaaaaaa0aaaa441111116390/04aaa00.................0999ahhhhaaaaaaaaaaaa000aae1111111ddd40/044aaa0.................004hhhaaaaaaaaaaaaaaaa04e11111111dddd40/094aaa0......000.......09hhhaaaaaaaaaaaaaaaaaah111111111dddd640/.044aa40.....0400....004hhhaaaaaaaaa4aaaaaaah1111117fccff8dd60./.044aaa0.....04a0...00ahhaaaaaaaaaa4haaaaaa61111df5b67678ffde0./.0444aa00....04440900hhaaaaaaaaaa4a4hhaaaa1111d7f8d8cc1c6d5d0../.0944aa40....0444009ahaaaaaaaaa4a4a9haaaa11116c56c7c55557f100../.00444a40....04499ahaaaaaaaaaa9a4aa9aaaad1111hccccc5555556a0.../..0444440....0904hhaaaaaaaaa4a9a4aa4aaae11116ccccc5555557h0..../..04444490..004hhaaaaaaaaa444a9a49a4aad111110cccccc5555dh0...../...0444a90900aaaaaaaaaa444444a9449a49111111145555ccc557e0....../...044444009aaaaaaaa444444444449494191111111dc8bgg5cc5609....../...0944444aaaa4444444444444444494e4111111111178g22gbc5d09....../...094444aa44444444444444494aaa49d111111dd1111bb222g55640....../...04444444ahhhh44444444994aaaaaed111dddddd111788g2225510....../..00444440000eee33e4449aaaaaaahaaddddddddddd11176bd222fd00...../..04444400..000he66660aaaaaaha49ddddddddddddd111771b171fd0...../.00444400.....000e6e0aaaaaaah906dddddddddddddd11187fffffd0...../.0944490........00304aaaaaha99e6dddddddddd66d66d11111111e0...../.044440..........904aaaaaa499eee6ddddd66eeeee666dddddd1d0....../044440...........09aaaaha99heeeeeeeeeeeeeeeeeeeeeeeeee90......./04400...........094aaaha943eeeeeeeeeeeeeeeeeeeeeee39000......../000............0044ahh40033eeeeeeeeeeeeeeeeeee0000004........../...............0444aa40000000h33eeeeeeee300000a399............./..............0444a4900...004490000000000h33333399............./.............09444400......0990.........94h3333409............./.............0949000........00...........04a33490............../.............0000........................094a4400............../..........................................044440.............../..........................................09440................/..........................................0000................./...........................................00..................' },
+wshark: { p: '04060e e8e8f2 326cbf b73f57 41465a a0b0d9 033992 767b93 7a223c 071837 2b1b2b c9cce3 6c90cd 4d6695 1257b4 042a6d 979aaf 0547a5', r: '..........................00900........................../..........................0f6690........................./.0000.....................9062e90......................../.06ff0.....................06heh0......................../.06hhf0.........0000.......0hhhhh9......................./..06eef9........066f0.....9026hbh0......................./..066669.........0fe90....066666e99....................../..0f66e69........0fh600000f6ff66660000.................../...0666hf9.......06fff66hhc26hch52hhf900................./...06662h9......00f62c6ebee22hhh6hc5eeh600.............../...0666he90...00966cc666hhhh2226hhhhh5hhhf00............./....0666hh900066h6h666666he2hh2chhhhehcchhh00............/....06666fff66h256hbhhbc6cchheeh2bchh2566hchh00........../....0666hhhhcc66h6hhhh5h6hhhcchhhhhhhhhhhh52h6909......../....0666h666666hhh666hhhc66b5hhhhhhhhchhbchhh5ee00......./...00666hh6666666h5666hhhh6ehhh1hh55h2hhhhhhhh52ef06...../...06666h6556666hhh652hhe5hhhhcchhhh61ehh52h21eh2hh09..../..09f66h90005b6f6666h66hh66chhhhhhe2hhhhhhb2hehhhchh09.../..0ff6690.f00755d666h665666h2bhhcbhhhh2ehhehheehh21hh09../.0f66h0......005bbh666h26hcehhhhhhhhhhb1e21hhc12ehccee0../.0f660........905bbc6666heh6hh5hhh2cehhehh2hhhhhhhhech60./096f0.........9f0gbbc6666666h662hhebchhhhheee5ceebehh2e09/0090.........99669gbbbh66hh22hhhhhhe2hh1ehec2eeehc2heceh0/............096he60gbbbd66hehhhh976hece266hhhhhhhhhhhhh60/...........0f6e20f40gbbg966h66hh04fhhhhhhhhheb1111111b260/...........066009..90b0f666f66hh00fhh6c1111111111111111d0/............00......90hh66666615ffhe11111111111111bb55b04/...................00hhh26666b115cb11111bb1a000000000g40./..................0962hhhhcgbbb11111b00d000a8888aaa0g40../.................9966ehhc57gbbbb1111aaa4888888888aa7ga.../................0f6666cc4404555bb111g0a83333338aaagbaa.../..............006666c5aaa440a755bbb11bbaaaaaaaa7bb100..../.............0f666ec40.......000555bbb111111111bb40....../............06662dd9...........a000ggggggggggg7000......./............0999990...............a000000000000........../.............09..........................................' },
+orca: { p: '050407 f8f7f7 797a8f b8bcd5 3c3d54 dcdae4 22202d 5a5c75 949298 a8a9c3 8b8ca4 6d6c7d b5b3b9 2e2e41 eae8ec cccde1 17151e 474962', r: '...............0000000......................................../..............00gggggg00....................................../..............0666dd44d600..................................../..............0006gg6dd4d60.................................../................g00g666d44d00................................./..................0066666d44g0................................/...................006g666d4460.............................../....................0gg6666d44g0............................../....................00g66666ddd00d00000000000................./.....................0g666666ddd006dddddddddg0000............./.....................0ggg6666664h44444hh4444dddd000g........../......................0gg666dh777h4444444444444444d00g......../......................0666dh77hh4dddddddddd44hhhh44ddg0......./......................0g647774ddddddddddddddd4hhhhhh4d6g0...../......................06477h4ddddddddddddddddd4hhhb274ddgg..../....................00dh77hdddddddddddddddddddd4hh7b2274dg0.../...................00677h4dddddddddddddddddddddd44hh2aa24400../..................006h7h4ddddddddd2cccc7dddddddddd4h77aab460../..................0dh74dddddddddd25111157dddddddddd44hhhh4400./.................0dhh4ddddddddd66811111157666ddddddddddddd4d0./................00hhdddddddd666664c111111766g66dddddddddddd40g/...............00hhdddddd66666666662111eb6d046666dddddddddddd0/...............0d4dddd66666666666666ggg66dd00066666666666666d0/..............00dddd6666666666666666ggg666dd06666gg000000000g0/..............0dd66666666666666666668111bg666ddg00811111111e0./.............00d66gggg666666666666681111110ggg0411111111111g0./.............0dd66g11eg66666666666be111111e66d1111111111e5e0../............0dd66ge111eb66666ggg6668e111111111111111eee5590.../...........00d6605eeeeefggg6g0666664ceeeeeeeeeeeeeeee55530..../...........06d66geeeefffaggg066666d623f555555555ffff3ff00...../..........00666g8eeffff392g0g666644gb33333333333333ag00g....../.000000...066660ffffff33920g66664hdh333333a200000000g........./06ddd4dg0006666h33fh400000g66666440h99h00000ggg660............/0g666644d06666gdf6g000dd60666664h600000g..40gggg660.........../.00666ddd666gggg0004...40g6666d460g........00gggg60.........../..006666666ggg000......00666d4d600..........0gggg60.........../...00g66666g000.......g06666dd60............0ggggg0.........../....0g6666600.........0g66666g0g............00ggg0............/....0g666dgg..........0666600g...............0000g............/....0g666d0...........00000.................................../....0666660.................................................../....0666d0..................................................../....0666g0..................................................../....06660...................................................../....00g0....................................................../.....00.......................................................' },
+turtle: { p: '060804 f7e4b2 a76c30 457844 b4ae65 544b28 e7b46a 718c50 89612c eece8c c39652 585961 1d2012 335a36 5b8349 949758 ccc47b b5b590', r: '.........................0000000.........................../.....................c000deeee88000......................../..................c00e228fgg9a2222700....................../................00088822g47826622f47200..................../...............00ee88884f8882746664422c0.................../.............0057e4288gf822822847e722a2c0...d0ccccc000...../............c0e79ee4gg45288222247788888200d00f6g799e3000.../..........50d3e63ee22g88222222262222448aa0077e66ee991f7e0../..00......05ee6888222g82222228aa2222889a0def9e3g3ee7499730./.0d300...0c8868882222g822222889282222980cee97e9999e7771gf0./.0d3700.005868822222ag822222g9fag482a5cde7e7e1h0c9972f71g50/.0dd3e00088848822222agg888a988888f428c33ef6ee100h017fe71930/0dd333d0c88a5822222a28a999g2222222a8c33e74779100001e777h930/03dd330078268822282a44f854822222225c333f6fe661b00c1e777h930/0e7730588ggg8882249a2888f48225cccccee7e669199f1hh17eee111g0/c0eed0888548ggggg9822222g88c0d33ee7ea6766991197ggee911111c0/.c0cd0888f888888682222222cc2a7eeefaa6666669911115919666660./...c00082822288g88222885c26633eee7666666f666911111aaaaa50../......00c288888988828c086663337ff75666666a566669999f55cc.../.....00dd0aa8825cccc5a666653e77f9786666500000000000c......./....00333e00a66666996666603ee774958ac000cdddd0............./...00e334ffc00086666666a033e7gfhf000c..cddddd0............./..00333f6680..5000000000eeegg7g970.....0ddded0............./.0033f7d6a0c........503e3e4e3eg40......0ddddd0............./.0d333e960c.........0ce33geeeg955......0ddded0............./0cd34fg70c.........ccee3e44g9980......0dddd7c0............./03f67450..........003e3eg73394c0.....00dddee0............../0d3dd00...........037734fee49c0......0ddde700............../.0000............0dee3f433g900......0ddd7700.............../................0c7733f334900.......0dd3e00................/...............0c333e33e6fc0........0d330c................./..............0c33337eeg400..........000.................../..............cd33eeaf750c................................./..............c3eef4f700.................................../..............cd377300c..................................../..............000000.......................................' },
+octo: { p: '070201 fe9759 b22a19 a49e9c fc5a2c 3f3a35 6e190f 2e0b06 df3c20 ba3e21 fd743d 9c2416 ee4725 c9301c 5a160d 451109 861e12 180603', r: '........................h000000...................../......................0hb888888h0.................../.....................0ecc444444cch0................./....................7cc44444aaaa44e0................/...................h8c44444444aaa44eh.............../..................0884444444a4aaaa440.............../..................088c4444444444aa4480............../.................hb88c444444444aa444c0............../........7000.....hdc8c44444444444444c80....000....../.......0e8890....0dccc44444444444444c80...0e8e0...../......h9c8b07....0d8cccc444444444444cc0...0gd4hh..../.....ffd4dh0.....02dccc4444444444444480....7gc80..../.....hgc48h......h7dd8c44e944444444e470....h6c80..../.....0gcach.......02dd44f03944444475e90...7e8cd0..../.....hg24490.......0d844h009444444h079f...h24cff..../......0bc4420h.....0e8ca0009444444h0e9f.00dcc87...../......hgdc44c700eee60dc44h64444444464600gc448e7...../..00...hedcc4442ffffbdcc444444c4cc44dec444c82h....../.0c4hf..0g288c44448dd888444444d4d44c6dc448820...000./0284c0e..07228c888dg8cc44444444c4444ceddddb7...00cg0/0bg24c0f.gh0gdd2efbcc4444444444444444c0dd00....h28c7/.h078cc00..h00088c44448844444444c844a48h00....h68c2h/...0ddc8g00fc4aaa444c8g44444c444cd844aa4c6000069880./....02ddfec4aa44a4488gd44a4c844a4g2c4441a44dcce7g70./....0727dc4a4444cccdg7c4aa4b8c41466d8c44444444a470../.....709a4cc88828efeh2caa48f8c4a48hb6d88c4cccc444e7./.....hbc4c88de77f6g76caa4cdhgc44a47ggf6dd882dd8cccf./.....08acdbhh0gbbbfdcaa4c8ebf8c4a1ch22677f6260hgdcd7/....0284cbh7.0b22fg44a44cfbbf6dc4aaded2bhbf00.70b8c7/....02c89h...0gb6g4aa4cc7gbh7gb8ca14f84c807.....h2c7/....02cd67....0bhd444c8h62g0f6e28caagf8ccc0.....ed97/....0228fh....h0g8aacc0gbd0..0b6dc41402dc4b0....edh7/.....hd480h....h284c8722b0....026d4ac0b2d4ch....h0h./.....hddcd00...02ccc2e2hh......h02ccc000884bh......./......022cc9h..h2c4d0fh.........h7dcc0bhhdcbh......./.......06d2hh..02d4d0...........02dcb0.602dbh......./........h00h....028cfh.00......0gd8d0f.0eddh7......./................02dcc70880....0ed886h..0dd7h......../.................098c8c8d0....0gdd2h....hh........../.................70bd882h0.....0220................./..................hh6eeh0......h0h................../....................hhh.............................' },
+squid: { p: '090202 feb7ae c82e2d 605356 5c1715 fb7469 b8a3a6 3d0f0e b42626 f3423c de3936 1e0605 fe998e 856768 77201d b1b8b9 9a1f1f f7574e', r: '.0000000.................................................../08hhh9920000000000e......................................../0ga99h55559999a999b0b4...................................../0gg2a9999hhhh55599hhh00b.................................../.08g2a999999hhh5ccc5h99e07................................./.082g2aa999999hhh5ccc5h9900................................/..0228g229999999hhhhcccchha00............................../..7422eg2299999999hhh5ccch9900............................./...bg22gg82a99999999hhhccchh9ab............................/...0e2a2g482aaa999999hhhh515he0............................/....be22g7482aaaa9999999h55a40..........00000000.........../.....b7277b422aaaaa99999h527g0b.......00e2288822b0........./......b0b..048222aaaa999habg8200.....0g2ahaa22a92a00......./............0b82222aaa9h2bg8559b0...0b9h270000b7e99g0....../.............00882222a9a7egh9ch9g0002h9200e....0b02aa0...../..............b08822229g4ga8ah5hh9hhhae0b000000...00280..../...............0bg888a27ga4f6ha9h2888b74a999h87b0...00...../.................00g82778g6035899hgee8hh98g82ahh200......../..................b0b407gg3fdgahh9h5h247700bbgeahhb0......./.......................0e887e2a9h5gga9hhhha007b089970....../.......................bb2227ga8ah5h7e2ah9h9900e0e9hb0...../........................004b008a7a955bbbg829hh20e08hh0b..../..........................b..b42a78ah52700048aha04bghh0..../..............................08920e2a5a20470825h04b8hg0.../..............................0089e0b22hha0440g25a0e02h04../...............................08ah0e0baa520e.0g8h700b990../...............................002ha0e008aha0..08ah0.b8h40./................................08ah0...b89570..089e0.ba907/................................00a920...089h04.402h0.b4a07/.................................0bahbb...02h90e.089g0.02a0/..................................b2a20...bb2h80..b820.07a0/..................................b08970...042hb..0890..0a0/...................................0ga90....089g0.0ea8b.beb/....................................02a4b...b42a0..728b..0./....................................bb2ab....08a0..02g0..../.....................................0ea7b...08a0..02g0..../......................................02a0...08g0..02g0..../......................................b42b..b080...08b...../.......................................08b..0840....bb...../........................................0...070............/.............................................0.............' },
+jellyB: { p: '1f3361 e4eafb 6997f6 2049cf 060a1c aec3fa 6a84ba 0a2c80 3763e9 2952b2 95bbfa 111b3b c4d3fb 83a7f8 5084f1 143b9f 43588c 4973d8', r: '.................b44444440................/...............44gadddddd044............../.............445cccdaaaddda644............/...........0b6c55ddda55cccc5564.........../..........0bd5aaddd5555cc11c5554b........./.........0b5aaaddd555ccc11111ccc44......../.........4c5aaddda555cccc11111c5c4b......./........45caadddda5555cccc11111c5c4......./.......40caddddd5a55555ccc11cccc5564....../.......bcaddddda5ccccc1cccccccc555cbg...../......bbcaaaa55511111111111ccc55551c4...../......45aaac11cc58888ee882cc11cc555cb...../......45aacc22888da882a83e2e8adc15a55b..../......4cac588ed88a588ea33h5d88eha1551b..../......4c1c8883a588523e838aae88ad8a1acb..../......461c888335d88a8d83dae88dc8885c54..../.......4cca88838e8d5accd22882a88882cc4..../.......0b51dd3e23da5acc8dc522888eec10g..../........b0a11d583d55dc18dcch3882a51db...../.........b0gaacaeh15hc182c1dhd2cc12b....../..........00785e821535118c156c5566b......./...........g9d2f9d5d35113c55673370......../..........072df79ach3511f2cd77ed76......../........77f2d277acd3a511a35c5f9dff......../......77ddaddf7dc5d3a11ca32c110ed7......../....f7eeeade87a5c53ha11c53h5c1c7227......./...fh2ac22f7ffedc23aacc538ea55c7h2277...../...7dd2297f977e5a3355c1af8aa55c7732277..../..79dde77hh7ha5d33ecc11833e51c9797f22f7.../.792df7..979ac2ef3551cd8cf9acc7h..7722f7../.f3237...99dd22f3a5c153acehad879....7227../7f2h7....7f2d2f3551553edcc9h28h7....ffd27./7fe7...7fh2d2ffac1ca83dc1299ee2f7....7e27./.ff...7f2deefffdc5cd8hac19999edd7.....7287/.77..79de29fff98a5cd82a51d9f9f2a27....72h7/.....722f7f.9723dad52hddccd99fee57....72h7/....79277...7h2ffdd55fddac52f.72ah7...72h7/....7eh7.....fh3f2dcch3daca2f.f92d7...72f7/....7e7.....9f9fe2a5ch3edcdhf..7827....77./....7h7.....7ffddd5d238252h7...7827......./.....7.....ffe2a5d2eff225eh7..ffde7......./...........7ee25d2f9982dd9....72d7......../...........722aef999heah9f....72f7......../...........782a999.9h22f......f77........./...........ff2af9..f9297................../............f3227...fff.................../.............79d7........................./..............77g.........................' },
+jellyP: { p: '221051 fddee7 9e55bb f695a5 391c91 ee7be5 6b4095 df77b3 fcbcb2 c168bd 2b1777 522d96 faa1f7 f58fcc cf69db 41257d 130a32 854ea5', r: '....................gggggggggggg............../.................ggg2222222222h6gg............/...............ggh99555d5ccdd5d599g0........../..............ghe5555555cccccccccce9g........./............00955555cccccccccccccc555g0......./...........0f955555cccccccccc111ccc5cd0g....../..........0f555555cccccccccc111111ccddd6g...../.........gf555555ccccccccccc111111cccddd6g..../........00e53555ccccccccccccc11111ccccdddf0.../........g957d555cccccccccccccccccccccc8dddg.../.......065e5555cccd55ccccccccccccccccc8ddd90../.......05eeee55cc5555dcccccccccccccccc855dd0../......ff5eeee7555eee5d55dccccccccccc5d8c5dd90./......0eeeeee7d55ee55555d5cdd55ccc555ddc55dd0./......geeeeeee3deee5d555555dd55ddc555dcd55570./......ge77eeee77eee7755d755dd5eddd5ee55d5e5d90/......g2333de737ee7375537e5735e5dd5eeddd5eed9a/......6092238888888883383d533ee5ddeee3d5eee590/.......00222h49933938888888881333eeee3deeee590/........0af2b49944779af337933888888883dd77759a/..........bbb29949789473372333b99267888833359a/..........habeeb47339433393383b992497bh229dea./..........af73e477834h38393383b374b73bh222aa../........fab7334b38374338393883b33bb73ba0aa..../...afbbbhdd37hb7883ah38877818343844739a......./..fh973377376b78836a3313788183433747376a....../.ahee7777b4fhh383b49388278118h631849e89a....../a6e5haaaf666.h33fa93819b88118b7318fae8d6a...../a9e6a.........haa7388d4381887473185a2ecca...../a96a.......6aafa778834788118449383daa9dc9a..../aaa......faa9e93883344381189449d83db6aedda..../.......4ab9775783774433188dah4b31d66.f47dea.../......fb5e779999944433888d4f6f7319b...a23e0.../......a9ee96fffa4b6388887hahaf788bh...a23e0.../.....ab97hab.h6fb733337d4fhha9d374h...a2d90.../.....abeff...bf9dd837744b..a6983bb...f2eca..../.....abea...bb77dd77aaa...bb3dd7a....fe59a..../......a6a..6bed999aa......f9339a....a9eea...../.......a..64h7d2af.......a99794f....ah2a....../..........b47d9ab.......fbed6ff......aa......./..........a49da.........aeeha................./.........4be9ha.........ae5a................../........ah2e2a..........ahea................../........a22hf............a6f................../.........aaf..................................' },
+crab: { p: '080201 fd944d c42b0b 9e9d9c 3d3833 fb5a19 661306 c83f15 fc7328 1e0702 801a08 962009 5f230c e93e11 d6320e ae250a f44d16 3d0f05', r: '..............0000000..........00000.............../............007ddddea0........06eeg700c............/...........07881gde00..........092588g09.........../..........0d5815dc09c..........c00eg18599........../.........0eg5855d6a60..........0h6hd518599........./.........9eg55gggddf0..........0eedd551870........./........02fdddddee90............062dd558ea0......../........02db22e7000..............06f2dggd20......../........0f2e6000h....0.......0h...00f2feef0......../........9haf20......030.....0449...h00bd299......../....009..925599....h000.....0000....9befa0...00..../...0b70h.92dee00...c000000000000....9ed5f0.c0770.../..0bd8d99ch2gg70..0h60dgggggg0fh0..9b25g0ch055550../.00ddedd0h0f2gg7002dggg558885gggg900egef09955de5g0./.9eeafe559002ddeb7d55555888885855g9fde20095gd2heg0h/02eb002eggd0b222fg555585588855885562eea9dgee20092d0/02a0cc0f22df022hed55g2555585558885db299dd2260c.h020/060...h006f2296hddg55gb555552b5555dh9h22f9009....00/.0...0072900afb9ddg555555555g55555d9bb6009edb0h..../....00gggggg9909eddg55gg555g55555dd9000gggg8gg9..../....0dddeegg5gf92dddgggggg5g5555gd29bddddedee5g0.../...9eddf062e22fa6eddddgggg5555gddd9b222e29092eg70../..99eef00000000a9fedddddddgdgdgddf0f99000c.c0b2500./..02ef0.ch9gggfah6eeeddd999ddeeee0aaedd8g0h..06ee0./..0f60..hce1deeffha2eed90009deeeh9bff2dg5d0...9fe0./..0b0...0bee2990009h2eg9090cd226000006f2e570...0f0./...0...0aee200fgge26hf2gf0ag2f0h2e558000feg00...0../.......0bee0hbe55e2909hh9chh900h22dg8g0.0ae20....../.......0be9h9bd2b000.......9...00hfeg50..0ff0....../.......0a20.9add00...............90fg50...9f0....../........0f0.96fge0...............h62g79...90......./.........0...96edb9.............c0eed0............./..............h6f260............0feb09............./...............9hhh.............0hh99..............' },
+hermit: { p: '0a0402 fddaad f05013 8f7257 821e0a eca25f c37032 6a3f20 da8a47 2a0c05 f8bc81 f87427 ab2a0c b78e63 d43b0d 561406 954b1c af5e25', r: '..................00000000..................../...............7007555555h009................./.............700555585a11a55f0................/............00855a11115a5111ad90............../...........068aa11111111a5a11a590............./..........078aa55511111aa588aaa590............/.........0h655555511555555555555500.........../........0g85aaa5555555a111115aaa5800........../.......078aaa1115888aaa111111aaaa550........../......00885aaa158a5a8aaa11111aa300550.0000..../......9g5a5855585111a55aaaaaaa7f220a90022f0.../.....0085a58888a11111a55aaaaa3f2eb20d02c1b0.../.....9g855566655a1111155888880ce03807020020.../....00g888hh5555551aa580000000ce0020002000..../....07666h6aa11a555570044444f04209e09f2e00..../....0f6hg85a1111a56004444444ff0c2b0ffcf0f...../....09h78855a111560944ec99fcc4c000fcc0000...../....99g5588555a580ffcecf0eg4cc444ce2444cc00.../...90h65aaa8555800422240e2b44ff9cc2e2eb99e90../..00h885aaaa85860c225b042222f4bb9ce22e25f4290./.00665685aa588h09e2b2c0e2bb49e25b0cc29ebb9e20./09685a8h855558h0ceeb20febbb40e2bbe9cc0e9f90220/0h865a8g68558h40499420ce4c2c0ee99f9490febb04e0/0h66858766688h0442bff0c94ff49c94bb0900c2b520e0/09h6h86hg666hg04e2bbf092bbcf0fc2bbe040ce25b0e0/.0hh666ggghhh004f4b290c25b2f09e2ba20.90e22b0e0/.00ghg66gggg90f04g0e04e22b600fe2bb20.90ee2b09./..00fgggg9000c0f22b904ebbbc099e222e0..04e2940./...0000000004c02222f04e2bbc9.0fee2e0..04220c0./...........0cc022b200ce2bbf9.f0ee2e0..0f2e00../...........0cc0eeb20f0e2be0...09e29...0fe99.../...........0cf0c2b00.0ce2e0....9e20....009..../............f0f0ee0..90e2e0....9440.........../............07.0fc0...04ee0.....00............/...............900.....0440.................../........................00....................' },
+starR: { p: '090201 feefdf fc4b22 872511 feb58a cf2a14 461209 fedcba fd8154 973d20 e73518 fc6437 210805 6c1d0f fdc7a3 aa2210 fee6cd fd9871', r: '.......................000................./......................0333c................/.....................0c2220................/....................00227260.............../...................d022722a0.............../..................60222122a0.............../..00000000c......c0a22bb2220.............../.0322aa22a3000..d05222gg22ac6............../.6a22e422222220005a222ee22a50............../.cfa222b11222222aa222722222a0............../.c0552222bbg7222222b4112222a00d............/..c0a5a2222442g722221142222223000000000..../....055aa22222777e2227222222222222222aa000./....d055aaa22224e22bg22222e722277ee222222dc/.....60555aa222222gg11g2gggg7e2gg422egg2226/......60f55aa222222g11b222gg2222222222222a6/.......dcf5a222b7822772222222222222222aaa30/.......c65a222447e22222222222222222aaaaacc./......06aa22277722222277222a22aaaaaaadc0.../.....00a22bb227e222222gg4b22aaa5a55000...../....00a222gg8222222222bggb222555000......../....0522227e222222a2222h722225c0c........../...0a224h2b222222aaa222222222a09.........../..0522ggb22222aaaaaaa22221g22269.........../.c022b222222aaa5555aaa2221gb2250.........../.052482222aaaa555d35aa2228722220.........../c0ahb222a55aaaccccc655a222bbb22cc........../0a2222a55550cc333.30c55a2227122a0........../0aaaa55ad000........0055a222e8220........../00aa56000............0055a222e220........../.0000c................c0f5a228b2a0........./.......................60d5a22e2a0........./.........................0d5aa22a0........./..........................cdfaa2a0........./............................0ffff0........./.............................cc00..........' },
+starB: { p: '010306 f7f5f4 1a79fb 0441a8 a6bff3 4b8cf9 0156e0 d8ddef 061c45 78a4f5 0668f4 1868e1 3180fb 034cca 050e1f e6eaf4 092e73 c6d1f4', r: '.................ee.........................../................e008........................../...............0322gee......................../..............e8d242bee......................./..............0g62c9cbde....................../..............0g62cf522b00..................../..............0g62251522b00.................../...............062225155c200................../...............0d62c41155ca00................./...............0daccc795ccaa00...00000000000../.....00000000e0e6a22ccffcccaae000aa6aaabb2260./.e000ab222222dg26a6cc9117cc52222cc5f55c14522b0/00a22ch522c12ccccccccc111955557fcc1119c9c226d0/0aa22cfh29117c9119cccc575555511115c75ccc22660./0366a22222c4cch111c9fc5ff5519f115ccccc22a660e./.03d6666a222ccc9hcc7f51111199c4cccc22a66d60e../..00dddd6aa22222ccccccf111155cc5cc2aaa6dd0..../....0033d66aaa222cccccc71fc55cccaaaa66d00...../......0033d66aaaaccc115chcc115cccadd6d0e....../........00d666d62ccf11hccccf117ccc63d0e......./..........00d36222c111ccccccf115ccad0........./............08a222c4hcccccccch7ccc2ae0......../............ea2c2ffccccca2ccc55cfc22a0......../...........08a2c11f2cc2a662cccc711ccag0......./...........0aa2cff22222666622222ffc2260......./..........88a225cc2222a6d666a22222242288....../..........0aa25fc22a666d33d66aa22241c2ae....../.........80aa2hc22266330000d366a22299ca88...../.........0aa24222aa63e0....003d66aaa5haae...../.........0aa452a26dd0........086dd6aa27a3e..../........08ac92a66d00..........80dddaa22ade..../........06a22266808.............006d6aa2ae..../........06aa6630..................00dd6aae..../........0366d00.....................00ddde..../.........000e.........................000e....' },
+horse: { p: '080401 f5dda5 d26b01 fdc716 6f4b0a f59b03 fedb5b ce8705 434440 3d2505 9a4801 ba5f02 fbb206 e48301 845608 6c3401 211302 fdd039', r: '........00.....00......../.......0b700..9e49......./.......gfddb00954g9g...../......9gga225ca2dgee...../....0004eb55cc5ddd59...../...0d52f2d5c3c5d33cc0..../...4ebbddc3cc5d55h65c0.../....002dc3555b5c3cchc04../....02d5h5dddf5c3501c50../...9e2dc5352gg553g80c50../..g022d555db0g2dc700cg4../...02ccc35d0eg4ddc5cc0.../...0225c3cd0..0fdddc390../..0b2d55ccd0e..00b2dc3gg./..02b2553hcd0....0gbdcd9g/..02b2d5c63500.....072c4g/..0fb5d5cc33d0......0b9g./...02d5dcc5hc7g......00../...0225dccchhh94........./.g9fa2d553c25570........./.gg00b25c3ccdd20........./0ad2g22555366hcb0......../9db2a25d55cchhc70......../9c529bd55cccddde0......../gb2292255cch55bg........./.ecfg22dc3cc3370........./.0002255ccc2d7g........../..e02255c52200.........../..40255c5d00g............/..022dccd0g............../..022dcd0................/..0bdd5ag....99999......./..0bdc50....07ccc09....../..0bd550...0d5d5cc0....../...025c0...0df095c20...../...025c40..04dg9fcc0...../...0bd550...0g49fc50...../....0dd570g.e490dc50...../....09b555000095ccb0...../.....0b2dc55555c5d0....../......0g22d5ccddd09....../.......00g22222g0g......./.........g00000g.........' },
+puffer: { p: '080504 faf3e5 e28b3b 6c4a30 f8ca84 a3764c dcac75 281c13 eca350 fdeeca bc7636 8a623e c0854e dfdfdb c5925e f5bc6d fadba4 4b3423', r: '.................................00................/......................000.......03b0.............../......................03000....00bc0.............../......................0337000000be50.............../...............000....03h7b5555hb6500.700........../...............075003007b5bhec55c6b5300e0........../...............07beb07bbbb04hce55ceeb6e70..000...../................h354e3bb5b0e63eeeee33g5c0003c0...../................h7b5febb55736e5cce534g555066h0...../................h73b5ecbcchh65ccce5e6e5c5ece0....../...............77hhheeeeee555cccce65e55ecce00....../........007...7h5b7e3beeeeeeee2222ce5bcc28880....../........0a707707b57bg47heeeee28ff82ce5e237g6h077.../........0b8800h3b5b7ee7e3eec22g00682eeee0d7gc050.../.........0bcbhh3bb55ee7h53c221001hf222ee000ga00..../..0000...07337333bbceee75ca2210000f222220009a50..../.035500h.h0333b555cceeeeec28210000f22f88f062ac70.../.035ee70000bbe66ecceeeeeee888f100682g9199g42cce500./03333ee300bb7ee5ccc500h6899882g9982f919982a68f88fb0/0b663333hcbb7h3acc075f2299998288828999f22269g2aaa00/0b666e3755fa33b2880555aa299999288g9999fff919f2a700./0333hhhhbbbbaaa8ffe05534g99999999999999999999g30.../0bb33337bbcaff88f44e7hgg999999999999999999999g0h.../0b666e3hh824ff8844444ggg999999999999999999g99g0..../00ee37h3hhff44ca8fgggg999999g9999999999999ggg460.../.0b33ecbh00000058ffggge9gg99g9999999999gg944g7cb0../.00b6cb700....70h8f44bg5f999999999499999499g6000.../..073300......7be3844bb44ggg99g99g4g999g449f0....../...000.......038b006f44444ggggg99gg249g44f4e0....../..............00777764444f4fgfgggggg449g450ch....../...................000f4ff846f4gggg4444g00b00....../.....................h07ff8ff4ffgg44455b0........../......................08f00fff4ffg6000030........../......................0870000000afe0...07........../......................0h0.......05e0.............../.................................77................/..................................7................' },
+ray: { p: '0a0607 faeee4 9c6753 e7bb9b 52353c ac8e81 c3bab5 785151 efd8c4 2f1f21 c18f73 945f4e 926c6a 664446 e0c9bd eee0d7 ab765f d6a88a', r: '.............00.................................../............04d00................................./............04d7d90.............................../............044d7b400............................./............044dd77d90.............00............./............9944dddbb400..........0990............/.............04444d7d74900........094d0.........../.............044444444449900000990044dd00........./.............0944449997222ddddddd00994dd0........./.............004000h3h22bgccb7777bc4909d70......../0000.........900933g2bbbbb33222777bc7799d70......./09dd00......004hhba22babbbb3abb277777bd7d040....../0947d00....00g3gg2bbbb3322222bbbbb77777777900...../.044dd004900aag2222bb33ag2222bbbb2277ccdddbd09..../.0944dd999bagb222g22bbb2222b222bbb22747cc47770..../..04444b2abbgbbb2hh2222ha222e522bb22d7d747ad7d0.../...04dg2bbbbbbbbgh22222bbb22ggg2222b22b7772d3790../...0944aaa22bbbbbb2bahbbbb222h8a222350f77cb9dhd0../...044499gaaggbbbbbbb2gbbbb22ga2bbe8900b777703d90./...04444004daaa22bbb77bb7bbb222bbb8b560b77774h7d0./...0444004444daaa2222bbbbb22222b2beeb222777dagh7d0/....040044444444gaaggggbbbb222b2h2b8fe2ggaa88gb770/....9009444744dd444bggg222b22bbb2222hhff8e8hh81b70/.....90444d55cd444444db22f111e2bbb22g222gggggg22b0/.....09444d5cdd4dd4ddd44eeef111f822222b23hd994af0./....094d74444ddcc44444000deee81111111111111111ff0./...0044dc44444ddddd000...9006ffff1111111111111f0../...04d7444d4d444000.........000f888811111111fd0.../...00444444440009.............9000566666666400..../....900000000.....................0000000009......' },
+cuttle: { p: '0a0503 f9ece1 be6c33 584846 f4bf88 8a451f b8805e 4f2512 f5d3ae 976043 e1924f d2aa90 eca568 713418 a65424 d38141 f3decc 25140c', r: '.............0000000..................................../..0000...h000552e55500000.............................../.0affd0000eeefc2ee22e22250000.........................../09cf22ee22eeace52a2e2a2ee22edhhhhh....................../09b4f22ffeefce52afeef222fc2e5ee777h0..................../076b8aff2efc252cfe2f2efcf2eeeefae2dd00................../.0778g4a2ec2eecc2eafefcfeeec2c2feee2550h................/..0006g4aaa25aceefae2c25ee4ee4aeef22a22e00h............./....0hb184aa2af55f2eafeee4fecfeefac44faa55000.........../.....0661144aa2e2f22aeeeccecfeefa4f77777effah00........./.....076951g844ccaffaeefaefce5ec45h7e22ed5ca5900......../......0669961gggg84cfe2aeeaee5cc5752ef44cdda5dchh......./......hh666999999g18caaaeeae5fce75e2ab33gc7e25db0......./.......h066665e9959g8caafafeffc7de2d400g3g5722dd60....../.........000006662e5814ccaaac1575ffd80003g5d2ff570....../.............0hb66225b118448g9hd2ffe9g0hgd5ff2c2e0....../..............h6bb66f96b111g37dd2fafe966defa42f4220...../..............0hbbb66f2599dhd55522faa2eeeffa84e2c200..../...............h09bb666690000h555222ffaacf2aa4c5f4a0..../.................00066600....000e5eeeefa44h2f44adacf07../....................000........00005ed5aa4e0fa84a7e420../..................................hhhh0ef8c07fa8cfh2420./......................................0hf84000fa8477f850/...............................h07....07f4405002a4ah54a0/...............................027h..0h2f420..072c477af0/...............................02a9hh72fc27h...hec47hchh/...............................0722facaaf70....02fchhhh./................................0752fffe00.....02f20..../.................................h000000......hfaa0...../..............................................0f2h0...../..............................................hhhh......' },
+shrimp: { p: '0d0301 fdc692 db300e a06a4f 7d1707 fc7329 959598 c54517 fdb36d 290803 fa5c1e 9a210a d87a47 491407 f14515 bc2b0b fc8948 681909', r: '..............00000............................./...........000b777b0000000000000................/.........0077fa5555ef77777777ff7d000............/.......002a552aggggeaag5555aaaaaaaeb00000b0...../.....d00ea5gfa5g88eaag888885a5d005aaaaeeb9h...../....00efa58g2a558aeaa5558111530060aaa5b99d09dd../...00aaba5g52a555eaaa5555ggg130000a5ad9feeeh00../...0aaabaaa52aa55eaaaa555555g8d00c55ggg5d000d.../..07aggfaaaa2aaaaeaaaaa5555555gggg5e5gggg5ee4000/..0ea5gaeaaaeeaaaeeeaaaaaaa5aaaaaaaefdd9ddddddd9/.0fea55a2aaa52aaaageeeeaaaaaagaae700eea9ddddd.d./.0fea5552e5a52aggaggaeeeeeegggef00hd0092d9....../0beeaa55a2ag552aggfggggaa5ggab99bb9....9bb0...../0f5aeeaaa522994444497ggggg7999229df90...9bb0..../0ba5522aae0000f29bfb0000000dhd00f994d0...0bd..../0ba5gge2290..d0eb402e9.........00f0.9b9...0f0.../0bea55gef0....04ehd9e0...........0b0.dh....440../0b2eeeee0.....0beddh09............49..49...0b0../0b2aa55e0....0b2d9..9.............0f0.99...0b0../.0faa55e0....04d9..................40.0b0..0b0../.0f2a55ae0....h....................40..b0..40.../..0f2aa7d000000...................0b0..b0..9..../..00f224feeaaad00................049..0b0.0...../...09fbaa2eeeeaa709.........d9dd9bhd..hd......../....00fea4h22eeaaa00..........99d9..9h9........./.....0dfeaf02ffeeef0...............099........../......092e5d00f222f0............................/.......00eee0d00ffb0............................/........002299..000............................./.........90b99................................../...........00...................................' },
+lobster: { p: '070101 feab71 c52f0d fb793b 782f12 ac612a 3d0b04 ef4d17 911d07 fd9759 a62209 781605 d6380f 1b0602 571206 f85d20 e44112 b7270a', r: '.......................0ddd................................/......................022ha0.............................../..........d0000000...0bgc8dd.............................../........0002hhabab06edcc60................................./.......0ecgc2b82h22d0dhb0......600000....................../......08c79gegf7f7g28dbb0....d0d7c2226d..................../....00bag7f6cg7933fee6000...d0g7c260dd00.................../....0hecgg76cg773gd82cc20d..0hg260de......................./...0226hcceacggfhbg33377gdd40h200.......00000000.........../..00cc6ahc6hccggbc77399fgc800ab0....d000h77c222a6d........./..027gbbah6hhcchec7777393gc800d04.00ag7fhhh200000d........./.0a27g80aa66aahe8277777ffbb77ce0002gchhhd000e............../.0ac2ca60de0da8e822g7777ab39977c0d2c2a00d................../08a7c2d0bb6bed8eah22g777egff99f7cddbd0.........00000......./0ahgg6beede06bedbaa2cc7bagffff19f7bde4.....0000aaaaa00...../0a7fhddd....e0e0bahh222ea77ffff93f7a0e..e00ecg88hff7g20..../0a7ca60......6000baaaah6a27ggffffd05f60ddhc7g2bhgf99f7gd6../0ahcd0......0dcca6dbaaa8bh2ggggfc0ddb26e8a222a82gff913fh0../00hd0......0e77a886deaaa68a22gggfd0dacg40eaaad82ggff3197a0./.000......06gcad000e6d68bd8ahhh2c782bbagfe00ddbhccc7f33f70./.........0dggb0....ddd0dddd68b88aa8600d827b0..dahccg77ff7g0/.........02ge0........08c28e00dd000....06a20d.002c7ccg7f7g0/........08c20........0b7che00bh2d4......6dha0..0agg8hg77fg0/........0cg0........0hgc2dd40h7ca04......e6cd0.decgdeac7fg0/.......0b2h0........0ccc0..0eg37c0000e....dee0..0hc00e27fg0/.......0h20........08g20...027g662222000e..0d...d0200ehgfg0/.......0hb0........0hc80...0hce277g77gg8dd.......d0e.dbcg2d/.......0be0........0hc0....0heagf7991f7ggad0.........dbcgd./........00.........0hc0....0eb2c77f9119f7g2bdd......062ced./...................0hh0....e0a2cg7ff3919f7gggdd.....06hed../...................ddcd.....08h2cg77ff3937g2f38d.....0dd.../....................02a0....0e8h2cgg7ffff7a8hg72d........../....................dda0.....08ah2cgg7fff7b0eeacad........./.....................d0.......0bah2cgg7773g606d6260......../...............................06aah22g777f7e0eddd........./................................00aaah2cgg777800.........../.................................606aaah22gggggdd0........./...................................d00aaaahhcccc20........./.....................................600d888aaaa0........../........................................60000000...........' },
+nudi: { p: '090707 f3f0f3 f6b617 3f75f6 827f7c 8d5809 eed077 90aaf2 446ad0 c8c3d9 605758 5f89f6 ceac61 2b2d3e e78d08 482f0c b0abc5 2446b4', r: '..........00.0................00.....00........./.........0550f0...............050...f5f........./.........ff25fe0.............00e0...0ef0......../.......00f022e200............0e20...0250......../......0e5002222e0............0eef0..0e20......../......0f22ee222e000000.......0ee20..0520......../.......0ee2ee611b338b000.....0ee20..0e20......../.......a0ee663333396c7b00.....0220aa0e50......../......000e98h333bbbb66bb300a..05e2000e50......../....0088193333b7bbbbbb77bb800000e2dbb22400....../...0d9848333bbc26b3333bbg67bb3h0eeebbb7bb00d..../..0d93h22833bbcc263bb333b6673dh7fe6777b7b8700.../.0d178c2263333bcc33bb3333338h83b77bb8779chh1d0../.0g1b8c24333333333333bbc3333bb3bbbb078b96637100./0491b33333333333333bbb822b3333bbbbh00db766bb110./04919b3333711117333333422cc333997bbd0bbbg7bb1190/049911111111111111b33334223337g97bbbbbbbbbb11110/.0g99111119999991111333333333b7gbbbb377b33111110/.0d9g9199999999g99111133333333bbbbbb11111111110d/..0dgggg9990000dg99111113333333333b1111111199d0./...00g9ga00....00099911111b33333371111111999a0../.....0000........00gg991111119771111111999900.../..................d0d9999911111111111999900...../....................009999999111119999g00......./......................0049gggg9999gg9d00......../........................000aggggggg000........../...........................000000000............' },
+};
 // ───────── 도트 그림 (build-pixel.py 가 index.html 안에 끼워 넣는다) ─────────
-// 화면을 세로 150점으로 그려 키운다. 원본 그림 1점 = 세계 좌표 2, 굳힐 때 2x2 를 큰 점 하나로 줄인다.
+// 화면을 세로 300점으로 그려 키운다. 원본 그림 1점 = 세계 좌표 2, 굳힐 때 1.5점씩 묶어 큰 점으로 줄인다.
 // 동물은 원·타원을 쓰지 않고 실제 몸의 윤곽점(주둥이·이마·등지느러미 뿌리·꼬리자루…)을 이어서 만든다.
 // 윤곽점 좌표는 몸길이를 1 로 둔 값이다: u = 0(꼬리 끝) ~ 1(주둥이 끝), v = 몸 중심선에서 아래(+)/위(-).
 const BAY = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
@@ -1468,8 +1497,8 @@ function art(w, h) {
   const g = new Array(w * h).fill(null);
   const A = {
     w, h, g, eyes: [],
-    put(x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) g[y * w + x] = c; },
-    get(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? g[y * w + x] : null; },
+    put(x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) A.g[y * w + x] = c; },
+    get(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? A.g[y * w + x] : null; },
     rect(x, y, rw, rh, c) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) A.put(x + i, y + j, c); },
     // 다각형 채우기. col 은 색 또는 (x, y, 위에서부터 0~1) → 색
     poly(pts, col) {
@@ -1478,7 +1507,7 @@ function art(w, h) {
         const py = y + .5, xs = [];
         for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[i], [bx, by] = pts[j]; if ((ay > py) !== (by > py)) xs.push(ax + (py - ay) / (by - ay) * (bx - ax)); }
         xs.sort((a, b) => a - b);
-        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(w, Math.round(xs[k + 1])); x++) g[y * w + x] = typeof col === 'string' ? col : col(x, y, (py - y0) / (y1 - y0 || 1));
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(w, Math.round(xs[k + 1])); x++) A.g[y * w + x] = typeof col === 'string' ? col : col(x, y, (py - y0) / (y1 - y0 || 1));
       }
     },
     line(x0, y0, x1, y1, c, only) { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!only || A.get(x, y)) A.put(x, y, c); } },
@@ -1505,22 +1534,25 @@ function art(w, h) {
   };
   return A;
 }
-// 2x2 점을 큰 점 하나로: 가장 많은 색을 고르고, 눈은 뭉개지지 않게 따로 찍는다
-const CH = 2;
+// 1.5점씩 묶어 큰 점 하나로: 가장 많은 색을 고르고, 눈은 뭉개지지 않게 따로 찍는다
+const CH = 1.5;
 function chunk(A) {
   const B = art(A.w / CH, A.h / CH);
   for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
-    const q = [A.get(x * 2, y * 2), A.get(x * 2 + 1, y * 2), A.get(x * 2, y * 2 + 1), A.get(x * 2 + 1, y * 2 + 1)].filter(Boolean);
-    if (q.length < 2) continue;
+    const q = []; let all = 0;
+    for (let j = Math.floor(y * CH); j < (y + 1) * CH; j++) for (let i = Math.floor(x * CH); i < (x + 1) * CH; i++) { all++; const c = A.get(i, j); if (c) q.push(c); }
+    if (q.length * 2 < all) continue;
     let best = q[0], n = 0; for (const c of q) { const m = q.filter(d => d === c).length; if (m > n) { n = m; best = c; } }
     B.g[y * B.w + x] = best;
   }
-  for (const [x, y, n] of A.eyes) { const X = Math.floor(x / 2), Y = Math.floor(y / 2), k = n > 2 ? 2 : 1; B.rect(X, Y, k, k, '#04070c'); if (k > 1) B.put(X + 1, Y, '#dcecf8'); }
+  for (const [x, y, n] of A.eyes) { const X = Math.floor(x / CH), Y = Math.floor(y / CH), k = n > 4 ? 4 : n > 2 ? 3 : 1; B.rect(X, Y, k, k, '#0a0a10'); if (k > 1) B.put(X + 1, Y, '#ffffff'); }
   return B;
 }
 // 그림으로 굳힌다. 테두리 선 대신 아래 가장자리는 어둡게, 위 가장자리는 살짝 밝게 한다
-function bake(A, ax, ay, edge = true) {
-  A = chunk(A); ax = Math.round(ax / CH); ay = Math.round(ay / CH);
+// edge: 'line' = 검은 테두리, true = 아래 그늘, false = 그대로
+function bake(A, ax, ay, edge = true) { A = chunk(A); if (edge === 'line') A = outline(A); return raw(A, ax / CH, ay / CH, edge === true); }
+function raw(A, ax, ay, edge) {
+  ax = Math.round(ax); ay = Math.round(ay);
   const { w, h, g } = A, cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
   const k = cv2.getContext('2d'), im = k.createImageData(w, h), u = new Uint32Array(im.data.buffer), mask = new Uint8Array(w * h), ec = {};
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -1542,12 +1574,12 @@ function warp(A, fn) {
 const shrink = (A, k) => { const B = art(A.w * k, A.h * k); for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) B.g[y * B.w + x] = A.get(Math.floor((x + .5) / k), Math.floor((y + .5) / k)); return B; };
 // 헤엄 컷 n 장: 머리는 그대로, 꼬리로 갈수록 크게 움직인다
 const cuts = (n, fn) => { const L = []; for (let i = 0; i < n; i++) { let v; Object.defineProperty(L, i, { get: () => v ?? (v = fn(i)) }); } return L; };
-const swimCuts = (A, n, amp, ax, ay, o = {}) => cuts(n, i => { const a = i / n * Math.PI * 2; return bake(warp(A, u => Math.sin(a + u * (o.k ?? 2.2)) * amp * Math.pow(clamp((o.head ?? .75) - u, 0, 1) / (o.head ?? .75), 1.7)), ax, ay, o.edge !== false); });
+const swimCuts = (A, n, amp, ax, ay, o = {}) => cuts(n, i => { const a = i / n * Math.PI * 2; return bake(warp(A, u => Math.sin(a + u * (o.k ?? 2.2)) * amp * Math.pow(clamp((o.head ?? .75) - u, 0, 1) / (o.head ?? .75), 1.7)), ax, ay, o.edge ?? true); });
 const lazy = fn => { let v; return () => v ?? (v = fn()); };
 const fr = (list, ph) => list[((Math.round(ph / (Math.PI * 2) * list.length) % list.length) + list.length) % list.length];
 // 세계 좌표 (x, y) 에 기준점을 맞춰 붙인다
 let drawing = null;
-// 큰 점 격자에 맞춰 붙인다 (1점 = 세계 좌표 4)
+// 큰 점 격자에 맞춰 붙인다 (1점 = 세계 좌표 3)
 const PX = CH * 2, snap = v => Math.round(v / PX) * PX;
 function stamp(img, x = 0, y = 0) {
   if (drawing && !x && !y) drawing.frame = img;
@@ -1609,233 +1641,24 @@ const BLACKW = ['#02040a', '#0a0f1c', '#172238', '#2e4264', '#54709a'];
 const ORG = ['#5a1a08', '#a83a0c', '#e36414', '#f98a24', '#ffc070'];
 const YEL = ['#7a5004', '#bd850a', '#eeb514', '#ffd832', '#fff08a'];
 
-// ───── 혹등고래 (몸길이 640점) : 혹 난 머리, 배주름, 아주 긴 가슴지느러미, 톱니 꼬리 ─────
+// ───── 혹등고래 (몸길이 520점) : 혹 난 머리, 배주름, 아주 긴 가슴지느러미, 톱니 꼬리 ─────
 const humpback = lazy(() => {
-  const F = frame(640, .17, .27);
+  const F = frame(520, .17, .27);
   F.fin([[0, -.085], [.02, -.095], [.06, -.055], [.11, -.018], [.11, .016], [.06, .03], [.035, .085], [.012, .095], [.03, .045], [.04, .012], [.022, -.01], [.028, -.045]], SLATE, { n: 4 });
   F.fin([[.32, -.062], [.35, -.1], [.365, -.108], [.385, -.094], [.44, -.088]], SLATE);
   const top = [[.09, -.018], [.16, -.028], [.27, -.056], [.4, -.088], [.55, -.102], [.68, -.098], [.78, -.082], [.86, -.066], [.93, -.045], [.975, -.022], [1, .002]];
   const bot = [[.09, .016], [.16, .03], [.27, .054], [.4, .084], [.55, .112], [.68, .122], [.78, .112], [.86, .09], [.93, .06], [.975, .034], [1, .01]];
   const jaw = [[.3, .07], [.42, .07], [.55, .062], [.72, .048], [.84, .02], [.92, -.012], [.97, -.018], [1, .002]];
   F.trunk(top, bot, SLATE, { tex: .2, belly: u => u < .34 ? 9 : spline(jaw, u) + Math.max(0, .5 - u) * .4, bellyC: PALE,
-    paint: (u, v, h, x, y) => { if (u > .34 && u < .95) { const d = Math.round((v - spline(jaw, u)) * 640); if (d > 5 && d % 9 === 0) return ramp(SLATE, .55, x, y); if (d > 5 && d % 9 === 1) return '#eef4fa'; } if (u > .34 && v > spline(jaw, u) - .004) return; const m = mott(x, y * 1.8, 26); if (m > .84) return ramp(SLATE, .74 - h * .5, x, y); if (m < .14) return ramp(SLATE, .42 - h * .5, x, y); } });
+    paint: (u, v, h, x, y) => { if (u > .34 && u < .95) { const d = Math.round((v - spline(jaw, u)) * 640); if (d > 5 && d % 9 === 0) return ramp(SLATE, .55, x, y); if (d > 5 && d % 9 === 1) return '#eef4fa'; } } });
   F.mouth([[.72, .048], [.8, .034], [.86, .016], [.92, -.012], [.965, -.019], [.995, .001]], '#040a14');
   F.mouth([[.72, .051], [.8, .037], [.86, .019], [.92, -.009], [.965, -.016]], '#040a14');
   for (const [u, v] of [[.86, -.058], [.885, -.051], [.91, -.043], [.933, -.035], [.955, -.026], [.975, -.015], [.9, -.026], [.935, -.02], [.965, -.006]]) { F.dot(u, v, '#6c8cb0', 3); F.dot(u, v + .0055, '#0b1626', 3); }
   F.fin([[.64, .07], [.695, .082], [.64, .13], [.57, .19], [.5, .232], [.455, .255], [.44, .244], [.475, .212], [.49, .196], [.52, .178], [.535, .16], [.565, .14], [.585, .115]], ['#16253f', '#3b5478', '#8fa6c2', '#dbe6f2'], { n: 4, rim: '#0b1626' });
   for (let i = 0; i < 9; i++) F.dot(.685 - i * .027, .095 + i * .0175, '#e8f0f8', 2);
-  F.eye(.775, .048, 4, '#3a4a66'); F.mouth([[.762, .036], [.778, .033], [.792, .037]], '#040a14');
-  return fishCuts(F, 8, 17, { head: .6, k: 1.2 });
+  F.eye(.79, .03, 5, '#3a4a66'); F.mouth([[.762, .036], [.778, .033], [.792, .037]], '#040a14');
+  return fishCuts(F, 8, 14, { head: .6, k: 1.2, edge: 'line' });
 });
-// ───── 고래상어 (560점) : 넓고 납작한 머리, 등의 융기선, 흰 점 격자 ─────
-const whaleSharkArt = open => {
-  const F = frame(560, .2, .2);
-  F.fin([[0, -.15], [.025, -.16], [.09, -.07], [.13, -.018], [.13, .018], [.08, .05], [.045, .125], [.025, .12], [.05, .045], [.055, .01]], SLATE, { n: 4 });
-  F.fin([[.36, -.082], [.385, -.16], [.405, -.172], [.425, -.13], [.48, -.095]], SLATE);
-  F.fin([[.2, -.038], [.225, -.075], [.245, -.07], [.265, -.046]], SLATE);
-  F.fin([[.24, .06], [.27, .058], [.235, .105], [.215, .1]], SLATE);
-  const top = [[.11, -.018], [.2, -.038], [.35, -.078], [.5, -.102], [.66, -.094], [.8, -.074], [.9, -.062], [.965, -.05], [1, -.032]];
-  const bot = [[.11, .016], [.2, .036], [.35, .07], [.5, .096], [.66, .1], [.8, .082], [.9, .062], [.965, .042], [1, .012]];
-  F.trunk(top, bot, ['#08121f', '#142840', '#264260', '#44658a', '#7896b6'], { tex: .16, belly: u => u < .25 ? 9 : spline([[.25, .06], [.6, .05], [.85, .022], [1, .004]], u), bellyC: PALE,
-    paint: (u, v, h, x, y) => { if (u > .2 && h < .7 && !(v > spline([[.25, .05], [.6, .042], [.85, .015], [1, -.004]], u))) { if (u > .84) { if (grain(x >> 1, y >> 1) > .8) return '#cfe0f0'; } else { const col = Math.floor((x + grain(y >> 4, 3) * 6) / 15), cx = Math.floor(x + grain(y >> 4, 3) * 6) % 15, cy = (y + col * 4) % 13; if (cx < 3 && cy < 3 && grain(col, y / 13 | 0) > .1) return '#d4e4f4'; if (x % 45 < 2 && h > .12) return ramp(['#1b3050', '#6484a6'], .8 - h * .6, x, y); } } } });
-  for (const off of [.022, .05]) F.A.path([[.22, -.028 - off * .25], [.45, -.098 + off], [.62, -.092 + off], [.8, -.07 + off]].map(F.P), '#7f9dc0', true);
-  for (let i = 0; i < 5; i++) F.A.path([[.735 - i * .022, -.028], [.728 - i * .022, .01], [.733 - i * .022, .052]].map(F.P), '#071120', true);
-  if (open) {
-    F.A.poly(smooth([[.86, .03], [.93, .0], [1, -.036], [1.002, -.01], [.985, .05], [.95, .1], [.9, .1], [.86, .075]].map(F.P), 4), (x, y, t) => ramp(PALE, .8 - t * .5, x, y));
-    F.A.poly(smooth([[.915, .015], [.955, -.012], [.996, -.03], [.992, .0], [.975, .05], [.948, .082], [.92, .06]].map(F.P), 4), (x, y, t) => ramp(['#0a0408', '#2a1018', '#6a2c34'], t + (x % 7 < 2 ? .25 : 0), x, y));
-  }
-  else F.mouth([[.885, .004], [.94, -.008], [.998, -.016]], '#040a14');
-  F.fin([[.55, .06], [.66, .066], [.6, .13], [.51, .182], [.47, .19], [.5, .14], [.525, .1]], ['#0b1626', '#22385a', '#46648c', '#8ca8c8'], { rim: '#c8dcf0' });
-  F.eye(.925, -.022, 4, '#54749c');
-  return fishCuts(F, 8, 13, { head: .65, k: 1.5 });
-};
-const whaleShark = lazy(() => whaleSharkArt(false)), whaleSharkOpen = lazy(() => whaleSharkArt(true));
-// ───── 백상아리 / 귀상어 (300점) ─────
-const sharkArt = (hammer, open) => {
-  const F = frame(300, .25, .21), G = hammer ? ['#141c14', '#2c3a2c', '#4a5c46', '#6e8266', '#a2b492'] : ['#101a28', '#283a52', '#465e7a', '#6a849e', '#a0b6ca'];
-  F.fin([[0, -.19], [.03, -.2], [.1, -.095], [.155, -.022], [.155, .022], [.1, .05], [.045, .14], [.025, .135], [.065, .04], [.085, .0], [.05, -.07]], G, { n: 4 });
-  F.fin(hammer ? [[.45, -.105], [.49, -.21], [.515, -.245], [.54, -.22], [.545, -.16], [.6, -.108]] : [[.42, -.11], [.485, -.195], [.525, -.228], [.535, -.215], [.53, -.165], [.605, -.112]], G);
-  F.fin([[.25, -.052], [.27, -.085], [.29, -.078], [.31, -.064]], G);
-  F.fin([[.26, .062], [.3, .065], [.26, .105], [.245, .1]], G);
-  const top = hammer ? [[.13, -.022], [.25, -.05], [.4, -.096], [.55, -.116], [.7, -.104], [.82, -.072], [.9, -.052], [.96, -.05], [1, -.03]] : [[.13, -.022], [.25, -.052], [.4, -.102], [.55, -.122], [.7, -.108], [.82, -.076], [.9, -.048], [.96, -.022], [1, .0]];
-  const bot = hammer ? [[.13, .022], [.25, .048], [.4, .084], [.55, .106], [.7, .098], [.82, .07], [.9, .04], [.96, .018], [1, -.004]] : [[.13, .022], [.25, .05], [.4, .09], [.55, .114], [.7, .108], [.82, .084], [.9, .06], [.96, .034], [1, .006]];
-  const line = [[.13, .004], [.3, .04], [.45, .03], [.58, .046], [.72, .028], [.84, .03], [.93, .014], [1, .0]];
-  F.trunk(top, bot, G, { belly: u => spline(line, u) + (grain(u * 90 | 0, 5) - .5) * .014, bellyC: PALE, tex: .1, shine: .24 });
-  for (let i = 0; i < 5; i++) F.A.path([[.71 - i * .022, -.04], [.702 - i * .022, -.005], [.708 - i * .022, .035]].map(F.P), '#0e1826', true);
-  if (open) { F.A.poly([[.83, .02], [.985, .004], [.95, .06], [.9, .105], [.855, .08]].map(F.P), (x, y, t) => ramp(['#1a0408', '#4a101a', '#8a2c34'], 1 - t, x, y)); for (let u = .84; u < .97; u += .016) { F.dot(u, .02 - (u - .84) * .1, '#f4f8ff', 2); F.dot(u, .026 - (u - .84) * .1, '#c8d4e4'); F.dot(u - .004, .083 - (u - .84) * .35, '#eef4ff', 2); } F.mouth([[.83, .02], [.855, .08], [.9, .105], [.95, .06], [.99, .006]], '#dfe8f4'); }
-  else if (!hammer) F.mouth([[.835, .05], [.87, .04], [.915, .046], [.955, .028]], '#1a0c14');
-  if (hammer) {   // 망치 머리: 납작하게 앞뒤로 튀어나온 머리판
-    F.A.poly(smooth([[.86, -.06], [.905, -.1], [.955, -.128], [.985, -.118], [.975, -.075], [.985, -.02], [.985, .03], [.97, .066], [.94, .076], [.925, .04], [.88, .012]].map(F.P), 4), (x, y, t) => ramp(G, .85 - t * .6 + 0 * .12, x, y));
-    F.eye(.952, -.108, 4, '#d8c878'); F.eye(.942, .056, 3, '#d8c878'); F.A.path([[.982, -.09], [.968, -.03], [.978, .04]].map(F.P), G[1], true);
-  } else { F.eye(.905, -.012, 4, '#1c2a40'); F.dot(.975, .004, '#0e1826', 2); }
-  F.fin([[.56, .06], [.66, .066], [.6, .14], [.52, .2], [.485, .205], [.515, .155], [.535, .1]], G, { rim: '#1a2838' });
-  return fishCuts(F, 8, 9, { head: .68, k: 1.8 });
-};
-const sharkShut = lazy(() => sharkArt(false, false)), sharkGape = lazy(() => sharkArt(false, true)), hamShut = lazy(() => sharkArt(true, false)), hamGape = lazy(() => sharkArt(true, true));
-// ───── 범고래 (400점) : 높은 등지느러미, 눈 뒤 흰 무늬, 안장 무늬, 노 모양 가슴지느러미 ─────
-const orcaArt = lazy(() => {
-  const F = frame(400, .34, .3);
-  F.fin([[0, -.085], [.03, -.1], [.075, -.06], [.135, -.028], [.135, .028], [.075, .045], [.035, .095], [.005, .095], [.03, .045], [.04, .005], [.025, -.04]], BLACKW, { n: 4 });
-  F.fin([[.45, -.12], [.475, -.21], [.487, -.285], [.497, -.318], [.513, -.322], [.522, -.29], [.54, -.22], [.575, -.175], [.625, -.13]], BLACKW);
-  const top = [[.11, -.028], [.2, -.047], [.33, -.097], [.46, -.132], [.62, -.138], [.76, -.118], [.87, -.084], [.945, -.048], [.985, -.014], [1, .016]];
-  const bot = [[.11, .028], [.2, .046], [.33, .095], [.46, .132], [.62, .142], [.76, .122], [.87, .09], [.945, .068], [.985, .046], [1, .022]];
-  F.trunk(top, bot, BLACKW, { tex: .06, shine: .34,
-    paint: (u, v, h, x, y) => {
-      const wl = spline([[.2, .2], [.25, .05], [.31, .012], [.37, .052], [.44, .092], [.56, .084], [.68, .062], [.8, .05], [.9, .044], [1, .02]], u);
-      if (u > .24 && v > wl + (u > .25 && u < .36 ? 0 : 0)) return ramp(PALE, 1.05 - (h - .6) * 1.3, x, y);
-      if (u > .745 && u < .862 && v > spline([[.745, -.042], [.79, -.072], [.84, -.072], [.862, -.052]], u) && v < spline([[.745, -.038], [.79, -.028], [.84, -.022], [.862, -.048]], u)) return ramp(PALE, .9 - (h - .2), x, y);
-      if (u > .34 && u < .47 && v < spline([[.34, -.085], [.4, -.075], [.47, -.105]], u) && v > spline([[.34, -.098], [.4, -.122], [.47, -.128]], u)) return ramp(['#2e4264', '#54709a', '#8aa2c4'], .9 - h * 2, x, y);
-    } });
-  F.mouth([[.87, .046], [.93, .042], [.975, .032], [.999, .019]], '#7c3c50');
-  F.eye(.84, -.012, 3, '#2a2018');
-  F.fin([[.63, .1], [.71, .11], [.69, .17], [.64, .24], [.59, .278], [.555, .272], [.548, .235], [.57, .18], [.6, .13]], BLACKW, { rim: '#28405f' });
-  return fishCuts(F, 8, 13, { head: .65, k: 1.3 });
-});
-// ───── 큰돌고래 (200점) : 병 모양 주둥이, 둥근 이마, 낫 모양 등지느러미 ─────
-const dolphinArt = lazy(() => {
-  const F = frame(200, .24, .22), G = ['#18243c', '#2e4264', '#4e688c', '#7890b0', '#aec2da'];
-  F.fin([[0, -.09], [.04, -.085], [.09, -.042], [.15, -.022], [.15, .022], [.09, .038], [.045, .082], [.01, .09], [.04, .035], [.05, .002], [.03, -.04]], G, { n: 4 });
-  F.fin([[.43, -.11], [.46, -.17], [.455, -.2], [.425, -.222], [.47, -.218], [.52, -.185], [.555, -.14], [.6, -.115]], G);
-  const top = [[.13, -.022], [.22, -.042], [.33, -.084], [.45, -.116], [.6, -.122], [.72, -.104], [.8, -.078], [.845, -.05], [.868, -.014], [.93, -.002], [.985, .01], [1, .024]];
-  const bot = [[.13, .022], [.22, .04], [.33, .076], [.45, .106], [.6, .114], [.72, .096], [.8, .072], [.85, .058], [.89, .05], [.945, .046], [.985, .04], [1, .028]];
-  F.trunk(top, bot, G, { belly: u => spline([[.13, .022], [.3, .06], [.45, .048], [.62, .028], [.75, .016], [.85, .028], [1, .032]], u), bellyC: PALE, shine: .28, tex: .08,
-    paint: (u, v, h, x, y) => { if (u > .2 && u < .84 && v < spline([[.2, -.03], [.4, -.05], [.55, -.02], [.7, -.05], [.84, -.04]], u)) return ramp(G, .46 - h * .6 + 0 * .1, x, y); } });
-  F.mouth([[.8, .034], [.86, .024], [.92, .024], [.985, .027]], '#141f34');
-  F.eye(.81, -.004, 3, '#3c4c6c'); F.mouth([[.775, -.012], [.8, -.014]], '#1c2a44');
-  F.fin([[.62, .08], [.69, .086], [.655, .14], [.6, .19], [.56, .205], [.57, .17], [.595, .115]], G, { rim: '#22324e' });
-  return fishCuts(F, 8, 8, { head: .65, k: 1.3 });
-});
-// ───── 개복치 (170점) : 꼬리가 잘린 듯한 원반형 몸, 위아래로 높은 지느러미 ─────
-const molaArt = lazy(() => cuts(6, i => {
-  const s = Math.sin(i / 6 * Math.PI * 2) * .045, F = frame(120, .82, .82), G = ['#2a3448', '#4c5a74', '#76879e', '#a6b4c6', '#dbe4ee'];
-  F.fin([[.3, -.26], [.24 + s, -.52], [.17 + s * 1.6, -.74], [.2 + s * 1.6, -.8], [.3 + s, -.76], [.42, -.5], [.52, -.3]], G.slice(0, 4), { rays: [[.4, -.3], [[.2 + s * 1.6, -.75], [.27 + s, -.76], [.34 + s, -.66]]] });
-  F.fin([[.3, .26], [.24 - s, .52], [.17 - s * 1.6, .74], [.2 - s * 1.6, .8], [.3 - s, .76], [.42, .5], [.52, .3]], G.slice(0, 4), { rays: [[.4, .3], [[.2 - s * 1.6, .75], [.27 - s, .76], [.34 - s, .66]]] });
-  F.fin([[.14, -.27], [.08, -.24], [.04 + s * .4, -.18], [.075, -.13], [.025 + s * .5, -.08], [.065, -.03], [.015 + s * .6, .03], [.065, .08], [.025 + s * .5, .14], [.085, .18], [.05 + s * .4, .24], [.16, .29], [.2, 0]], G.slice(0, 4), { n: 3 });
-  F.trunk([[.14, -.27], [.24, -.31], [.38, -.355], [.55, -.36], [.72, -.32], [.85, -.245], [.93, -.165], [.975, -.08], [1, -.012]],
-    [[.14, .27], [.24, .31], [.38, .355], [.55, .355], [.72, .315], [.85, .235], [.93, .155], [.975, .085], [1, .03]], G, { tex: .3, 
-      paint: (u, v, h, x, y) => ramp(G, 1 - Math.abs(h - .62) * .5 - (h < .5 ? (.5 - h) * .9 : 0) + (mott(x, y, 12) - .5) * .5 - .18, x, y) });
-  F.A.path([[.19, -.27], [.23, 0], [.19, .27]].map(F.P), '#3c4a64', true);
-  F.A.poly(smooth([[.57, -.02], [.63, .02], [.62, .1], [.55, .08]].map(F.P)), (x, y, t) => ramp(G, .7 - t * .4, x, y));
-  F.mouth([[.95, .015], [.975, .02], [1, .012]], '#2a1820'); F.dot(.965, .0, '#c89aa4', 2);
-  F.eye(.815, -.085, 5, '#c8b890'); F.mouth([[.66, -.03], [.645, .02], [.665, .07]], '#303c54');
-  return bake(F.A, F.pad + 60, F.cy);
-}));
-// ───── 바다거북 (130점) : 등딱지 인갑, 부리, 비늘 머리, 긴 노 모양 앞지느러미 ─────
-const turtleCuts = lazy(() => cuts(8, i => {
-  const a = i / 8 * Math.PI * 2, s = Math.sin(a), F = frame(130, .26, .4), Sk = ['#0c2a1c', '#1c5034', '#3a7c48', '#6aa85c', '#b8d890'], Br = ['#1e1006', '#4a2a0c', '#7c4c18', '#b07c2c', '#e0b458'];
-  F.fin([[.6, .05], [.66, .07], [.6 - s * .03, .17 + s * .07], [.5 - s * .05, .24 + s * .1], [.46 - s * .05, .23 + s * .1], [.53, .13]], Sk.slice(0, 3));
-  F.fin([[.2, .05], [.25, .08], [.14, .15 - s * .03], [.04, .18 - s * .04], [.03, .15 - s * .04], [.13, .08]], Sk);
-  F.fin([[.14, .01], [.07, .03], [.1, .05], [.17, .055]], Sk);
-  F.fin([[.7, -.03], [.78, -.075], [.84, -.07], [.82, .04], [.72, .075]], ['#5a6a34', '#8a9a50', '#c4cc7c', '#eceba8']);
-  F.trunk([[.77, -.07], [.83, -.096], [.9, -.094], [.955, -.065], [.985, -.035], [1, -.002]], [[.77, .035], [.83, .044], [.9, .038], [.95, .024], [.978, .014], [1, .006]], Sk, { tex: .1,
-    paint: (u, v, h, x, y) => { if (u < .935) { const r = y >> 2, cx = (x + (r & 1) * 2) % 5, cy = y % 4; if (cx === 0 || cy === 0) return ramp(['#a8c478', '#e4eeb4'], 1 - h, x, y); return ramp(Sk, .46 - h * .35, x, y); } } });
-  F.A.poly([[.965, -.045], [1, -.004], [.975, .012], [.95, .0]].map(F.P), '#c8b46c'); F.mouth([[.92, .014], [.955, .008], [.99, .003]], '#14200c');
-  F.eye(.905, -.047, 4, '#d8c060');
-  F.trunk([[.14, .02], [.22, -.075], [.34, -.17], [.48, -.208], [.62, -.185], [.72, -.11], [.77, -.02]], [[.14, .035], [.22, .06], [.34, .068], [.48, .07], [.62, .064], [.72, .046], [.77, .0]], Br, { tex: .22, shine: .26, belly: u => .038, bellyC: ['#8a7830', '#c4ac50', '#ead880', '#fff4b0'] });
-  const P = F.P, seam = (pts) => { F.A.path(pts.map(P), '#2a1606', true); F.A.path(pts.map(([u, v]) => P([u + .006, v + .006])), '#e8c468', true); };
-  seam([[.2, -.04], [.3, -.085], [.4, -.098], [.5, -.1], [.6, -.09], [.7, -.045]]);
-  for (const [u, v, u2] of [[.3, -.085, .27], [.42, -.099, .4], [.54, -.098, .545], [.64, -.08, .675]]) { seam([[u, v], [u + .02, -.15], [u2 + .03, -.22]]); seam([[u, v], [u - .035, -.02], [u - .045, .035]]); }
-  for (let u = .2; u < .73; u += .055) seam([[u, .02], [u + .006, .06]]); seam([[.17, .022], [.34, .024], [.55, .024], [.74, .012]]);
-  F.fin([[.64, .02], [.72, .03], [.69 - s * .02, .14 + s * .08], [.6 - s * .07, .27 + s * .12], [.49 - s * .09, .33 + s * .12], [.48 - s * .09, .3 + s * .12], [.57 - s * .04, .2 + s * .07], [.6, .09]], Sk, { n: 4, rim: '#d4e498' });
-  for (let k = 0; k < 14; k++) F.dot(.67 - k * .011 - s * .006 * k, .05 + k * (.018 + s * .008), k & 1 ? '#c8dc88' : '#14341e', 2);
-  return bake(F.A, F.pad + 65, F.cy);
-}));
-// ───── 만타가오리 (위에서 본 모습, 폭 260점) ─────
-const mantaCuts = lazy(() => Array.from({ length: 10 }, (_, i) => {
-  const a = i / 10 * Math.PI * 2, sp = .5 * (.8 + .2 * Math.cos(a)), sw = .07 * Math.sin(a), F = frame(240, .56, .56), G = ['#04080f', '#0c1424', '#182844', '#2c426a', '#4c6692'];
-  F.A.path([[0, .02 * Math.sin(a)], [.14, -.012 * Math.sin(a)], [.26, .006], [.34, 0]].map(F.P), '#16243c');
-  for (const s of [-1, 1]) F.fin([[.8, s * .07], [.7, s * .16], [.6, s * (sp * .66)], [.45 + sw, s * sp], [.43 + sw, s * (sp - .012)], [.47 + sw * .5, s * sp * .62], [.42, s * .2], [.3, s * .03], [.55, 0], [.8, 0]], G, { n: 6 });
-  F.trunk([[.3, -.012], [.42, -.085], [.6, -.13], [.75, -.11], [.84, -.075], [.86, -.03]], [[.3, .012], [.42, .085], [.6, .13], [.75, .11], [.84, .075], [.86, .03]], G, { tex: .14, shine: .1 });
-  for (const s of [-1, 1]) {
-    F.A.poly(smooth([[.78, s * .035], [.73, s * .14], [.64, s * .22], [.62, s * .14], [.68, s * .06]].map(F.P), 4), (x, y) => ramp(PALE, .5 + grain(x, y) * .25, x, y));
-    F.fin([[.83, s * .045], [.9, s * .075], [.98, s * .07], [1, s * .052], [.96, s * .045], [.9, s * .035], [.85, s * .02]], G, { n: 3 });
-    F.eye(.835, s * .086 - .006, 3, '#8aa0c4');
-    for (let k = 0; k < 4; k++) F.A.path([[.66 - k * .03, s * .03], [.655 - k * .03, s * .075]].map(F.P), '#2c426a', true);
-  }
-  F.mouth([[.855, -.028], [.862, 0], [.855, .028]], '#02050a');
-  return bake(F.A, F.pad + 132, F.cy);
-}));
-
-// ───── 작은 물고기 ─────
-const clownArt = lazy(() => {
-  const F = frame(36, .34, .34), K = '#12060a';
-  F.fin([[0, -.2], [.1, -.21], [.24, -.08], [.24, .08], [.1, .21], [0, .2], [.035, 0]], ORG, { rim: K });
-  F.fin([[.3, -.2], [.38, -.31], [.5, -.25], [.6, -.31], [.72, -.22]], ORG, { rim: K }); F.fin([[.3, .18], [.34, .31], [.47, .28], [.54, .2]], ORG, { rim: K });
-  F.trunk([[.19, -.09], [.32, -.2], [.52, -.255], [.72, -.22], [.87, -.14], [.96, -.05], [1, .02]], [[.19, .09], [.32, .2], [.52, .245], [.72, .21], [.87, .14], [.96, .08], [1, .035]], ORG, { tex: .06, shine: .24,
-    paint: (u, v, h, x, y) => { for (const [c, w, bow] of [[.26, .055, 0], [.55, .075, .09], [.79, .05, .03]]) { const d = u - (c + bow * Math.max(0, 1 - (v / .2) ** 2)); if (Math.abs(d) < w / 2) return ramp(PALE, .95 - h * .55, x, y); if (Math.abs(d) < w / 2 + .03) return K; } } });
-  F.fin([[.62, .03], [.68, .08], [.62, .19], [.52, .17], [.55, .08]], ORG, { rim: K });
-  F.eye(.87, -.065, 2); F.mouth([[.94, .055], [1, .03]], '#5a1c0c');
-  return fishCuts(F, 6, 2.2, { head: .7 });
-});
-const blueTangArt = lazy(() => {
-  const F = frame(52, .34, .34), B = ['#08103c', '#12288a', '#1d4cc8', '#3c7ef0', '#8ac0ff'], N = '#060c28';
-  F.fin([[0, -.19], [.07, -.18], [.22, -.05], [.22, .05], [.07, .18], [0, .19], [.04, 0]], YEL);
-  F.fin([[.2, -.12], [.33, -.29], [.55, -.33], [.75, -.26], [.84, -.16]], B.slice(0, 4), { rim: N }); F.fin([[.2, .12], [.35, .28], [.55, .32], [.72, .24]], B.slice(0, 4), { rim: N });
-  F.trunk([[.17, -.055], [.3, -.19], [.48, -.262], [.68, -.245], [.83, -.175], [.91, -.09], [.95, -.03], [1, .02]], [[.17, .055], [.3, .18], [.48, .25], [.68, .235], [.83, .16], [.91, .1], [.95, .065], [1, .04]], B, { tex: .08,
-    paint: (u, v) => { const t = spline([[.2, -.05], [.34, -.17], [.56, -.2], [.74, -.13], [.86, -.07]], u), b = spline([[.2, .05], [.34, .03], [.46, -.03], [.56, .02], [.64, .09], [.74, .02], [.86, -.04]], u); if (u > .2 && u < .84 && v > t && v < b && !(u > .4 && u < .62 && v > -.11 && v < -.035)) return N; } });
-  F.fin([[.63, .03], [.69, .07], [.58, .18], [.5, .16], [.56, .07]], YEL);
-  F.eye(.85, -.07, 3, '#4a6ab0'); F.mouth([[.96, .045], [1, .035]], '#04081c');
-  return fishCuts(F, 6, 3, { head: .7 });
-});
-const yellowTangArt = lazy(() => {
-  const F = frame(42, .48, .48);
-  F.fin([[0, -.19], [.08, -.17], [.22, -.05], [.22, .05], [.08, .17], [0, .19], [.035, 0]], YEL);
-  F.fin([[.22, -.1], [.2, -.34], [.34, -.47], [.54, -.44], [.7, -.3], [.74, -.2]], YEL, { rays: [[.48, -.14], [[.23, -.36], [.33, -.44], [.46, -.45], [.58, -.4]]] });
-  F.fin([[.22, .1], [.21, .33], [.34, .45], [.52, .42], [.66, .28], [.7, .2]], YEL, { rays: [[.46, .14], [[.24, .35], [.34, .42], [.45, .43]]] });
-  F.trunk([[.17, -.05], [.3, -.18], [.48, -.27], [.66, -.23], [.78, -.14], [.86, -.04], [.93, .0], [1, .05]], [[.17, .05], [.3, .18], [.48, .26], [.66, .23], [.78, .17], [.86, .13], [.93, .09], [1, .075]], YEL, { tex: .08, shine: .24 });
-  F.dot(.2, -.012, '#ffffff', 2); F.fin([[.62, .03], [.67, .07], [.58, .17], [.52, .14], [.56, .06]], YEL, { rim: '#a87008' });
-  F.eye(.77, -.07, 3, '#c89a20'); F.mouth([[.96, .065], [1, .065]], '#4a3004');
-  return fishCuts(F, 6, 2.4, { head: .7 });
-});
-const chromisArt = lazy(() => {
-  const F = frame(24, .28, .28), C = ['#083c50', '#10688a', '#24a0c4', '#6cd4e8', '#d0f8ff'];
-  F.fin([[0, -.24], [.12, -.16], [.26, -.05], [.26, .05], [.12, .16], [0, .24], [.1, 0]], C, { n: 3 });
-  F.fin([[.34, -.14], [.46, -.27], [.68, -.19]], C);
-  F.trunk([[.22, -.05], [.42, -.17], [.62, -.2], [.82, -.15], [.93, -.07], [1, .01]], [[.22, .05], [.42, .15], [.62, .18], [.82, .13], [.93, .07], [1, .02]], C, { shine: .34 });
-  F.eye(.82, -.07, 2);
-  return fishCuts(F, 6, 1.5, { head: .7 });
-});
-// 가시복: 뭉툭한 머리와 큰 눈. 부풀면 가시가 선다
-const pufferArt = infl => {
-  const F = frame(48, .48, .5), T = ['#4a3010', '#8a6022', '#c2933c', '#e6c068', '#fff0b4'], k = infl;
-  F.fin([[0, -.15], [.09, -.13], [.2, -.04], [.2, .04], [.09, .13], [0, .15], [.04, 0]], T);
-  F.fin([[.26, -.15 - k * .1], [.25, -.27 - k * .13], [.37, -.25 - k * .13], [.43, -.19 - k * .15]], T); F.fin([[.26, .13 + k * .12], [.27, .24 + k * .16], [.38, .23 + k * .16], [.43, .17 + k * .17]], T);
-  const top = [[.16, -.045], [.3, -.14 - k * .15], [.5, -.21 - k * .22], [.7, -.22 - k * .2], [.86, -.18 - k * .1], [.95, -.09], [1, -.01]];
-  const bot = [[.16, .045], [.3, .13 + k * .19], [.5, .18 + k * .27], [.7, .19 + k * .25], [.86, .16 + k * .12], [.95, .1], [1, .045]];
-  F.trunk(top, bot, T, { tex: .2, belly: u => spline([[.16, .02], [.5, .06], [.8, .07], [1, .035]], u), bellyC: ['#b4a880', '#e0d8bc', '#fbf6e4'],
-    paint: (u, v, h, x, y) => v < .02 && mott(x, y, 4) > .68 ? ramp(['#3c2408', '#7a5420'], .8 - h, x, y) : null });
-  if (k > .2) for (let u = .24; u < .9; u += .07) for (const [edge, s] of [[top, -1], [bot, 1]]) { const v = spline(edge, u); F.A.line(...F.P([u, v]), ...F.P([u - .05, v + s * .07 * k]), '#fff0c0'); F.dot(u + .03, v * .55, '#fff0c0'); }
-  F.fin([[.6, .0], [.66, .04], [.6, .14], [.52, .1], [.55, .02]], T, { rim: '#8a6022' });
-  F.eye(.8, -.09 - k * .05, 4, '#58b0a0'); F.mouth([[.955, .03], [1, .016]], '#3a1a10'); F.dot(.98, .035, '#e8d0a0', 2);
-  return fishCuts(F, 6, 2.2, { head: .65 });
-};
-const puffers = [lazy(() => pufferArt(0)), lazy(() => pufferArt(.35)), lazy(() => pufferArt(.7)), lazy(() => pufferArt(1))];
-const angelArt = lazy(() => {
-  const F = frame(64, .52, .52), B = ['#060e40', '#10248a', '#2344c0', '#4a74ea', '#90b4ff'];
-  F.fin([[0, -.18], [.09, -.17], [.21, -.05], [.21, .05], [.09, .17], [0, .18], [.035, 0]], YEL);
-  F.fin([[.6, -.26], [.42, -.38], [.18, -.45], [.02, -.5], [.14, -.37], [.2, -.14], [.3, -.1]], B.slice(0, 4), { rays: [[.45, -.22], [[.05, -.48], [.18, -.4], [.3, -.38]]], ray: '#c8dcff' });
-  F.fin([[.6, .26], [.42, .37], [.2, .42], [.08, .45], [.17, .32], [.2, .13], [.3, .1]], B.slice(0, 4), { rays: [[.45, .22], [[.1, .43], [.2, .36], [.32, .36]]], ray: '#c8dcff' });
-  F.trunk([[.17, -.06], [.32, -.22], [.5, -.31], [.68, -.29], [.82, -.19], [.9, -.09], [.95, -.03], [1, .02]], [[.17, .06], [.32, .21], [.5, .29], [.68, .28], [.82, .2], [.9, .13], [.95, .09], [1, .055]], B, { tex: .08,
-    paint: (u, v, h, x, y) => { if (u > .9) return ramp(PALE, .9 - h * .5, x, y); if (u > .77 && u < .875 && v < .09) return u < .79 || u > .855 ? '#8ac0ff' : '#04082a'; if (u > .73 && u < .77) return ramp(YEL, .9 - h * .5, x, y); const d = v + Math.sin(u * 5) * .03 + (u - .4) * .12; if (u < .73 && ((d * 100 + 40) % 8.5) < 3) return ramp(YEL, .95 - h * .55, x, y); } });
-  F.fin([[.68, .06], [.74, .1], [.66, .2], [.58, .18], [.61, .1]], YEL);
-  F.eye(.835, -.055, 3, '#b89030'); F.mouth([[.95, .06], [1, .045]], '#04081c');
-  return fishCuts(F, 6, 2.6, { head: .7 });
-});
-// 쏠배감펭: 긴 등가시, 부채 같은 가슴지느러미 (flare: 활짝 폄)
-const lionArt = flare => cuts(6, i => {
-  const w = Math.sin(i / 6 * Math.PI * 2) * .012, F = frame(72, .66, .66), R = ['#3c0e08', '#7c2014', '#c23a24', '#ea6c4c', '#ffac90'], P = F.P, k = flare ? 1 : 0;
-  const stripes = (u, v, h, x, y) => { const d = (u * 100 + Math.sin(v * 22) * 3) % 11; if (d < 3.4) return ramp(['#a88878', '#dcc4b4', '#fff4ea'], 1 - h * .8, x, y); };
-  const ray = (root, tip, c) => { F.A.line(...P(root), ...P(tip), c); const mx = root[0] + (tip[0] - root[0]) * .72, my = root[1] + (tip[1] - root[1]) * .72; F.dot(mx, my, '#fff0e4'); F.dot(tip[0], tip[1], '#7c2014', 2); };
-  for (let n = 0; n < 8; n++) ray([.62, 0], [.56 - n * .055 - k * .02, -.04 - (.34 - Math.abs(n - 3) * .035) * (1 + k * .5)], n & 1 ? '#e8d4c4' : '#c23a24');
-  for (let n = 0; n < 9; n++) ray([.66, .06], [.5 - Math.sin(n / 8 * 2.4) * (.14 + k * .2) + w * 3 + n * (.014 + k * .02), .18 + n * -.0 + Math.sin(n / 8 * 3.14) * (.22 + k * .24) + k * (n - 4) * .02], n & 1 ? '#ffd0bc' : '#c23a24');
-  F.fin([[0, -.16 + w], [.1, -.15], [.22, -.04], [.22, .04], [.1, .15], [0, .16 + w], [.04, 0]], R, { rays: [[.2, 0], [[.01, -.14], [.01, -.05], [.01, .05], [.01, .14]]], ray: '#fff0e4' });
-  F.trunk([[.18, -.045], [.34, -.12], [.52, -.165], [.7, -.16], [.83, -.12], [.93, -.05], [1, .03]], [[.18, .045], [.34, .11], [.52, .15], [.7, .15], [.83, .12], [.93, .09], [1, .055]], R, { tex: .14, paint: stripes });
-  for (let n = 0; n < 7; n++) ray([.67 - n * .006, .05], [.56 - n * .06 - k * .03 + w * 2, .1 + n * (.02 + k * .022) + (flare ? Math.sin(n) * .02 : 0) + (n < 3 ? .12 + k * .14 : .1 + k * .2 - n * .01)], n & 1 ? '#fff0e4' : '#b8321e');
-  F.A.path([[.82, -.13], [.84, -.24 - k * .04], [.82, -.27 - k * .04]].map(P), '#7c2014'); F.dot(.82, -.28 - k * .04, '#fff0e4', 2);
-  F.eye(.84, -.055, 3, '#d88a30'); F.mouth([[.91, .06], [1, .042]], '#2a0804');
-  return bake(F.A, F.pad + 36, F.cy, false);
-});
-const lionCalm = lazy(() => lionArt(false)), lionFlare = lazy(() => lionArt(true));
 const sardineArt = lazy(() => {
   const F = frame(19, .2, .2, 1), C = ['#1c3450', '#3c6488', '#7ca4c4', '#cfe2f0', '#ffffff'];
   F.fin([[0, -.18], [.24, -.04], [.24, .04], [0, .18], [.11, 0]], C.slice(1), { n: 3 });
@@ -1844,136 +1667,6 @@ const sardineArt = lazy(() => {
   return swimCuts(F.A, 4, 1.2, F.pad + 9, F.cy, { edge: false });
 });
 
-// ───── 오징어 (120점) : 긴 외투막, 뒤쪽 마름모 지느러미, 팔 8개와 긴 촉완 2개 ─────
-const squidCuts = lazy(() => cuts(8, i => {
-  const a = i / 8 * Math.PI * 2, p = Math.max(0, Math.sin(a)), F = frame(130, .26, .26), S = ['#5c1830', '#94324e', '#cc5c72', '#ee94a0', '#ffd4d8'], P = F.P;
-  for (let n = 0; n < 10; n++) { const long = n === 3 || n === 7, len = long ? .44 : .26 + (n % 3) * .02, pts = []; for (let k = 0; k <= 7; k++) { const q = k / 7; pts.push(P([.6 + q * len * (1 - p * .15), (n - 4.5) * .012 + (n - 4.5) * .016 * q * (1 - p * .6) + Math.sin(a + n * 1.7 + q * 5) * .018 * q])); } F.A.band(pts, long ? 2.6 : 4.4, long ? 3 : 1, S, long ? null : '#ffdce0'); }
-  F.fin([[.2, -.05], [.12, -.17 - p * .02], [.06, -.12], [0, 0], [.06, .12], [.12, .17 + p * .02], [.2, .05]], S, { n: 3 });
-  const sq = 1 - p * .12;
-  F.trunk([[.01, -.004], [.12, -.055], [.3, -.092 * sq], [.45, -.096 * sq], [.55, -.085], [.6, -.06]], [[.01, .004], [.12, .055], [.3, .092 * sq], [.45, .096 * sq], [.55, .085], [.6, .06]], S, { tex: .14, shine: .26, paint: (u, v, h, x, y, c) => mott(x, y, 2.6) > .72 && h < .62 ? mixC(c, '#6c1c3c', .5) : null });
-  F.trunk([[.565, -.055], [.6, -.074], [.65, -.062], [.68, -.04]], [[.565, .055], [.6, .072], [.65, .06], [.68, .04]], S, { tex: .14 });
-  F.eye(.62, -.022, 5, '#c8d8e8');
-  return bake(F.A, F.pad + 66, F.cy);
-}));
-// ───── 문어 : 늘어진 외투막, 가로 눈동자, 빨판 달린 팔 8개 ─────
-const octoArt = (a, swim, skin) => {
-  const A = art(150, 140), cx = 75, baseY = 74, S = skin;
-  const arm = (i, front) => {
-    const dir = (i - 3.5) / 3.5, pts = [];
-    for (let k = 0; k <= 16; k++) {
-      const s = k / 16, w = Math.sin(a + i * 1.3 + s * 6) * 6 * s;
-      const curl = Math.max(0, s - .68) * 3.1, side = dir < 0 ? -1 : 1;
-      const sx = cx + dir * 12 + dir * 56 * Math.min(s, .82) + w * .5 - side * Math.sin(curl * 2.6) * 9 * curl, sy = baseY + 4 + 34 * Math.sin(Math.min(1, s * 1.5) * Math.PI / 2) - (1 - Math.cos(curl * 2.6)) * 9 * curl;
-      const mx = cx + dir * 15 * (1 - s * .55) + w * 1.6, my = baseY - 4 + 66 * s;
-      pts.push([lerp(sx, mx, swim), lerp(sy, my, swim)]);
-    }
-    A.band(pts, 14, 2, front ? S : S.map(c => mixC(c, '#0a0418', .35)), null);
-    if (front) for (let k = 3; k < 15; k += 2) { const x = pts[k][0], y = pts[k][1] + 4 - k * .22; A.rect(x - 1, y, 3, 2, '#f4dcd4'); A.put(x, y, '#c48c90'); }
-  };
-  for (const i of [0, 2, 5, 7]) arm(i, false);
-  const lean = swim * 8;
-  const mantle = smooth([[cx - 18, 72], [cx - 24, 56], [cx - 33 - lean, 40], [cx - 34 - lean * 1.4, 22], [cx - 24 - lean, 8], [cx - 8 - lean * .6, 6], [cx + 8, 14], [cx + 14, 30], [cx + 20, 40], [cx + 28, 46], [cx + 27, 58], [cx + 20, 64], [cx + 18, 74], [cx + 2, 80], [cx - 12, 78]], 7);
-  A.poly(mantle, (x, y, t) => { const n = mott(x, y, 9); return ramp(S, .82 - t * .55 - Math.max(0, x - cx - 6) * .006 + (n - .5) * .75 + 0 * .08 + Math.exp(-(((x - cx + 22 + lean) / 9) ** 2 + ((y - 20) / 10) ** 2)) * .28, x, y); });
-  for (let k = 0; k < 26; k++) { const x = cx - 30 + grain(k, 1) * 48 - lean, y = 12 + grain(k, 2) * 52; if (A.get(x, y)) { A.rect(x, y, 2, 1, S[4]); A.rect(x, y + 1, 2, 1, S[1]); } }
-  for (const i of [1, 3, 4, 6]) arm(i, true);
-  for (const [ex, ey] of [[cx - 4, 55], [cx + 19, 52]]) {
-    A.poly(smooth([[ex - 7, ey], [ex - 3, ey - 6], [ex + 4, ey - 5], [ex + 7, ey], [ex + 3, ey + 4], [ex - 4, ey + 4]]), (x, y, t) => ramp(S, .9 - t * .5, x, y));
-    A.rect(ex - 4, ey - 2, 9, 5, '#e8cc78'); A.rect(ex - 3, ey, 7, 2, '#08040c'); A.rect(ex - 4, ey - 3, 9, 1, S[0]); A.put(ex + 2, ey - 1, '#ffffff');
-  }
-  return bake(shrink(A, .7), cx * .7, 72 * .7);
-};
-const RUST = ['#3a1028', '#6c2440', '#a4425a', '#d0707a', '#f4b4a8'], FLASH = ['#7a4a40', '#b47c68', '#e0b098', '#f8dcc4', '#fff6e4'];
-const octoSit = lazy(() => cuts(8, i => octoArt(i / 8 * Math.PI * 2, 0, RUST))), octoSwim = lazy(() => cuts(8, i => octoArt(i / 8 * Math.PI * 2, 1, RUST))), octoPale = lazy(() => cuts(8, i => octoArt(i / 8 * Math.PI * 2, 0, FLASH)));
-// ───── 꽃게 : 옆으로 뾰족한 마름모꼴 등딱지, 마디 다리, 집게 ─────
-const crabArt = (step, up) => {
-  const A = art(96, 70), R = ['#44101c', '#82202c', '#bc3a34', '#e66a48', '#ffb088'], P = (pts, l = 0) => A.poly(pts, (x, y, t) => ramp(R, .8 - t * .55 + l + 0 * .18, x, y));
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const lift = step >= 0 && ((i + (s > 0 ? 1 : 0) + step) & 1) ? 3 : 0, bx = 48 + s * (14 + i * 2), by = 46 + i * 2, k = [48 + s * (30 + i * 3), 40 + i * 4 - lift], f = [48 + s * (36 + i * 3), 56 + i * 3 - lift * 2], tip = [48 + s * (35 + i * 3), 66 + (i & 1) * 2 - lift * 2];
-    A.band([[bx, by], k], 5, 4, R); A.band([k, f], 4, 3, R); A.band([f, tip], 3, 1, R);
-    A.put(k[0], k[1], '#ffc8a0');
-  }
-  for (const s of [-1, 1]) {
-    const raise = up ? 18 + (up === (s > 0 ? 1 : 2) ? 4 : 0) : 0, X = v => 48 + s * v, el = [X(34), 40 - raise * .5], wr = [X(28), 50 - raise];
-    A.band([[X(18), 44], el], 7, 6, R); A.band([el, wr], 6, 7, R);
-    const y = wr[1];
-    P(smooth([[X(31), y - 5], [X(27), y - 9], [X(17), y - 8], [X(8), y - 3], [X(14), y - 2], [X(20), y - 1], [X(21), y + 3], [X(29), y + 3]], 3), .05);
-    P([[X(20), y], [X(9), y + 1], [X(18), y + 4]], -.1);
-    for (let v = 11; v < 20; v += 3) A.put(X(v), y - 2, '#fff0e0');
-    A.put(X(9), y - 3, '#2a0408'); A.put(X(9), y + 1, '#2a0408');
-  }
-  const shell = [[16, 44], [23, 40], [25, 37], [29, 38], [32, 35], [36, 36], [40, 34], [45, 35], [48, 34], [51, 35], [56, 34], [60, 36], [64, 35], [67, 38], [71, 37], [73, 40], [80, 44], [72, 48], [66, 54], [56, 57], [40, 57], [30, 54], [24, 48]];
-  A.poly(shell, (x, y, t) => ramp(R, .86 - t * .62 + 0 * .26, x, y));
-  A.path([[34, 45], [40, 42], [44, 46], [48, 44], [52, 46], [56, 42], [62, 45]], R[1], true); A.path([[36, 51], [48, 49], [60, 51]], R[1], true);
-  for (const x of [42, 53]) { A.band([[x, 37], [x, 29]], 3, 3, R); A.rect(x - 1, 26, 4, 4, '#0a0408'); A.put(x + 1, 27, '#d8e8f4'); }
-  for (let x = 43; x < 54; x += 3) A.put(x, 38, '#ffc8a0');
-  return bake(A, 48, 68);
-};
-const crabStill = lazy(() => crabArt(-1, 0)), crabWalk = lazy(() => [crabArt(0, 0), crabArt(1, 0)]), crabUp = lazy(() => [crabArt(-1, 1), crabArt(-1, 2)]);
-// ───── 소라게 : 뾰족한 나선 고둥 껍데기 ─────
-const hermitShell = lazy(() => {
-  const A = art(56, 50), C = ['#3c241c', '#6e4430', '#a8724c', '#d8a878', '#fae0b8'];
-  const out = smooth([[3, 6], [12, 9], [15, 7], [22, 14], [27, 12], [35, 20], [44, 24], [49, 33], [47, 42], [38, 47], [26, 47], [18, 42], [16, 34], [9, 28], [11, 22], [6, 18]], 5);
-  A.poly(out, (x, y, t) => ramp(C, .84 - t * .5 - Math.max(0, x - 36) * .012 + 0 * .22 + (grain((x * 2 - y) / 5 | 0, 7) > .66 ? -.22 : 0), x, y));
-  for (const s of [[[6, 18], [10, 14], [15, 9]], [[9, 28], [17, 24], [22, 15]], [[16, 36], [27, 30], [35, 21]], [[22, 45], [36, 40], [46, 29]]]) { A.path(s, C[0], true); A.path(s.map(([x, y]) => [x + 1, y + 1]), C[4], true); }
-  A.poly(smooth([[34, 34], [46, 33], [47, 43], [37, 46], [31, 42]]), (x, y, t) => ramp(['#2a1410', '#54302c', '#c48878'], t, x, y));
-  for (const [x, y] of [[8, 9], [19, 12], [30, 17], [42, 25]]) A.rect(x, y - 1, 2, 2, C[4]);
-  return bake(A, 30, 46);
-});
-const hermitBody = lazy(() => cuts(4, i => {
-  const a = i / 4 * Math.PI * 2, A = art(56, 44), R = ['#4a0e14', '#8c2420', '#c84430', '#ee7a50', '#ffc098'];
-  for (let n = 0; n < 3; n++) { const st = Math.sin(a + n * 2.1) * 3; A.band([[8 + n * 5, 28], [20 + n * 7 + st, 30 - n], [22 + n * 8 + st, 42]], 5, 1, R); }
-  A.poly(smooth([[2, 26], [8, 20], [17, 22], [20, 29], [12, 34], [4, 32]]), (x, y, t) => ramp(R, .85 - t * .6 + 0 * .2, x, y));
-  A.band([[14, 30], [30, 33], [40, 36]], 8, 9, R); A.poly([[38, 30], [50, 33], [52, 37], [44, 36], [50, 40], [40, 41]], (x, y, t) => ramp(R, .85 - t * .6, x, y));
-  for (const [x, d] of [[10, 0], [15, 3]]) { A.band([[x, 22], [x + 3 + d, 10]], 2.5, 2.5, R); A.rect(x + 2 + d, 7, 3, 4, '#08040a'); A.put(x + 3 + d, 8, '#d8e8f4'); }
-  A.path([[17, 24], [30, 14], [46, 9]], R[3]); A.path([[14, 23], [22, 6], [34, 1]], R[3]);
-  return bake(A, 4, 43);
-}));
-// ───── 해마 : 관 모양 주둥이, 왕관, 마디 진 몸, 말린 꼬리 ─────
-const horseArt = (C, a) => {
-  const A = art(44, 78), f = Math.sin(a) * 2;
-  const paint = (x, y, t) => ramp(C, .84 - t * .35 - Math.max(0, 20 - x) * .02 + 0 * .22, x, y);
-  A.poly([[9, 30], [2, 33 + f], [1, 40 - f], [4, 45 + f], [11, 44]], (x, y) => y % 3 ? C[4] : C[2]);
-  A.band([[17, 48], [15, 55], [15, 62], [18, 68], [24, 71], [29, 68], [30, 63], [27, 60], [23, 61], [23, 64]], 9, 1.5, C);
-  A.poly(smooth([[15, 18], [22, 20], [27, 27], [30, 35], [28, 42], [22, 47], [20, 52], [13, 50], [10, 42], [12, 34], [11, 26]], 5), paint);
-  A.band([[18, 27], [16, 20], [18, 14]], 11, 10, C);
-  A.poly(smooth([[11, 13], [13, 7], [19, 5], [24, 8], [28, 12], [41, 15], [42, 19], [38, 20], [29, 18], [23, 21], [15, 20]], 3), paint);
-  A.poly([[13, 9], [12, 3], [15, 6], [16, 0], [19, 5], [22, 2], [21, 8]], C[3]);
-  for (let y = 24; y < 50; y += 3) { A.path([[12, y + 1], [17, y], [28, y - 1]], C[1], true); A.put(10 + (y > 42 ? 3 : 0), y, C[4]); A.put(29 - (y > 40 ? (y - 40) : 0), y, C[4]); }
-  for (let y = 53; y < 66; y += 3) A.path([[11, y], [19, y - 1]], C[1], true);
-  A.eye(21, 11, 3, C[4]); A.path([[40, 18], [42, 17]], C[0], true);
-  return bake(A, 19, 36);
-};
-const horseY = lazy(() => cuts(4, i => horseArt(['#5a2c06', '#96560e', '#d08a1e', '#f2b844', '#ffe4a0'], i * 1.57)));
-const horseP = lazy(() => cuts(4, i => horseArt(['#52122e', '#8c2a50', '#c65078', '#ee88a8', '#ffd0de'], i * 1.57)));
-// ───── 해파리 : 물결진 가장자리의 우산, 비치는 몸, 길게 늘어진 촉수 ─────
-const jellyArt = (C, a) => {
-  const A = art(60, 110), p = Math.max(0, Math.sin(a)), wd = 25 - p * 5, hh = 24 + p * 5, cx = 30, base = 34;
-  for (let i = 0; i < 12; i++) { const x0 = cx - wd + 3 + i * (wd * 2 - 6) / 11, len = 40 + (i * 7) % 26; for (let y = 0; y < len; y++) if ((y + i) % 5) A.put(x0 + Math.sin(y / 7 + i * 2 + a) * 3.4 * Math.min(1, y / 16), base + y - p * 3 * y / len, C[y < len * .5 ? 2 : 1]); }
-  for (const s of [-1, 0, 1]) { const pts = []; for (let k = 0; k <= 9; k++) pts.push([cx + s * 6 + Math.sin(a * 1.2 + k * .9 + s * 2) * 3.5 * k / 9, base - 4 + k * 6.4]); A.band(pts, 6, 1.5, C.slice(1)); for (let k = 1; k < 9; k++) A.rect(pts[k][0] + (k & 1 ? 2 : -3), pts[k][1], 2, 2, C[3]); }
-  const bell = [[cx - wd, base + 1], [cx - wd + 1, base - hh * .45], [cx - wd * .72, base - hh * .82], [cx - wd * .3, base - hh], [cx + wd * .3, base - hh], [cx + wd * .72, base - hh * .82], [cx + wd - 1, base - hh * .45], [cx + wd, base + 1]];
-  for (let i = 8; i >= 0; i--) { const x = cx - wd + i * wd / 4; bell.push([x, base + 2]); if (i) bell.push([x - wd / 8, base - 2]); }
-  A.poly(smooth(bell, 4), (x, y, t) => { const edge = Math.abs(x - cx) / wd; return ramp(C, .42 + edge * .28 + (1 - t) * .22 + 0 * .16, x, y); });
-  for (let i = -3; i <= 3; i++) A.path([[cx + i * 1.5, base - hh + 3], [cx + i * 4, base - hh * .55], [cx + i * wd / 3.6, base - 1]], C[3], true);
-  for (const s of [-1, 1]) A.path([[cx + s * 3, base - 13], [cx + s * 9, base - 12], [cx + s * 10, base - 6], [cx + s * 4, base - 5]], C[4]);
-  A.path([[cx - wd * .62, base - hh * .5], [cx - wd * .48, base - hh * .76], [cx - wd * .2, base - hh * .9]], '#ffffff', true);
-  return bake(A, cx, base, false);
-};
-const jellyCache = {};
-const jellySet = col => jellyCache[col] ?? (jellyCache[col] = cuts(8, i => jellyArt(col === '#ff9ccf' ? ['#7a2460', '#b4448a', '#e478b4', '#ffaed8', '#ffe4f4'] : ['#165280', '#2680b4', '#52b4e4', '#98defc', '#e4faff'], i / 8 * Math.PI * 2)));
-// ───── 곰치 머리 : 긴 턱, 송곳니, 뒤로 처진 눈 ─────
-const MORAY = ['#2a2808', '#4e4a14', '#7c7422', '#b0a43a', '#e4d878'];
-const morayHeads = lazy(() => [0, 1, 2].map(j => {
-  const F = frame(72, .34, .46);
-  F.fin([[0, -.2], [.25, -.27], [.55, -.24], [.45, -.12], [0, -.08]], MORAY.slice(0, 4));
-  F.trunk([[0, -.19], [.3, -.21], [.5, -.19], [.64, -.135], [.8, -.1], [.94, -.075], [1, -.04]], [[0, .2], [.3, .17], [.5, .09], [.64, .05], [.8, .026], [.94, .006], [1, -.015]], MORAY, { tex: .3, paint: (u, v, h, x, y, c) => mott(x, y, 4) > .6 ? mixC(c, '#241c04', .5) : null });
-  const d = j * .1;
-  F.A.poly(smooth([[.35, .06], [.6, .07], [.95, .0 + d], [.98, .045 + d], [.82, .12 + d], [.55, .19 + d * .5], [.3, .2]].map(F.P), 4), (x, y, t) => ramp(MORAY, .72 - t * .45 + 0 * .3, x, y));
-  if (j) { F.A.poly([[.5, .065], [.97, -.01], [.95, .002 + d], [.6, .1 + d * .2]].map(F.P), (x, y, t) => ramp(['#1c0408', '#5a1420', '#a43c44'], t, x, y)); for (let u = .66; u < .96; u += .07) { F.A.line(...F.P([u, .035 - (u - .6) * .15]), ...F.P([u - .012, .035 - (u - .6) * .15 + d * .42]), '#fbf8e8'); F.A.line(...F.P([u, .06 + d - (u - .6) * .12]), ...F.P([u + .01, .06 + d * .55 - (u - .6) * .12]), '#e8e4cc'); } }
-  else F.mouth([[.55, .072], [.75, .045], [.95, .004]], '#14100a');
-  F.eye(.7, -.07, 4, '#f4e070'); F.dot(.95, -.07, '#14100a', 2); F.dot(.965, -.1, MORAY[2], 3);
-  F.A.path([[.34, -.02], [.3, .05], [.34, .12]].map(F.P), '#1c1804', true);
-  return bake(F.A, F.pad + 40, F.cy);
-}));
 // ───── 대왕조개 : 물결진 두꺼운 껍데기와 화려한 외투막 ─────
 const clamShell = up => {
   const q = .68, A = art(100 * q, 46 * q), C = ['#2c2438', '#524668', '#847698', '#b8aac4', '#ece4f0'], edge = [];
@@ -1981,19 +1674,123 @@ const clamShell = up => {
   const shape = up ? [[2, 34], ...edge, [98, 34], [80, 39], [52, 42], [24, 39]] : [...edge, [96, 14], [84, 30], [62, 40], [40, 40], [18, 30], [4, 14]];
   A.poly(smooth(shape, 3).map(([x, y]) => [x * q, y * q]), (x, y, t) => { const fold = Math.sin((x / q - 4) / 15.2 * Math.PI * 2 + (y / q - 20) * (x / q - 50) * .002); return ramp(C, .55 - t * .25 - fold * .28 + 0 * .24 + (y % 6 === 0 ? -.14 : 0), x, y); });
   for (let k = 0; k < 14; k++) { const x = (10 + grain(k, 3) * 78) * q, y = ((up ? 20 : 10) + grain(k, 4) * 18) * q; if (A.get(x, y)) { A.rect(x, y, 2, 2, '#6c8a58'); A.put(x, y, '#a8c47c'); } }
-  return bake(A, 50 * q, (up ? 34 : 6) * q);
+  return bake(A, 50 * q, (up ? 34 : 6) * q, 'line');
 };
 const clamTop = lazy(() => clamShell(true)), clamBot = lazy(() => clamShell(false));
 const clamMantle = lazy(() => [0, 1, 2, 3].map(o => { const q = .68, A = art(96 * q, 36 * q), hh = 5 + o * 4, pts = []; for (let i = 0; i <= 12; i++) pts.push([4 + i * 7.3, 18 - hh * (i & 1 ? 1 : .45) * Math.sin(Math.PI * (i + .6) / 13.2)]); for (let i = 12; i >= 0; i--) pts.push([4 + i * 7.3, 18 + hh * .75 * (i & 1 ? .5 : 1) * Math.sin(Math.PI * (i + .6) / 13.2)]); A.poly(smooth(pts, 3).map(([x, y]) => [x * q, y * q]), (x, y, t) => grain(x >> 1, y >> 1) > .8 ? ramp(['#1ca4a4', '#6cf0dc'], 1 - t, x, y) : ramp(['#081c54', '#14449c', '#2a7ed0', '#68c4f4'], .8 - Math.abs(t - .5) * 1.2 + 0 * .3, x, y)); if (o) A.path([[24 * q, 19 * q], [48 * q, (18 + o) * q], [72 * q, 19 * q]], '#040c28', true); return bake(A, 48 * q, 18 * q, false); }));
-// ───── 불가사리 : 굵기가 줄어드는 팔 5개와 오돌토돌한 돌기 ─────
-const starArt = (C, curl) => {
-  const A = art(52, 52), c = 26;
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 - Math.PI / 2, len = 22 - (i === 2 ? 2 : 0), pts = []; for (let k = 0; k <= 6; k++) { const s = k / 6, an = a + (i === 0 ? curl : i === 3 ? -curl * .7 : .12) * s * s; pts.push([c + Math.cos(an) * len * s, c + Math.sin(an) * len * s]); } A.band(pts, 12, 2.5, C); for (let k = 1; k < 6; k++) { A.put(pts[k][0], pts[k][1], C[4]); A.put(pts[k][0] + 1, pts[k][1] + 1, C[0]); } }
-  A.poly(smooth([[c - 7, c - 3], [c, c - 8], [c + 7, c - 3], [c + 5, c + 6], [c - 5, c + 6]]), (x, y, t) => ramp(C, .9 - t * .5 + 0 * .4, x, y));
-  return bake(shrink(A, .75), c * .75, c * .75);
-};
-const starSets = lazy(() => ({ '#ff7f6e': [0, .5, .9].map(k => starArt(['#5c1410', '#9c2c20', '#d85040', '#f8846c', '#ffc8b0'], k)), '#ffc94d': [0, .5, .9].map(k => starArt(['#6c3c04', '#a86a0c', '#dc9c24', '#fcc84c', '#ffeaa8'], k)) }));
 const pellet = (() => { const A = art(5, 4); A.poly([[1, 0], [4, 0], [5, 2], [4, 4], [1, 3], [0, 1]], (x, y, t) => ramp(['#4c2408', '#8a4a14', '#c8863c', '#f4c478'], 1 - t, x, y)); return bake(A, 2, 2); })();
+// ───────── 동물 그림: SHEET(사용자가 준 그림에서 뽑은 도트)를 키우고 움직이게 만든다 ─────────
+function sheet(name) {
+  const P = SHEET[name].p.split(' ').map(c => '#' + c), R = SHEET[name].r.split('/'), A = art(R[0].length + 8, R.length + 12);
+  R.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') A.g[(j + 6) * A.w + i + 4] = P['0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ'.indexOf(r[i])]; });
+  return A;
+}
+// 도트 전용 확대(Scale2x·Scale3x): 모서리를 매끈하게 이어 주면서 2·3배로 키운다. 비슷한 색은 같은 색으로 본다
+const alike = (a, b) => { if (a === b) return true; if (!a || !b) return false; const p = rgbOf(a), q = rgbOf(b); return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) < 36; };
+function grow(A, k) {
+  if (k === 1) return A; if (k === 4 || k === 6) return grow(grow(A, 2), k / 2);
+  const B = art(A.w * k, A.h * k);
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) {
+    const g = (i, j) => A.get(x + i, y + j), E = g(0, 0), b = g(0, -1), d = g(-1, 0), f = g(1, 0), h = g(0, 1), q = alike, put = (i, j, c) => { B.g[(y * k + j) * B.w + x * k + i] = c; };
+    if (!E && !b && !d && !f && !h) continue;
+    const tl = q(d, b) && !q(b, f) && !q(d, h), tr = q(b, f) && !q(b, d) && !q(f, h), bl = q(d, h) && !q(d, b) && !q(h, f), br = q(h, f) && !q(d, h) && !q(b, f);
+    if (k === 2) { put(0, 0, tl ? d : E); put(1, 0, tr ? f : E); put(0, 1, bl ? d : E); put(1, 1, br ? f : E); }
+    else { const a = g(-1, -1), c = g(1, -1), m = g(-1, 1), i = g(1, 1);
+      put(0, 0, tl ? d : E); put(2, 0, tr ? f : E); put(0, 2, bl ? d : E); put(2, 2, br ? f : E); put(1, 1, E);
+      put(1, 0, (tl && !q(E, c)) || (tr && !q(E, a)) ? b : E); put(0, 1, (tl && !q(E, m)) || (bl && !q(E, a)) ? d : E); put(2, 1, (tr && !q(E, i)) || (br && !q(E, c)) ? f : E); put(1, 2, (bl && !q(E, i)) || (br && !q(E, m)) ? h : E); }
+  }
+  return B;
+}
+// 키우면서 두꺼워진 검은 테두리를 깎아 한 점 두께로 만든다
+function thin(A, n) {
+  for (; n > 0; n--) { const g = A.g.slice(); for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = A.g[y * A.w + x]; if (c && Math.max(...rgbOf(c)) < 48 && !(A.get(x - 1, y) && A.get(x + 1, y) && A.get(x, y - 1) && A.get(x, y + 1))) g[y * A.w + x] = null; } A.g = g; }
+  return A;
+}
+const big = (name, k) => thin(grow(sheet(name), k), k - 1);
+const sized = (name, k) => k < 1 ? mini(sheet(name), k) : k % 1 ? mini(big(name, 2), k / 2) : big(name, k);
+// 작게 줄이기: 칸 안에서 가장 많은 색, 검은 테두리와 눈은 살린다
+function mini(A, k) {
+  const B = art(A.w * k, A.h * k);
+  for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) { const c = A.get(Math.floor((x + .5) / k), Math.floor((y + .5) / k)); B.g[y * B.w + x] = c; }
+  return outline(B);
+}
+function outline(A, c = '#0a0a10') {
+  const B = art(A.w, A.h); B.g = A.g.slice();
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (!A.g[y * A.w + x] && (A.get(x - 1, y) || A.get(x + 1, y) || A.get(x, y - 1) || A.get(x, y + 1))) B.g[y * A.w + x] = c;
+  return B;
+}
+// 가로로 미는 물결 (촉수·다리): fn(세로 위치 0~1, 가로 위치 -1~1) → 밀 점 수
+function sway(A, fn) {
+  const B = art(A.w, A.h);
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const d = Math.round(fn(y / A.h, x / A.w * 2 - 1)); const c = A.get(x - d, y); if (c) B.g[y * A.w + x] = c; }
+  return B;
+}
+const mid = (A, ay = .5) => [A.w / 2, A.h * ay];
+const swimmer = (name, k, amp, n = 8, o = {}) => lazy(() => { const A = sized(name, k); return cuts(n, i => { const a = i / n * TAU; return raw(warp(A, u => Math.sin(a + u * 2) * amp * Math.pow(clamp(.65 - u, 0, 1) / .65, 1.5)), ...mid(A), o); }); });
+const C = {
+  clown: swimmer('clown', .65, 2, 6), tang: swimmer('tang', .75, 2, 6), yellow: swimmer('yellow', .65, 2, 6), butter: swimmer('butter', .7, 2, 6), stripe: swimmer('stripe', .5, 1.3, 6), tuna: swimmer('tuna', .85, 2.4, 6),
+  puffS: swimmer('puffer', .5, 1.3, 6), puffL: swimmer('puffer', .8, 1.3, 6), shark: swimmer('shark', 2, 5), gape: swimmer('gape', 2, 5), orca: swimmer('orca', 3, 7), whale: swimmer('wshark', 4, 8), turtle: swimmer('turtle', 1, 2),
+  ray: swimmer('ray', 1.5, 4), cuttle: swimmer('cuttle', .8, 1.5, 6), shrimp: swimmer('shrimp', .45, 1.2, 6), lobster: swimmer('lobster', .8, 1, 4), nudi: swimmer('nudi', .5, 1, 4),
+  octo: lazy(() => { const A = sized('octo', .8); return cuts(8, i => raw(sway(A, (v, h) => v < .5 ? 0 : Math.sin(i / 8 * TAU + v * 7 + (h > 0 ? 1 : 0)) * 2.2 * (v - .5) * 2), A.w / 2, A.h - 15)); }),
+  // 헤엄칠 때는 다리를 모은다
+  octoGo: lazy(() => { const A = sized('octo', .8); return cuts(8, i => { const s = .55 + .25 * Math.sin(i / 8 * TAU), B = art(A.w, A.h + 6), c = A.w / 2; for (let y = 0; y < B.h; y++) { const v = clamp((y - A.h * .42) / (A.h * .35), 0, 1), k = lerp(1, s, v), sy = y < A.h * .5 ? y : A.h * .5 + (y - A.h * .5) * A.h * .5 / (A.h * .5 + 6); for (let x = 0; x < B.w; x++) B.g[y * B.w + x] = A.get(Math.floor(c + (x + .5 - c) / k), Math.floor(sy)); } return raw(B, c, A.h - 15); }); }),
+  squid: lazy(() => { const A = sized('squid', .8); return cuts(8, i => raw(warp(A, u => Math.sin(i / 8 * TAU - u * 6) * 2 * clamp(u - .5, 0, 1) * 2), ...mid(A))); }),
+  crab: lazy(() => { const A = mini(sheet('crab'), .6); return cuts(4, i => raw(sway(A, (v, h) => v < .55 ? 0 : (i & 1 ? 1 : -1) * (i > 1 ? 0 : 1) * (Math.abs(h) > .3 ? 1.4 : 0)), A.w / 2, A.h - 6)); }),
+  crabUp: lazy(() => { const A = mini(sheet('crab'), .6); return cuts(2, i => raw(warp(A, u => Math.abs(u - .5) > .22 ? (i ? -3 : 0) : 0), A.w / 2, A.h - 6)); }),
+  hermit: lazy(() => { const A = mini(sheet('hermit'), .6); return cuts(2, i => raw(sway(A, (v, h) => v > .6 && i ? 1 : 0), A.w / 2, A.h - 7)); }),
+  starR: lazy(() => { const A = mini(sheet('starR'), .5); return [0, 1, 2].map(k => raw(sway(A, (v, h) => v > .55 ? k * 1.4 * (v - .5) * 2 * Math.sign(-h) : 0), ...mid(A))); }),
+  starB: lazy(() => { const A = mini(sheet('starB'), .5); return [0, 1, 2].map(k => raw(sway(A, (v, h) => v > .55 ? k * 1.4 * (v - .5) * 2 * Math.sign(-h) : 0), ...mid(A))); }),
+  horse: lazy(() => { const A = sized('horse', .8); return cuts(4, i => raw(sway(A, v => v > .6 ? Math.sin(i / 4 * TAU) * 1.4 * (v - .6) * 2.5 : 0), ...mid(A))); }),
+  jelly: name => lazy(() => { const A = sized(name, .8); return cuts(8, i => { const a = i / 8 * TAU, B = sway(A, (v, h) => v < .42 ? -Math.sign(h) * (Math.abs(h) > .35 && Math.sin(a) > .4 ? 1 : 0) : Math.sin(a + v * 8) * 2.4 * (v - .42) * 1.7); return raw(B, A.w / 2, A.h * .42); }); }),
+};
+C.jellyP = C.jelly('jellyP'); C.jellyB = C.jelly('jellyB');
+// 분홍 해마는 노란 해마의 색만 바꾼다
+C.horseP = lazy(() => { const A = sized('horse', .8); A.g = A.g.map(c => { if (!c) return c; const [r, g, b] = rgbOf(c); return r < 60 ? c : hex((Math.min(255, r + 6) << 16) + (Math.round(g * .62 + 18) << 8) + Math.min(255, Math.round(g * .85 + 25))); }); return cuts(4, i => raw(sway(A, v => v > .6 ? Math.sin(i / 4 * TAU) * 1.4 * (v - .6) * 2.5 : 0), ...mid(A))); });
+
+// ───── 돌고래: 몸을 곧게 펴고 꼬리지느러미(가로로 누운 모양)를 위아래로 친다 ─────
+C.dolphin = lazy(() => {
+  const F = frame(150, .3, .28), B = ['#24426e', '#34609a', '#4a80c0', '#6ea2da', '#9cc6ee'];
+  F.fin([[.17, -.02], [.1, -.03], [.04, -.062], [0, -.07], [.022, -.02], [.0, .026], [.03, .034], [.09, .02], [.17, .022]], B, { n: 4 });
+  F.fin([[.42, -.1], [.45, -.17], [.435, -.215], [.41, -.24], [.47, -.225], [.52, -.18], [.56, -.13], [.6, -.105]], B);
+  F.trunk([[.13, -.022], [.22, -.045], [.33, -.088], [.45, -.12], [.6, -.13], [.72, -.115], [.8, -.09], [.85, -.058], [.875, -.02], [.93, -.006], [.985, .006], [1, .022]],
+    [[.13, .022], [.22, .04], [.33, .076], [.45, .104], [.6, .114], [.72, .1], [.8, .078], [.85, .062], [.89, .054], [.945, .05], [.985, .044], [1, .03]], B, { tex: 0, shine: .16, belly: u => spline([[.13, .03], [.3, .055], [.45, .045], [.62, .03], [.75, .018], [.85, .026], [1, .03]], u), bellyC: ['#a8c0dc', '#dce8f6', '#ffffff'] });
+  F.mouth([[.8, .036], [.86, .025], [.93, .025], [.99, .027]], '#1c3458');
+  F.fin([[.62, .07], [.69, .078], [.645, .14], [.58, .19], [.55, .19], [.565, .15], [.59, .1]], B.slice(0, 4));
+  F.eye(.795, -.006, 4);
+  return swimCuts(F.A, 10, 11, F.pad + 75, F.cy, { head: .78, k: 1.5, edge: 'line' });
+});
+// ───── 만타가오리: 옆 위에서 본 모습. 두 날개를 함께 크게 저으며 나아간다 ─────
+C.manta = lazy(() => cuts(12, i => {
+  const a = i / 12 * TAU, tip = Math.sin(a), lag = Math.sin(a - .7), F = frame(150, .5, .5), N = ['#14204a', '#1e3068', '#2c468e', '#4464b0', '#6c8cd0'], W = ['#90a4cc', '#c8d6ee', '#ffffff'];
+  F.A.path([[0, .02 + lag * .02], [.12, .006 - lag * .014], [.24, 0], [.34, 0]].map(F.P), '#0a0a10');
+  // 먼 쪽 날개
+  F.fin([[.76, -.03], [.68, -.09 + tip * .03], [.58, -.16 + tip * .07], [.46, -.25 + lag * .13], [.4, -.27 + lag * .15], [.44, -.17 + lag * .08], [.42, -.09], [.34, -.02], [.55, 0]], N.slice(0, 4), { n: 6 });
+  // 몸
+  F.trunk([[.3, -.008], [.4, -.045], [.55, -.082], [.7, -.085], [.8, -.062], [.86, -.03]], [[.3, .012], [.4, .04], [.55, .064], [.7, .068], [.8, .055], [.86, .03]], N, { tex: 0, shine: .14, belly: u => spline([[.3, .02], [.6, .034], [.86, .016]], u), bellyC: W });
+  // 가까운 쪽 날개
+  F.fin([[.78, .02], [.69, .09 + tip * .02], [.57, .18 + tip * .05], [.43, .28 + lag * .09], [.36, .31 + lag * .1], [.41, .2 + lag * .06], [.4, .1], [.32, .015], [.55, -.01]], N, { n: 6 });
+  for (const [u, k] of [[.6, .4], [.53, .6], [.66, .2], [.5, .3], [.46, .75]]) { const [X, Y] = F.P([u, .02 + (.17 + tip * .07) * k]); F.A.rect(X, Y, 3, 3, '#dce8fa'); }
+  F.fin([[.83, -.03], [.9, -.045], [.97, -.03], [.985, -.012], [.92, -.014], [.85, .0]], N, { n: 3 });
+  F.fin([[.83, .02], [.9, .034], [.97, .046], [.985, .06], [.91, .062], [.83, .044]], N, { n: 3 });
+  F.eye(.8, -.004, 4);
+  return bake(F.A, F.pad + 80, F.cy, 'line');
+}));
+
+// ───── 귀상어: 몸은 곧고, 납작한 망치 머리를 살짝 위에서 내려다본 모습 ─────
+const hammerArt = open => {
+  const F = frame(170, .27, .2), G = ['#2a3044', '#3e465e', '#58627c', '#78849e', '#a0acc2'];
+  F.fin([[0, -.2], [.025, -.205], [.09, -.1], [.15, -.022], [.15, .022], [.1, .04], [.05, .105], [.03, .105], [.06, .03], [.075, -.01], [.045, -.09]], G, { n: 4 });
+  F.fin([[.47, -.09], [.5, -.18], [.515, -.235], [.535, -.245], [.55, -.17], [.6, -.09]], G); F.fin([[.24, -.04], [.255, -.075], [.275, -.07], [.3, -.05]], G); F.fin([[.27, .045], [.31, .05], [.265, .095], [.25, .09]], G);
+  F.trunk([[.13, -.02], [.25, -.045], [.4, -.085], [.55, -.1], [.7, -.09], [.82, -.068], [.9, -.048], [.95, -.03]], [[.13, .02], [.25, .042], [.4, .076], [.55, .094], [.7, .088], [.82, .068], [.9, .046], [.95, .026]], G, { tex: 0, shine: .12, belly: u => spline([[.13, .01], [.35, .03], [.6, .03], [.8, .024], [.95, .016]], u), bellyC: ['#a8b4c8', '#dce4ee', '#ffffff'] });
+  for (let i = 0; i < 4; i++) F.A.path([[.745 - i * .025, -.03], [.738 - i * .025, .02]].map(F.P), '#2a3044', true);
+  if (open) F.A.poly([[.79, .04], [.87, .036], [.86, .082], [.81, .08]].map(F.P), '#8a2430'); else F.mouth([[.79, .05], [.83, .044], [.87, .046]], '#2a3044');
+  // 망치 머리: 먼 쪽 끝은 몸 높이에서 앞으로 살짝, 가까운 쪽은 아래로 내려온다
+  F.A.poly(smooth([[.9, -.045], [.945, -.056], [.985, -.052], [1, -.034], [.99, -.008], [.982, .03], [.968, .07], [.945, .108], [.905, .122], [.872, .112], [.868, .09], [.888, .06], [.895, .02]].map(F.P), 4), (x, y, t) => ramp(G, .95 - t * .5));
+  F.eye(.898, .098, 4); F.A.path([[.985, .0], [.965, .062]].map(F.P), '#58627c');
+  F.fin([[.58, .05], [.66, .055], [.61, .12], [.54, .17], [.515, .17], [.54, .12], [.555, .08]], G);
+  return swimCuts(F.A, 10, 8, F.pad + 85, F.cy, { head: .7, k: 1.8, edge: 'line' });
+};
+C.hammer = lazy(() => hammerArt(false)); C.hammerBite = lazy(() => hammerArt(true));
 const pick = (pal, v, x, y) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * (pal.length - 1) + .5)))];
 function ballFill(A, cx, cy, rx, ry, pal) { for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) { const a = (x + .5 - cx) / rx, b = (y + .5 - cy) / ry, d = a * a + b * b; if (d <= 1) A.put(x, y, pick(pal, (-a * .3 - b * .75 + Math.sqrt(1 - d) * .6 + .55) / 1.55, x, y)); } }
 // ───── 배경 ─────
@@ -2022,10 +1819,30 @@ drawBlade = (b, t) => {
     ctx.drawImage(img, 0, y, img.width, sh, snap(bx + dx - img.width * PX / 2), snap(b.y) + (y - h) * PX, img.width * PX, sh * PX);
   }
 };
+// 바위 모양: x 는 폭(-.5~.5), y 는 높이(0~1)
+const STONES = {
+  slabs: [[-.5, 0], [-.52, .2], [-.4, .27], [-.42, .46], [-.3, .52], [-.32, .74], [-.2, .8], [-.16, .98], [.2, 1], [.24, .82], [.36, .78], [.34, .58], [.47, .52], [.44, .3], [.54, .22], [.5, 0]],
+  arch: [[-.5, 0], [-.49, .4], [-.4, .7], [-.22, .92], [.02, 1], [.26, .95], [.42, .72], [.5, .36], [.48, 0], [.24, 0], [.25, .28], [.16, .5], [0, .6], [-.16, .52], [-.24, .3], [-.22, 0]],
+  spire: [[-.5, 0], [-.4, .22], [-.26, .3], [-.22, .56], [-.1, .7], [-.04, 1], [.06, .94], [.12, .66], [.22, .56], [.24, .34], [.4, .24], [.5, 0]],
+  columns: [[-.5, 0], [-.5, .5], [-.3, .54], [-.3, .8], [-.08, .84], [-.08, 1], [.14, .97], [.14, .66], [.32, .62], [.32, .34], [.5, .3], [.5, 0]],
+  mushroom: [[-.26, 0], [-.18, .3], [-.24, .5], [-.5, .62], [-.46, .84], [-.2, 1], [.18, .98], [.46, .86], [.5, .66], [.2, .5], [.14, .28], [.24, 0]],
+  lean: [[-.5, 0], [-.42, .3], [-.14, .5], [.06, .86], [.26, 1], [.4, .84], [.34, .56], [.42, .3], [.5, 0]],
+  boulders: [[-.5, 0], [-.48, .34], [-.34, .52], [-.16, .44], [-.08, .82], [.1, 1], [.28, .84], [.32, .4], [.44, .36], [.5, 0]],
+};
+const STONE_C = { blue: ['#182438', '#2a3c56', '#405876', '#5e7a98', '#8aa6c0'], brown: ['#2c1e1c', '#4a342c', '#6c4e3e', '#927058', '#bc9a7a'], violet: ['#221c38', '#382e56', '#524678', '#74669c', '#a094c4'] };
+// 모난 면마다 밝기가 다른 바위를 그린다
+function stone(F, rk, rnd) {
+  const x = rk.x / 2, y = rk.y / 2 + 4, w = rk.w / 2, h = rk.h / 2, pal = STONE_C[rk.tone ?? 'blue'], f = rk.flip ? -1 : 1;
+  const pts = STONES[rk.shape ?? 'boulders'].map(([u, v]) => [x + f * u * w + (rnd() - .5) * 4, y - v * h + (v > .02 && v < .98 ? (rnd() - .5) * 5 : 0)]);
+  const n = Math.max(8, Math.round(w * h / 260)), seeds = Array.from({ length: n }, () => { const u = rnd() - .5, v = rnd(); return [x + u * w, y - v * h, .22 + v * .5 - u * .32 + (rnd() - .5) * .26]; });
+  const inside = new Set();
+  F.poly(pts, (X, Y) => { let m = 1e9, q = 0, m2 = 1e9; for (const s of seeds) { const d = (X - s[0]) ** 2 + ((Y - s[1]) * 1.25) ** 2; if (d < m) { m2 = m; m = d; q = s[2]; } else if (d < m2) m2 = d; } inside.add(Y * F.w + X); return ramp(pal, q - (Math.sqrt(m2) - Math.sqrt(m) < 1.3 ? .16 : 0)); });
+  for (const k of inside) { const X = k % F.w, Y = (k - X) / F.w; if (!inside.has(k - F.w)) { const moss = rk.moss && grain(X >> 2, 9) > .35; F.rect(X, Y, 1, moss ? 3 + (grain(X, 3) * 4 | 0) : 2, moss ? (grain(X, 5) > .5 ? '#5cb46c' : '#3a8c54') : pal[4]); } else if (!inside.has(k + 1) || !inside.has(k - 1)) F.put(X, Y, pal[0]); }
+}
 // 물·바위산·모래·바위·산호는 한 번만 그려 둔다
 buildLayers = () => {
   layerNight = night; clumpCache.clear();
-  const w = cv.width * CH, h = cv.height * CH;
+  const w = Math.ceil(cv.width * CH), h = Math.ceil(cv.height * CH);
   let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
   const toCanvas = A => { const c = bake(A, 0, 0, false), o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
   // 뒤쪽
@@ -2035,21 +1852,21 @@ buildLayers = () => {
   for (const [col, lit, base, amp, f] of [['#123456', '#1a476e', .7, 34, 43], ['#0d2844', '#14385a', .79, 24, 27]]) for (let x = 0; x < w; x++) { const top = Math.round(h * base - Math.abs(Math.sin(x / f + f)) * amp - Math.sin(x / 9) * 3 - Math.sin(x / 4) * 1.5); for (let y = top; y < h; y++) B.put(x, y, y < top + 2 || y < top + 4 ? lit : col); }
   // 위에서 비스듬히 내려오는 빛줄기 (밤에는 없음)
   if (night < .5) for (const [fx, rw] of [[.11, 26], [.34, 44], [.64, 22], [.82, 36]]) for (let y = 0; y < h * .77; y++) { const l = Math.round(w * fx + y * .34); for (let i = 0; i < rw + y / 9; i++) { const c = B.get(l + i, y), k = water.indexOf(c); if (k >= 0 && k < water.length - 1) B.put(l + i, y, water[k + 1]); } }
+  for (const [fx, sw, sh, k, col] of [[.12, 120, 190, 'arch', '#15406a'], [.36, 60, 150, 'spire', '#15406a'], [.76, 150, 170, 'slabs', '#15406a'], [.93, 70, 230, 'spire', '#123658'], [.25, 70, 110, 'columns', '#123658'], [.47, 90, 90, 'mushroom', '#123658']]) B.poly(STONES[k].map(([u, v]) => [w * fx + u * sw, h * .9 - v * sh]), night > .5 ? mixC(col, '#040914', .45) : col);
   // 먼 모래성
-  const cx = Math.round(w * .62);
-  for (const [x, y, cw, ch] of [[8, 196, 52, 62], [0, 180, 14, 78], [56, 186, 14, 72], [26, 162, 16, 40]]) { for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) B.put(cx + x + i, y + j, pick(['#173452', '#214770', '#2e5b86'], 1 - i / cw, cx + x + i, y + j)); for (let i = 0; i < cw; i += 5) B.rect(cx + x + i, y - 3, 3, 3, '#214770'); }
-  for (const [x, y] of [[30, 172], [6, 196], [61, 200], [32, 214]]) { B.rect(cx + x, y, 5, 8, '#071020'); B.rect(cx + x + 1, y - 1, 3, 1, '#071020'); }
-  B.rect(cx + 33, 146, 1, 14, '#8aa4c4'); B.rect(cx + 34, 146, 11, 4, '#e0504a'); B.rect(cx + 34, 150, 7, 2, '#e0504a');
+  const cx = Math.round(w * .56), up = h - 300;
+  for (const [x, y, cw, ch] of [[8, 196, 52, 62], [0, 180, 14, 78], [56, 186, 14, 72], [26, 162, 16, 40]]) { for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) B.put(cx + x + i, y + j + up, pick(['#173452', '#214770', '#2e5b86'], 1 - i / cw, cx + x + i, y + j)); for (let i = 0; i < cw; i += 5) B.rect(cx + x + i, y - 3 + up, 3, 3, '#214770'); }
+  for (const [x, y] of [[30, 172], [6, 196], [61, 200], [32, 214]]) { B.rect(cx + x, y + up, 5, 8, '#071020'); B.rect(cx + x + 1, y - 1 + up, 3, 1, '#071020'); }
+  B.rect(cx + 33, 146 + up, 1, 14, '#8aa4c4'); B.rect(cx + 34, 146 + up, 11, 4, '#e0504a'); B.rect(cx + 34, 150 + up, 7, 2, '#e0504a');
   // 모래
   const sand = ['#4a3320', '#6d4e2c', '#92703c', '#b9964e', '#dcbc6c', '#f4dc94'];
   for (let x = 0; x < w; x++) { const top = Math.round(sandY(x * 2) / 2); for (let y = top; y < h; y++) B.put(x, y, y === top ? '#ffeaa8' : pick(sand, .84 - (y - top) / 58 + Math.sin(x / 17 + y / 5) * .05, x, y)); }
   for (let i = 0; i < w / 5; i++) { const x = rnd() * w, y = sandY(x * 2) / 2 + 5 + rnd() * 36, l = 2 + rnd() * 3 | 0; B.rect(x, y, l, 2, ['#4a3320', '#7a8aa0', '#e8d4b0', '#a4623c'][i % 4]); B.rect(x, y, l - 1, 1, '#f4e4c0'); }
   layerBack = toCanvas(B);
+  { const keep = ctx; ctx = layerBack.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.setTransform(S, 0, 0, S, 0, 0); for (const f of scene.far) drawBlade(f, 0); ctx = keep; }
   // 앞쪽: 바위(곰치 구멍), 산호, 조개·성게
-  const F = art(w, h), rock = ['#141e30', '#26344a', '#3c4e68', '#566c88', '#7c94ac'];
-  const boulder = (x, y, rx, ry, floor) => { for (let j = -ry; j <= floor; j++) for (let i = -rx; i <= rx; i++) { const a = i / rx, b = j / ry, d = a * a + b * b + Math.sin((x + i) / 5) * .04 + Math.sin((y + j) / 4) * .04; if (d <= 1) F.put(x + i, y + j, d > .86 && b > -.3 ? rock[0] : pick(rock, (-a * .3 - b * .7 + Math.sqrt(Math.max(0, 1 - d)) * .55 + .5) / 1.5, x + i, y + j)); } };
-  for (const rk of scene.rocks) { const x = Math.round(rk.x / 2), y = Math.round(rk.y / 2), rx = Math.round(rk.w / 4), ry = Math.round(rk.h / 2); boulder(x, y, rx, ry, 8); boulder(x - rx * .72 | 0, y + 3, rx * .36 | 0, ry * .45 | 0, 6); boulder(x + rx * .7 | 0, y + 4, rx * .42 | 0, ry * .4 | 0, 5);
-    if (rk.hole) { const hx = rk.hole.x / 2, hy = rk.hole.y / 2; for (let j = -12; j <= 12; j++) for (let i = -15; i <= 15; i++) { const d = (i / 15) ** 2 + (j / 12) ** 2; if (d <= 1) F.put(hx + i, hy + j, d > .7 ? '#1c2840' : '#070c18'); } } }
+  const F = art(w, h);
+  for (const rk of scene.rocks) stone(F, rk, rnd);
   const coral = (x, y, len, ang, cw, pal) => { const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len; for (let i = 0; i <= len; i++) { const px = x + (x2 - x) * i / len, py = y + (y2 - y) * i / len; for (let j = 0; j < cw; j++) F.put(px + j, py, pal[j === 0 ? 2 : j === cw - 1 ? 0 : 1]); } if (len > 8) { coral(x2, y2, len * .72, ang - .5 - rnd() * .2, Math.max(2, cw - 1), pal); coral(x2, y2, len * .72, ang + .5 + rnd() * .2, Math.max(2, cw - 1), pal); } else F.rect(x2, y2 - 1, cw, 2, pal[3]); };
   for (const c of scene.corals) { const b = c.br[0]; coral(b.x0 / 2, b.y0 / 2, 21, -1.57, 5, c.col === '#ff8fab' ? ['#8e2452', '#d6487e', '#ff78a4', '#ffc0d4'] : ['#a84a10', '#e8781c', '#ffa63c', '#ffd890']); }
   coral(w * .15, sandY(w * .3) / 2 + 6, 17, -1.7, 4, ['#4e2484', '#8a48c8', '#b878f0', '#e4c0ff']);
@@ -2059,6 +1876,29 @@ buildLayers = () => {
     else if (d.t === 'urchin') { for (let i = 0; i < 17; i++) { const a = Math.PI + i / 16 * Math.PI; F.line(x + Math.cos(a) * 5, y + Math.sin(a) * 5, x + Math.cos(a) * 15, y + Math.sin(a) * 13, i % 2 ? '#8a48b0' : '#5b2d7a'); } ballFill(F, x, y - 1, 10, 8, ['#3c1a58', '#5b2d7a', '#7b3fa0', '#a86cc8']); }
   }
   layerFront = toCanvas(F);
+};
+
+// 넓은 바다에 맞게 바위·해초·산호를 더 심는다
+const sceneBase = buildScene;
+buildScene = function () {
+  sceneBase();
+  Object.assign(scene.rocks[0], { shape: 'slabs', w: 250, h: 170, moss: 1 }); Object.assign(scene.rocks[1], { shape: 'arch', w: 290, h: 210, tone: 'brown', moss: 1 });
+  for (const [fx, w, h, shape, tone, moss, flip] of [[.64, 90, 190, 'spire', 'violet', 0, 0], [.4, 120, 80, 'boulders', 'brown', 1, 0], [.05, 130, 230, 'columns', 'blue', 1, 0], [.95, 150, 180, 'mushroom', 'violet', 1, 0], [.3, 80, 120, 'lean', 'violet', 0, 1], [.7, 110, 60, 'boulders', 'blue', 0, 1]]) { const x = W * fx; scene.rocks.push({ x, w, h, shape, tone, moss, flip, y: sandY(x) + 14, k: [] }); }
+  const G = [['#2fae63', '#6fdc8f'], ['#45c070', '#8fe8a6'], ['#ff7a5c', '#ffb196'], ['#f4b73a', '#ffe08a']];
+  for (const [fx, n, h0, h1, k] of [[.14, 5, 60, 150, 0], [.27, 4, 50, 110, 1], [.43, 3, 40, 80, 3], [.62, 5, 70, 170, 1], [.74, 4, 50, 120, 2], [.88, 5, 70, 160, 0]]) for (let i = 0; i < n; i++) { const x = W * fx + (srand() - .5) * 90; scene.mid.push({ x, y: sandY(x) + 6, h: h0 + srand() * (h1 - h0), w: 12 + srand() * 8, ph: srand() * TAU, amp: 14, lean: (srand() - .5) * .3, c: G[k][0], c2: G[k][1] }); }
+  for (const [fx, col] of [[.245, '#ff8fab'], [.655, '#ffa64d'], [.985, '#ff8fab']]) scene.corals.push({ br: [{ x0: W * fx, y0: sandY(W * fx) + 4 }], col, ph: 0 });
+  // 해초를 길게: 가장자리는 숲처럼 높고, 가운데는 시야를 가리지 않게 조금 낮다
+  for (const f of [...scene.mid, ...scene.front]) { const e = Math.abs(f.x / W - .5) * 2; f.h = Math.min(560, f.h * (1.35 + e * .9)); f.amp = 12 + f.h * .06; }
+  for (const f of scene.far) { f.y = sandY(f.x) + 4; f.h *= 1.7; }
+  weedFrames.length = 0;
+};
+// 흔들리는 해초는 16장으로 미리 그려 돌려 쓴다 (매번 수천 조각을 그리지 않게)
+const WN = 16, weedFrames = [];
+const drawWeeds = (list, k, t) => {
+  const i = Math.floor(t * 1.1 / TAU * WN) % WN, key = i * 2 + k;
+  let o = weedFrames[key];
+  if (!o || o.width !== cv.width) { o = weedFrames[key] = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const keep = ctx; ctx = o.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.setTransform(S, 0, 0, S, 0, 0); for (const f of list) drawBlade(f, i / WN * TAU / 1.1); ctx = keep; }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(o, 0, 0); ctx.restore();
 };
 // ───────── 그림 입히기와 누르면 하는 행동 (pixel.js 다음에 끼워 넣는다) ─────────
 // 몸은 뒤집을 때 납작해지지 않게 좌우만 바꾸고, 빙글 도는 동작은 쓰지 않는다.
@@ -2082,31 +1922,28 @@ const roamBase = Critter.prototype.roam;
 Critter.prototype.roam = function (dt, o) { if (this.half) o.off = Math.max(o.off, this.half + 30); roamBase.call(this, dt, o); };
 
 // ───── 그림 입히기 ─────
-drawClown = f => stamp(fr(clownArt(), f.ph));
-drawBlueTang = f => stamp(fr(blueTangArt(), f.ph));
-drawYellowTang = f => stamp(fr(yellowTangArt(), f.ph));
-drawChromis = f => stamp(fr(chromisArt(), f.ph));
-drawPuffer = f => stamp(fr(puffers[Math.round(clamp(f.puff, 0, 1) * 3)](), f.ph));
-drawAngel = f => stamp(fr(angelArt(), f.ph));
-drawLionfish = (f, t) => stamp(fr(f.beh ? lionFlare() : lionCalm(), t * 3 + f.ph * .1));
-drawMola = (f, t) => stamp(fr(molaArt(), t * (f.beh ? 7 : 2.4)));
-for (const [k, d] of Object.entries({ clown: drawClown, blueTang: drawBlueTang, yellowTang: drawYellowTang, chromis: drawChromis, puffer: drawPuffer, angel: drawAngel, lionfish: drawLionfish, mola: drawMola })) Object.assign(FISH[k], { draw: d, sz: [1, 1] });
-drawShark = s => { if (s.chomp > 0) s.mouth = Math.sin((1.8 - s.chomp) * 6) > -.35 ? 1 : 0; stamp(fr((s.hammer ? (s.mouth > .15 ? hamGape : hamShut) : (s.mouth > .15 ? sharkGape : sharkShut))(), s.ph)); };
+drawClown = f => stamp(fr(C.clown(), f.ph));
+drawBlueTang = f => stamp(fr(C.tang(), f.ph));
+drawYellowTang = f => stamp(fr(C.yellow(), f.ph));
+drawChromis = f => stamp(fr(C.stripe(), f.ph));
+drawPuffer = f => stamp(fr((f.puff > .4 ? C.puffL : C.puffS)(), f.ph));
+drawAngel = f => stamp(fr(C.butter(), f.ph));           // 엔젤피시 자리 → 나비고기
+drawLionfish = f => stamp(fr(C.tuna(), f.ph));          // 쏠배감펭 자리 → 방어
+for (const [k, d] of Object.entries({ clown: drawClown, blueTang: drawBlueTang, yellowTang: drawYellowTang, chromis: drawChromis, puffer: drawPuffer, angel: drawAngel, lionfish: drawLionfish})) Object.assign(FISH[k], { draw: d, sz: [1, 1] });
+drawShark = s => { if (s.chomp > 0) s.mouth = Math.sin((1.8 - s.chomp) * 6) > -.35 ? 1 : 0; stamp(fr((s.hammer ? (s.mouth > .15 ? C.hammerBite : C.hammer) : s.mouth > .15 ? C.gape : C.shark)(), s.ph)); };
 let bigKind = 0;
-drawWhale = s => stamp(fr((s.kind2 ? (s.feed > 0 ? whaleSharkOpen : whaleShark) : humpback)(), s.ph));
-drawDolphin = d => stamp(fr(dolphinArt(), d.ph));
-drawOrca = d => stamp(fr(orcaArt(), d.ph));
-drawTurtle = c => stamp(fr(turtleCuts(), c.ph * 1.2));
-drawManta = m => stamp(fr(mantaCuts(), m.ph));
-drawSquid = s => stamp(fr(squidCuts(), s.ph));
-drawOcto = (o, t) => stamp(fr((o.swim > .5 ? octoSwim : (o.flash > 0 && (o.flash * 6 | 0) % 2 ? octoPale : octoSit))(), o.swim > .5 ? o.pulse : t * 1.6));
-drawCrab = (c, t) => stamp(c.wave > 0 ? crabUp()[(t * 3 | 0) % 2] : c.walk ? crabWalk()[(t * 9 | 0) % 2] : crabStill());
-drawHermit = (h, t) => {
-  if (h.out > .08) { ctx.save(); ctx.translate(lerp(-24, 12, h.out), 4); ctx.scale(h.out, h.out); stamp(fr(hermitBody(), h.walk ? t * 12 : 0), .01, 0); ctx.restore(); }
-  ctx.save(); ctx.rotate(h.shake > 0 ? Math.sin(t * 30) * .08 : 0); stamp(hermitShell(), -10, 4); ctx.restore();
-};
-drawSeahorse = (h, t) => stamp(fr((h.col === '#f5a524' ? horseY : horseP)(), t * (h.cling > 0 ? 20 : 9)));
-drawJelly = (j, t) => stamp(fr(jellySet(j.col), j.ph));
+drawWhale = s => stamp(fr((s.kind2 ? C.whale : humpback)(), s.ph));
+drawDolphin = d => stamp(fr(C.dolphin(), d.ph));
+drawOrca = d => stamp(fr(C.orca(), d.ph));
+drawTurtle = c => stamp(fr(C.turtle(), c.ph * 1.2));
+drawManta = m => stamp(fr(C.manta(), m.ph));
+drawSquid = s => stamp(fr(C.squid(), s.ph));
+drawOcto = (o, t) => stamp(fr((o.swim > .5 ? C.octoGo : C.octo)(), o.swim > .5 ? o.pulse : t * 1.6));
+drawCrab = (c, t) => stamp(c.wave > 0 ? C.crabUp()[(t * 4 | 0) % 2] : C.crab()[c.walk ? (t * 9 | 0) % 2 : 2]);
+// 소라게: 숨으면 몸이 모래에 잠기고 껍데기만 남는다
+drawHermit = (h, t) => { const dy = snap((1 - h.out) * 40); ctx.save(); ctx.beginPath(); ctx.rect(-110, -160, 220, 166); ctx.clip(); stamp(C.hermit()[h.walk ? (t * 8 | 0) % 2 : 0], 0, dy); ctx.restore(); };
+drawSeahorse = (h, t) => stamp(fr((h.col === '#f5a524' ? C.horse : C.horseP)(), t * (h.cling > 0 ? 6 : 3)));
+drawJelly = (j, t) => stamp(fr((j.col === '#ff9ccf' ? C.jellyP : C.jellyB)(), j.ph));
 Sardines.prototype.render = function (t) {
   if (!this.run) return;
   const ball = (.8 + .2 * Math.sin(t * .9)) * (1 - .62 * clamp(this.tight ?? 0, 0, 1));
@@ -2118,22 +1955,9 @@ Sardines.prototype.render = function (t) {
 };
 const sardUp = Sardines.prototype.update;
 Sardines.prototype.update = function (dt, t) { this.tight = Math.max(0, (this.tight ?? 0) - dt * .4); sardUp.call(this, dt, t); };
-// 곰치 몸: 굵은 띠를 세로 줄로 쌓아 그린다
-Moray.prototype.draw = function () {
-  if (this.ext < .03) return;
-  const h = this.hole, hp = this.headPos(), x0 = hp.x + 24, x1 = h.x + 20;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, h.x + 14, H); ctx.clip();
-  for (let x = snap(x0); x < x1; x += PX) {
-    const s = clamp((x - x0) / Math.max(1, x1 - x0), 0, 1), y = lerp(hp.y, h.y, s) + Math.sin(s * Math.PI) * 14 + Math.sin(s * 7 - T * 3) * 4 * (1 - s), r = 13 + s * 6;
-    for (let k = -snap(r); k < r; k += PX) { ctx.fillStyle = ramp(MORAY, .72 - (k + r) / (2 * r) * .62 + (mott(x / PX, (k + 80) / PX, 2.5) > .62 ? -.22 : 0)); ctx.fillRect(x, snap(y + k), PX, PX); }
-    ctx.fillStyle = MORAY[1]; ctx.fillRect(x, snap(y - r - PX), PX, PX);
-  }
-  ctx.restore();
-  stamp(morayHeads()[this.jaw > .6 ? 2 : this.jaw > .3 ? 1 : 0], hp.x + 8, hp.y);
-};
 // 가든일: 가늘고 긴 몸 + 뾰족한 머리
 Eels.prototype.draw = function (t) {
-  const b = this.base, px = (x, y, w, c) => { ctx.fillStyle = c; ctx.fillRect(snap(x), snap(y), w, PX); };
+  const b = this.base, px = (x, y, w, c) => { ctx.fillStyle = c; ctx.fillRect(snap(x), snap(y), Math.max(PX, snap(w)), PX); };
   for (const e of this.eels) {
     const x = b.x + e.dx, y = b.y - Math.abs(e.dx) * .05;
     px(x - 8, y - 2, 16, '#5c4424'); px(x - 10, y, 20, '#8a6c3c');
@@ -2151,10 +1975,10 @@ Clam.prototype.draw = function () {
 };
 Star.prototype.draw = function () {
   const { x, y } = this.pos, k = this.spinT > 0 ? Math.round(Math.sin(clamp(1 - this.spinT / 2.4, 0, 1) * Math.PI) * 2) : 0;
-  ctx.save(); ctx.translate(x, y); stamp(starSets()[this.c][k]); ctx.restore();
+  ctx.save(); ctx.translate(x, y); stamp((this.c === '#ff7f6e' ? C.starR : C.starB)()[k]); ctx.restore();
 };
-drawAnemone = (a, t) => {
-  const shy = anemoneShy, dot = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(snap(x), snap(y), Math.max(PX, snap(w)), Math.max(PX, snap(h))); };
+const paintAnemone = (a, t, shy) => {
+  const dot = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(snap(x), snap(y), Math.max(PX, snap(w)), Math.max(PX, snap(h))); };
   for (let i = 0; i < 26; i++) {
     const s = i / 25 - .5, len = (52 + Math.cos(i * 2.7) * 16) * (1 - shy * .55);
     let ex = 0, ey = 0;
@@ -2163,6 +1987,13 @@ drawAnemone = (a, t) => {
   }
   for (let k = 0; k < 22; k += 2) { const w = 66 + Math.sin(k / 22 * Math.PI) * 26 - k; dot(a.x - w / 2, a.y - k, w, 2, ['#7c1c48', '#a02c60', '#c4447c', '#e46498'][Math.min(3, k / 6 | 0)]); }
   for (let i = 0; i < 9; i++) dot(a.x - 34 + i * 8, a.y - 6 - (i & 1) * 8, 4, 4, '#f8a0c0');
+};
+const anemCache = {};
+drawAnemone = (a, t) => {
+  const i = Math.floor(t * 1.6 / TAU * 12) % 12, shy = Math.round(anemoneShy * 2) / 2, key = i + '/' + shy;
+  let o = anemCache[key];
+  if (!o) { o = anemCache[key] = document.createElement('canvas'); o.width = 80; o.height = 44; const keep = ctx; ctx = o.getContext('2d'); ctx.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0); paintAnemone({ x: 120, y: 120 }, i / 12 * TAU / 1.6, shy); ctx = keep; }
+  ctx.drawImage(o, snap(a.x) - 120, snap(a.y) - 120, 80 * PX, 44 * PX);
 };
 
 // 거품·하트·먹물·그림자도 네모 점으로
@@ -2188,19 +2019,35 @@ drawShadow = (x, y, w) => {
 
 // ───── 누르면 하는 행동 ─────
 const nearRock = c => scene.rocks.reduce((b, r) => Math.abs(r.x - c.x) < Math.abs(b.x - c.x) ? r : b);
+// 줄무늬 떼: 무리가 한 방향으로 천천히 나아가고, 저마다 정해진 자리를 지키며 따라간다
+const SLOTS = [[0, 0], [-62, -34], [-58, 40], [-122, -4], [-118, 66], [58, 44], [-180, -40], [-176, 34], [40, -52], [-236, 4]];
+Object.assign(school, { dir: 1, at: -1, vy: 6 });
+function followSchool(f, dt, t) {
+  school.t = 9;
+  if (school.at !== t) {
+    school.at = t; school.x += school.dir * 46 * dt; school.y += school.vy * dt;
+    if (school.dir > 0 && school.x > W - 190) school.dir = -1; else if (school.dir < 0 && school.x < 190) school.dir = 1;
+    if (school.y > 470) school.vy = -6; else if (school.y < 230) school.vy = 6;
+  }
+  if (school.scatter > 0) return;
+  const s = SLOTS[(f.slot ??= fishes.filter(o => o.kind === 'chromis').indexOf(f)) % SLOTS.length];
+  f.away = false; f.tgt = { x: school.x + school.dir * (s[0] + 70), y: school.y + s[1] + Math.sin(t * .8 + f.slot) * 8 }; f.retarget = 1;
+  f.speed = clamp(Math.hypot(f.tgt.x - f.x, f.tgt.y - f.y) * .66, 34, 85);
+}
 const fishUp = Fish.prototype.update;
 Fish.prototype.update = function (dt, t) {
   const b = this.beh;
+  // 다른 종류끼리 겹쳐 뭉치지 않게 서로 살짝 비켜 간다
+  if (this.onStage && !(this.wait > 0)) for (const o of fishes) if (o.kind !== this.kind && o.onStage && !(o.wait > 0)) { const ox = this.x - o.x, oy = this.y - o.y, d = Math.hypot(ox, oy); if (d < 130 && d > .01) { this.vx += ox / d * (130 - d) * .9 * dt; this.vy += oy / d * (130 - d) * .9 * dt; } }
+  if (this.kind === 'chromis') followSchool(this, dt, t);
   if (!b) return fishUp.call(this, dt, t);
   b.t -= dt; this.away = false; this.wait = 0;
-  if (this.kind === 'lionfish') { this.vx *= .9; this.vy *= .9; this.x += this.vx * dt; this.ph += dt * 3; }   // 그 자리에서 지느러미를 활짝 편다
-  else if (this.kind === 'mola') { this.swimTo(b.x, b.y, 24, .8, dt); this.ph += dt * 8; }                    // 천천히 돌아서 아래로 피한다
-  else {
+  {
     const arrived = Math.hypot(b.x - this.x, b.y - this.y) < 26;
     this.swimTo(b.x + (arrived ? Math.sin(t * 5 + this.ph * .1) * 14 : 0), b.y + (arrived ? Math.sin(t * 7) * 5 : 0), arrived ? 30 : this.speed * 4, arrived ? 2 : 5, dt);
     this.ph += dt * (arrived ? 7 : 30);
   }
-  this.y = clamp(this.y, 60, 500);
+  this.y = clamp(this.y, 93, 775);
   if (b.t <= 0) { this.beh = null; this.tgt = null; this.retarget = 0; }
 };
 const fishTap = Fish.prototype.tap;
@@ -2208,19 +2055,22 @@ Fish.prototype.tap = function () {
   if (this.kind === 'chromis' || this.kind === 'puffer') return fishTap.call(this);
   const dir = this.face < 0 ? -1 : 1;
   if (this.kind === 'clown') { const an = scene.anemone; this.beh = { t: 6, x: an.x + rand(-26, 26), y: an.y - 52 }; }        // 말미잘 속으로 숨는다
-  else if (this.kind === 'lionfish') this.beh = { t: 3.5 };
-  else if (this.kind === 'mola') this.beh = { t: 5, x: clamp(this.x - dir * 190, 120, W - 120), y: clamp(this.y + 110, 150, 420) };
+  else if (this.kind === 'lionfish') this.beh = { t: 2.6, x: this.x + dir * 260 > W - 90 || this.x + dir * 260 < 90 ? this.x - dir * 300 : this.x + dir * 260, y: clamp(this.y - 40, 155, 620) };
   else { const r = nearRock(this); this.beh = { t: 4, x: r.x + rand(-60, 60), y: r.y - r.h - rand(6, 34) }; }              // 바위 쪽으로 재빨리 달아난다
   for (let i = 0; i < 4; i++) bubbleAt(this.x - dir * 20 + rand(-8, 8), this.y + rand(-8, 8), rand(2, 4));
 };
 Shark.prototype.tap = function () {   // 입을 벌리고 앞으로 돌진
-  const dir = this.face < 0 ? -1 : 1; this.chomp = 1.8; this.vx = dir * 260; this.tgt = { x: this.x + dir * 420, y: clamp(this.y + rand(-50, 50), 120, 360) }; this.away = false;
+  const dir = this.face < 0 ? -1 : 1; this.chomp = 1.8; this.vx = dir * 260; this.tgt = { x: this.x + dir * 420, y: clamp(this.y + rand(-50, 50), 186, 558) }; this.away = false;
   for (let i = 0; i < 8; i++) bubbleAt(this.x - dir * 200 + rand(-30, 30), this.y + rand(-30, 30), rand(2, 5));
 };
 // 돌고래·범고래: 위로 뛰어올랐다가 머리부터 내려온다
 const dolUp = Dolphin.prototype.update;
 Dolphin.prototype.update = function (dt, t) {
-  if (!(this.jump > 0)) return dolUp.call(this, dt, t);
+  if (!(this.jump > 0)) {
+    dolUp.call(this, dt, t);
+    if (!(this.wait > 0) && !this.big) { this.y += Math.cos(t * 1.1) * 34 * dt; this.rot = clamp((this.vy + Math.cos(t * 1.1) * 34) / 220, -.36, .36); this.ph += dt * 2; }
+    return;
+  }
   const D = this.jd; this.jump -= dt; this.ph += dt * 9;
   const k = clamp(1 - this.jump / D, 0, 1), vx = this.big ? 130 : 190, vy = -Math.cos(k * Math.PI) * this.jh * Math.PI / D, dir = this.face < 0 ? -1 : 1;
   this.x += dir * vx * dt; this.y = this.jy - Math.sin(k * Math.PI) * this.jh; this.rot = Math.atan2(vy, vx) * (this.big ? .5 : .8);
@@ -2233,7 +2083,7 @@ Dolphin.prototype.tap = function () {
   for (let i = 0; i < 8; i++) bubbleAt(this.x + rand(-40, 40), this.y + rand(0, 30), rand(3, 7));
 };
 // 거북: 고개를 돌려 앞지느러미를 크게 저으며 멀어진다
-Turtle.prototype.tap = function () { const dir = this.face < 0 ? -1 : 1; this.flee = 4; this.fx = clamp(this.x - dir * 320, 120, W - 120); this.fy = clamp(this.y - 70, 130, 400); for (let i = 0; i < 6; i++) bubbleAt(this.x + rand(-30, 30), this.y - 20, rand(2, 5)); };
+Turtle.prototype.tap = function () { const dir = this.face < 0 ? -1 : 1; this.flee = 4; this.fx = clamp(this.x - dir * 320, 120, W - 120); this.fy = clamp(this.y - 70, 202, 620); for (let i = 0; i < 6; i++) bubbleAt(this.x + rand(-30, 30), this.y - 20, rand(2, 5)); };
 const turtleUp = Turtle.prototype.update;
 Turtle.prototype.update = function (dt, t) {
   if (!(this.flee > 0)) return turtleUp.call(this, dt, t);
@@ -2250,21 +2100,21 @@ Manta.prototype.update = function (dt, t) {
 // 큰 고래: 혹등고래는 노래하며 공기 방울 커튼, 고래상어는 입을 크게 벌려 먹이를 걸러 먹는다
 const whaleReset = Whale.prototype.reset;
 Whale.prototype.reset = function (w) {
-  whaleReset.call(this, w); this.kind2 = bigKind++ % 2; this.half = this.kind2 ? 570 : 650; this.feed = 0; this.sing = 0; this.softHit = false;
-  this.x = this.dir > 0 ? -this.half - 20 : W + this.half + 20; this.y = rand(200, 250);
+  whaleReset.call(this, w); this.kind2 = bigKind++ % 2; this.half = this.kind2 ? 370 : 540; this.feed = 0; this.sing = 0; this.softHit = false;
+  this.x = this.dir > 0 ? -this.half - 20 : W + this.half + 20; this.y = rand(310, 450);
 };
 Whale.prototype.update = function (dt, t) {
   this.blinkUpd(dt); if (this.wait > 0) { this.wait -= dt; return; }
   this.feed = Math.max(0, (this.feed ?? 0) - dt); this.sing = Math.max(0, (this.sing ?? 0) - dt);
   this.ph += dt * (this.sing > 0 ? 2.6 : 1.3); this.x += this.dir * (this.feed > 0 ? 18 : 44) * dt; this.y += Math.sin(t * .3) * 4 * dt;
   this.rot += ((this.sing > 0 ? -.07 : 0) - this.rot) * Math.min(1, dt);
-  if (this.sing > 0 && Math.random() < dt * 14) { const x = this.x + this.dir * rand(380, 560); bubbleAt(x, this.y + rand(-20, 60), rand(3, 9)); }
-  if (this.feed > 0 && Math.random() < dt * 8) bubbleAt(this.x + this.dir * rand(460, 560), this.y + rand(-30, 30), rand(2, 4));
+  if (this.sing > 0 && Math.random() < dt * 14) { const x = this.x + this.dir * rand(300, 450); bubbleAt(x, this.y + rand(-20, 60), rand(3, 9)); }
+  if (this.feed > 0 && Math.random() < dt * 8) bubbleAt(this.x + this.dir * rand(300, 350), this.y + rand(-30, 30), rand(2, 4));
   if ((this.dir > 0 && this.x > W + this.half + 40) || (this.dir < 0 && this.x < -this.half - 40)) this.reset();
 };
 Whale.prototype.tap = function () {
   if (this.kind2) { this.feed = 5; return; }
-  this.sing = 5; const mx = this.x + this.dir * 540;
+  this.sing = 5; const mx = this.x + this.dir * 430;
   for (let i = 0; i < 3; i++) spawn('ring', mx, this.y, { r: 16 + i * 26, max: 1.4 });
 };
 // 해파리: 힘차게 오므렸다 펴며 위로
@@ -2283,35 +2133,151 @@ Crab.prototype.update = function (dt, t) {
 Seahorse.prototype.tap = function () { this.cling = 6; this.gx = clamp(this.hx + (this.hx > W / 2 ? 70 : -70), 40, W - 40); if (this.home === undefined) this.home = this.hx; };
 Seahorse.prototype.update = function (dt, t) {
   this.blinkUpd(dt); this.cling = Math.max(0, (this.cling ?? 0) - dt);
-  if (this.home !== undefined) this.hx += clamp((this.cling > 0 ? this.gx : this.home) - this.hx, -26 * dt, 26 * dt);
+  if (this.home !== undefined) { const mv = clamp((this.cling > 0 ? this.gx : this.home) - this.hx, -26 * dt, 26 * dt); this.hx += mv; if (Math.abs(mv) > .01) this.face = Math.sign(mv); }
   const hold = this.cling > 0;
   this.x = this.hx + Math.sin(t * .7 + this.ph) * (hold ? 1 : 4); this.y = this.hy + (hold ? 30 : 0) * clamp((6 - this.cling) / 2, 0, 1) + Math.sin(t * 1.2 + this.ph) * (hold ? 2 : 6);
-  this.rot = Math.sin(t * .9 + this.ph) * .05; if (this.home !== undefined) this.face = 1;
+  this.rot = Math.sin(t * .9 + this.ph) * .05;
 };
-// 곰치: 굴속으로 쏙 숨었다가 다시 내다본다
-Moray.prototype.tap = function () { this.snap = 0; this.want = 0; this.timer = 3.5; this.fast = 1; for (let i = 0; i < 6; i++) bubbleAt(this.hole.x - 40 + rand(-20, 20), this.hole.y - 10, rand(2, 5)); };
-const morayUp = Moray.prototype.update;
-Moray.prototype.update = function (dt, t) { morayUp.call(this, dt, t); if (this.fast > 0) { this.fast -= dt; this.ext += (0 - this.ext) * Math.min(1, dt * 8); } };
 // 불가사리: 팔을 천천히 말았다 편다
 Star.prototype.update = function (dt) { if (this.spinT > 0) this.spinT -= dt; };
 Star.prototype.tap = function () { this.spinT = 2.4; };
 Sardines.prototype.tap = function () { this.tight = 1.6; for (let i = 0; i < 6; i++) bubbleAt(this.x + rand(-60, 60), this.y + rand(-30, 30), rand(2, 5)); };   // 공처럼 뭉친다
 
 // ───── 생물별 설정 ─────
+const NEW = { ray: ['ray', 45, '가오리'], cuttle: ['cuttle', 40, '갑오징어'], shrimp: ['shrimp', 45, '새우'] };
+for (const [k, [img, sp]] of Object.entries(NEW)) FISH[k] = { draw: f => stamp(fr(C[img](), f.ph)), sz: [1, 1], sp, box: [0, 0, 100, 60] };
+for (const [k, like] of [['ray', 'manta'], ['cuttle', 'squid'], ['shrimp', 'crab']]) SFX[k] ??= SFX[like];
+// 바닥을 천천히 기어 다니는 생물 (바닷가재·갯민숭달팽이): 누르면 재빨리 물러난다
+class Crawler extends Critter {
+  constructor(img, fx, dy, sp) { super({ img, dy, sp, kind: 'crab', pause: 2, run: 0 }); this.x = this.tx = W * fx; }
+  update(dt, t) {
+    this.run = Math.max(0, this.run - dt); const d = this.tx - this.x;
+    if (Math.abs(d) < 4) { this.pause -= dt; if (this.pause < 0) { this.pause = rand(3, 8); this.tx = clamp(this.x + rand(-160, 160), 60, W - 60); } }
+    else { this.x += Math.sign(d) * Math.min(Math.abs(d), this.sp * (this.run > 0 ? 6 : 1) * dt); this.face = Math.sign(d); this.ph += dt * (this.run > 0 ? 16 : 5); }
+    this.y = sandY(this.x) + this.dy;
+  }
+  draw() { stamp(fr(C[this.img](), this.ph)); }
+  tap() { this.run = 1.6; const dir = this.face < 0 ? 1 : -1; this.tx = clamp(this.x + dir * 130, 60, W - 60); for (let i = 0; i < 3; i++) spawn('puff', this.x + rand(-15, 15), this.y + 14, { r: rand(4, 8), max: .7, vy: -12 }); }
+}
+let crawlers = [];
+// ───── 출연: 작은 생물은 다섯 무리, 중간 크기는 하나, 대형 어종은 가끔 한 마리가 가로질러 지나간다 ─────
+let bigRest = 12;
+const bigs = () => groups.filter(g => g.cat === 'big');
+// 들어오고 나갈 때: 그림을 밀지 않고, 화면 밖에서 제 속도로 헤엄쳐 들어오고 바라보던 쪽으로 헤엄쳐 나간다
+const halfOf = c => c.half ?? 60, isOut = c => c.x < -halfOf(c) || c.x > W + halfOf(c);
+const cruise = c => c instanceof Fish ? c.speed : c instanceof Dolphin ? 105 : c instanceof Manta ? 70 : c instanceof Squid ? 60 : c instanceof Seahorse ? 38 : 48;
+const gone = c => { c.onStage = false; c.pa = 0; c.exit = false; c.glide = null; };
+function swimIn(c, side, i, y) {
+  if (c instanceof Sardines) return;
+  if (c === octo) { c.x = side < 0 ? -90 : W + 90; c.y = rand(651, 930); c.swim = 1; c.go(false); return; }
+  c.x = side < 0 ? -halfOf(c) - 20 - i * 50 : W + halfOf(c) + 20 + i * 50; c.face = -side; c.wait = 0; c.away = false; c.tgt = null;
+  if (c.kind === 'chromis') { c.y = y + (i % 2 ? 1 : -1) * i * 14; if (!i) Object.assign(school, { x: c.x, y, dir: -side }); }
+  else if (c instanceof Seahorse) c.glide = { x: c.hx, y: c.hy };
+  else { c.y = y + (i % 2 ? 1 : -1) * i * 24; c.glide = { x: W * (side < 0 ? rand(.35, .7) : rand(.3, .65)) + side * i * 40, y: clamp(c.y + rand(-60, 60), 150, 640) }; }
+  c.vx = -side * cruise(c); c.vy = 0;
+}
+function swimOut(c) {
+  if (c instanceof Sardines) { if (c.run) c.exit = true; else gone(c); return; }
+  if (c.wait > 0 || isOut(c)) { gone(c); return; }
+  c.exit = true;
+  if (c === octo) { c.go(false, { x: c.x < W / 2 ? -110 : W + 110, y: rand(651, 930) }); return; }
+  const dir = c.face < 0 ? -1 : 1; c.glide = { x: dir < 0 ? -halfOf(c) - 40 : W + halfOf(c) + 40, y: clamp(c.y + rand(-50, 50), 120, 660) };
+}
+const busy = c => c.beh || c.jump > 0 || c.surge > 0 || c.flee > 0 || c.puffT > 0 || c.cling > 0 || (c instanceof Squid && c.act > 0);
+for (const K of [Fish, Dolphin, Turtle, Manta, Squid, Seahorse]) {
+  const base = K.prototype.update;
+  K.prototype.update = function (dt, t) {
+    if (this.glide && busy(this)) { if (!this.exit) this.glide = null; return base.call(this, dt, t); }
+    if (!this.glide) {
+      const x0 = this.x, f0 = this.face < 0 ? -1 : 1; base.call(this, dt, t);
+      if (this instanceof Seahorse || this.wait > 0) return;
+      const mv = this.x - x0;
+      this.turnT = Math.max(0, (this.turnT ?? 0) - dt);
+      if (mv * f0 < 0) { if (this.turnT > 0 || Math.abs(this.vx) < 10) { this.x = x0; this.face = f0; if (this.turnT > 0) this.vx *= .8; } else { this.face = -f0; this.turnT = .8; } } else this.face = f0;
+      return;
+    }
+    if (this instanceof Seahorse) { this.glide.x = this.hx + Math.sin(t * .7 + this.ph) * 4; this.glide.y = this.hy + Math.sin(t * 1.2 + this.ph) * 6; }
+    const g = this.glide, dx = g.x - this.x, dy = g.y - this.y, d = Math.hypot(dx, dy), sp = cruise(this), k = Math.min(1, dt * 1.5);
+    if (d < (this instanceof Seahorse ? 5 : 24)) { this.glide = null; if (this.exit) gone(this); else { this.tgt = null; this.retarget = 0; } return; }
+    this.vx += (dx / d * sp - this.vx) * k; this.vy += (dy / d * sp - this.vy) * k;
+    this.x += this.vx * dt; this.y += (this.vy + Math.cos(t * 1.3 + this.ph * .02) * 6) * dt; this.face = this.vx < 0 ? -1 : 1;
+    this.rot += (clamp(this.vy / 260, -.24, .24) - this.rot) * k; if (this instanceof Fish || this instanceof Seahorse) this.rot = 0;
+    this.ph += dt * (this instanceof Fish ? 6 + sp * .08 : this instanceof Dolphin ? 7 : 3.2); this.blinkUpd(dt);
+  };
+}
+// 문어는 거리에 맞춰 일정한 속도로 옮겨 다닌다
+Octopus.prototype.go = function (scared, to) {
+  const sp = this.spots().filter(s => Math.hypot(s.x - this.x, s.y - this.y) > 40);
+  this.from = { x: this.x, y: this.y }; this.to = to ?? sp[Math.floor(Math.random() * sp.length)];
+  const d = Math.hypot(this.to.x - this.x, this.to.y - this.y); this.u = 0; this.state = 'swim'; this.pulse = 0; this.speed = (scared ? 280 : 90) / Math.max(160, d); this.arc = Math.min(200, 60 + d * .15);
+  if (scared) { this.scared = 1.2; for (let i = 0; i < 8; i++) spawn('ink', this.x + rand(-30, 30), this.y - 40 + rand(-30, 20), { r: rand(14, 26), max: 2.5 }); }
+};
+const octoStep = Octopus.prototype.update;
+Octopus.prototype.update = function (dt, t) { octoStep.call(this, dt, t); if (this.exit && this.state === 'sit') gone(this); };
+const sardStep = Sardines.prototype.update;
+Sardines.prototype.update = function (dt, t) { sardStep.call(this, dt, t); if (this.exit && !this.run) gone(this); };
+setStage = function (g, on, quiet) {
+  g.on = on; g.since = 0; g.offFor = 0; g.stay = rand(50, 110);
+  const side = Math.random() < .5 ? -1 : 1, y = rand(230, 560);
+  g.get().forEach((c, i) => {
+    if (on) { c.onStage = true; c.exit = false; c.glide = null; enterStage(c, quiet || c.ek !== 'sand'); if (!quiet && c.ek !== 'sand' && g.cat !== 'big') swimIn(c, side, i, y); }
+    else if (c.ek === 'sand') { c.onStage = false; if (!quiet) leaveFx(c); }
+    else if (g.cat === 'big' && quiet) gone(c);
+    else swimOut(c);
+  });
+  if (g.cat !== 'big') return;
+  const c = g.get()[0];
+  if (!on) { bigRest = rand(35, 70); return; }
+  if (c !== whale) { const far = c.half + 40, y = rand(230, 480), sp = c === orca ? 105 : 70; c.x = side < 0 ? -far : W + far; c.y = y; c.face = -side; c.vx = -side * sp; c.vy = 0; c.away = true; c.tgt = { x: side < 0 ? W + far : -far, y: y + rand(-70, 70) }; }
+};
+addGroup = function (quiet) {
+  const on = groups.filter(g => g.on), n = k => on.filter(g => g.cat === k).length;
+  const cand = groups.filter(g => !g.on && !g.get().some(c => c.exit) && g.cat !== 'big' && !(g.cat === 'floor' && n('floor') >= 3) && !(g.cat === 'med' && n('med') >= 1) && !(g.cat === 'mid' && n('mid') >= 5));
+  if (!cand.length) return;
+  cand.sort((a, b) => b.offFor - a.offFor); setStage(cand[Math.floor(Math.random() * Math.min(3, cand.length))], true, quiet);
+};
+stageTick = function (dt) {
+  for (const g of groups) { if (g.on) g.since += dt; else g.offFor += dt; }
+  const now = bigs().find(g => g.on);
+  if (now) { if (now.since > 8 && now.get()[0].wait > 0) setStage(now, false, true); }   // 다 지나갔다
+  else if ((bigRest -= dt) <= 0) { const L = bigs().sort((a, b) => b.offFor - a.offFor); setStage(L[Math.floor(Math.random() * 2)], true); }
+  stageT -= dt; if (stageT > 0) return; stageT = rand(4, 8);
+  const old = groups.filter(g => g.on && !g.perm && g.cat !== 'big' && g.since > g.stay).sort((a, b) => b.since - a.since)[0];
+  if (old) setStage(old, false);
+  addGroup(false);
+};
+initStage = function () {
+  const by = k => () => fishes.filter(f => f.kind === k), one = c => () => [c];
+  const G = (n, cat, get, perm) => ({ n, cat, w: 1, get, perm, on: false, since: 0, offFor: rand(0, 60), stay: 80 });
+  groups = [
+    G('흰동가리', 'mid', by('clown')), G('블루탱', 'mid', by('blueTang')), G('옐로탱', 'mid', by('yellowTang')), G('줄무늬 떼', 'mid', by('chromis'), true), G('나비고기', 'mid', by('angel')), G('방어 떼', 'mid', by('lionfish')),
+    G('복어', 'mid', by('puffer')), G('해파리', 'mid', () => jellies, true), G('오징어', 'mid', one(squid)), G('정어리 떼', 'mid', one(sardines)), G('해마', 'mid', () => seahorses), G('갑오징어', 'mid', by('cuttle')), G('새우', 'mid', by('shrimp')),
+    G('돌고래', 'med', one(dolphin)), G('바다거북', 'med', one(turtle)), G('만타가오리', 'med', one(manta)), G('가오리', 'med', by('ray')),
+    G('상어', 'big', one(shark)), G('귀상어', 'big', one(hammer)), G('범고래', 'big', one(orca)), G('큰 고래', 'big', one(whale)),
+    G('문어', 'floor', one(octo)), G('꽃게', 'floor', one(crab)), G('소라게', 'floor', one(hermit)), G('가든일', 'floor', one(eels)), G('대왕조개', 'floor', one(clam)), G('불가사리', 'floor', () => stars), G('바닷가재', 'floor', () => [crawlers[0]]), G('갯민숭달팽이', 'floor', () => [crawlers[1]]),
+  ];
+  for (const g of groups) for (const c of g.get()) { c.onStage = false; c.pa = 0; c.exit = false; c.glide = null; c.ek = g.cat === 'floor' && c !== octo ? 'sand' : 'swim'; }
+  for (const g of groups) if (g.perm) setStage(g, true, true);
+  for (let i = 0; i < 7; i++) addGroup(true);
+  stageT = 6; bigRest = 12;
+};
 const initBase = init;
 init = function () {
+  crawlers = [new Crawler('lobster', .55, 20, 14), new Crawler('nudi', .28, 44, 5)];
   initBase();
+  // 작은 물고기는 떼를 늘린다
+  for (const [k, n] of Object.entries({ yellowTang: 1, lionfish: 1, ray: 1, cuttle: 1, shrimp: 2 })) for (let i = 0; i < n; i++) fishes.push(new Fish(k));
+  fishes = fishes.filter(f => f.kind !== 'mola'); moray.onStage = false; moray.pa = 0; sardines.fs.length = 12;
   const half = (c, h) => { c.sc = 1; c.half = h; };
-  half(shark, 310); half(hammer, 310); half(dolphin, 205); half(orca, 405); orca.big = true; half(turtle, 135); half(manta, 250); half(squid, 140);
-  for (const c of [octo, crab, hermit, ...seahorses, ...jellies, moray, eels, clam, sardines, ...fishes]) c.sc = 1;
+  half(shark, 230); half(hammer, 185); half(dolphin, 140); half(orca, 300); orca.big = true; half(turtle, 100); half(manta, 160); half(squid, 100);
+  for (const c of [octo, crab, hermit, ...seahorses, ...jellies, eels, clam, sardines, ...fishes]) c.sc = 1;
   hermit.softHit = true; for (const j of jellies) j.box = [0, 30, 100, 190];
-  // 큰 동물의 처음 위치는 화면 밖
-  shark.x = -330; hammer.x = W + 330; dolphin.x = -230; orca.x = -430; manta.x = W + 270; squid.x = -170;
-  whale.half = 650; whale.kind2 = 0; bigKind = 1; whale.x = whale.dir > 0 ? -670 : W + 670;
+  dolphin.x = -200; manta.x = W + 200; squid.x = -170; bigKind = 0;
+  initStage();
 };
 
 // 그림을 한 장씩 미리 준비한다 (작은 기기에서 새 동물이 나올 때 멈칫하지 않게)
-const warm = [humpback, orcaArt, sharkShut, sharkGape, dolphinArt, mantaCuts, turtleCuts, molaArt, whaleShark, whaleSharkOpen, hamShut, hamGape, octoSit, octoSwim, squidCuts, lionCalm, lionFlare, ...puffers, octoPale];
+const warm = [C.ray, C.octo, C.octoGo, C.dolphin, C.shark, C.gape, C.turtle, C.manta, C.hammer, C.orca, humpback, C.whale];
 let warmI = 0;
 const warmUp = () => { if (!warm.length) return; const L = warm[0](); if (warmI < L.length) L[warmI++]; else { warm.shift(); warmI = 0; } setTimeout(warmUp, 120); };
 setTimeout(warmUp, 1500);
@@ -2319,7 +2285,7 @@ setTimeout(warmUp, 1500);
 // ───────── 시작 ─────────
 let ROT = false;
 function resize() {
-  ROT = innerHeight > innerWidth; DPR = 150 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
+  ROT = innerHeight > innerWidth; DPR = 300 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
   cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
   S = cv.height / H; W = cv.width / S; ctx.imageSmoothingEnabled = false;
   const first = !scene; buildScene(); layerBack = null;
