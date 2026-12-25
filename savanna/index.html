@@ -14,7 +14,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #e9b84a; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
   html.rot #stage { width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; image-rendering: pixelated; }
   #clock { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); color: #111; font: 800 clamp(34px, 12.7vmin, 76px)/1 sans-serif; text-align: right; text-shadow: 0 0 10px rgba(255, 255, 255, .6), 0 0 3px rgba(255, 255, 255, .8); pointer-events: none; }
   #clock small { display: block; font-size: clamp(13px, 4vmin, 24px); font-weight: 700; margin-top: 6px; }
   #snd { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); padding: 12px 20px; min-height: 24px; border-radius: 22px; background: rgba(255, 255, 255, .75); color: #123; font: 700 18px sans-serif; z-index: 2; user-select: none; }
@@ -38,6 +38,7 @@ const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 let seed = 1; const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const TOP = -120, VH = 720;   // 세계는 위로 120 더 넓다
 let W = 1000, H = 600, S = 1, DPR = 1, T = 0, night = 0, ROT = false;
 function fillPath(color, fn) { ctx.beginPath(); fn(); ctx.fillStyle = color; ctx.fill(); }
 function ell(x, y, rx, ry, rot = 0) { ctx.ellipse(x, y, Math.abs(rx) + 0.01, Math.abs(ry) + 0.01, rot, 0, TAU); }
@@ -315,7 +316,7 @@ function acacia(x, y, s, lean) {
 function baobab(x, y, s) {
   fillPath('#8a6040', () => { ctx.moveTo(x - 26 * s, y); ctx.quadraticCurveTo(x - 36 * s, y - 70 * s, x - 22 * s, y - 130 * s); ctx.lineTo(x + 22 * s, y - 130 * s); ctx.quadraticCurveTo(x + 38 * s, y - 70 * s, x + 28 * s, y); ctx.closePath(); });
   fillPath('#a07650', () => { ctx.moveTo(x - 6 * s, y); ctx.quadraticCurveTo(x - 14 * s, y - 70 * s, x - 6 * s, y - 130 * s); ctx.lineTo(x + 12 * s, y - 130 * s); ctx.quadraticCurveTo(x + 18 * s, y - 70 * s, x + 14 * s, y); ctx.closePath(); });
-  for (const [dx, dy, ex, ey] of [[-14, -128, -62, -176], [0, -130, 4, -190], [14, -128, 66, -170], [-6, -130, -30, -186], [8, -130, 40, -190]]) {
+  for (const [dx, dy, ex, ey] of [[-14, -128, -62, -176], [0, -130, 4, -190], [14, -128, 66, -240], [-6, -130, -30, -186], [8, -130, 40, -190]]) {
     taper([[x + dx * s, y + dy * s], [x + (dx + ex) / 2 * s, y + (dy + ey) / 2 * s], [x + ex * s, y + ey * s]], 9 * s, 4 * s, '#8a6040');
     fillPath('#5f8f35', () => ell(x + ex * s, y + ey * s - 6 * s, 24 * s, 13 * s));
     fillPath('#7db043', () => ell(x + ex * s - 4 * s, y + ey * s - 10 * s, 15 * s, 7 * s));
@@ -422,10 +423,10 @@ class Beast {
   go(x, d, st) { this.tx = clamp(x, 30, W - 30); this.td = clamp(d, 0, 1); this.st = st; }
   roamX() { const M = W * 0.08; for (let i = 0; i < 6; i++) { const x = Math.random() < 0.5 ? clamp(this.x + rand(-300, 300), M, W - M) : rand(M, W - M); if (!inZone(x)) return x; } return null; }
   leave() {   // 화면 밖으로 걸어 나갔다가 한참 뒤에 다시 들어온다
-    const side = this.x < W / 2 ? -1 : 1; this.tx = side < 0 ? -170 : W + 170; this.td = this.d; this.st = 'exit'; this.then = null; this.fast = 1; this.alert = 0;
+    const side = this.x < W / 2 ? -1 : 1; this.tx = side < 0 ? -240 : W + 240; this.td = this.d; this.st = 'exit'; this.then = null; this.fast = 1; this.alert = 0;
   }
   comeBack() {
-    const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -170 : W + 170; this.d = rand(0.1, 0.9); this.dir = side < 0 ? 1 : -1;
+    const side = Math.random() < 0.5 ? -1 : 1; this.x = side < 0 ? -240 : W + 240; this.d = rand(0.1, 0.9); this.dir = side < 0 ? 1 : -1;
     for (let i = 0; i < 6; i++) { this.tx = W * rand(0.15, 0.85); if (!inZone(this.tx)) break; }
     this.td = this.d; this.st = 'enter'; this.fast = 1;
   }
@@ -497,7 +498,7 @@ class Beast {
     if (this.id === 'meerkat') { if (this.st === 'walk' || this.st === 'chase' || this.st === 'flee') this.alert = 0; else if (this.st === 'idle' && this.alert === 0 && Math.random() < dt * 0.6) this.alert = 1; }
     if (this.st === 'idle' && this.rt > 0) headT = this.id === 'giraffe' ? 1 : 0;
     this.head += (headT - this.head) * Math.min(1, dt * 4); this.mv += (mvT - this.mv) * Math.min(1, dt * 6); this.mouth += (mouthT - this.mouth) * Math.min(1, dt * 12);
-    if (this.id === 'elephant' && this.rt > 0 && Math.random() < dt * 20) { const tp = this.tipWorld(); spawn('drop', tp[0], tp[1], { vx: rand(-40, 40), vy: rand(-170, -80), r: 5, max: 0.9, drag: 0.99 }); }
+    if (this.id === 'elephant' && this.rt > 0 && Math.random() < dt * 20) { const tp = this.tipWorld(); spawn('drop', tp[0], tp[1], { vx: rand(-40, 40), vy: rand(-240, -80), r: 5, max: 0.9, drag: 0.99 }); }
     if ((this.st === 'dash' || this.st === 'chase' || this.st === 'flee' || (this.st === 'cross' && this.crossV > 150)) && Math.random() < dt * 12) spawn('puff', this.x - this.dir * 30 * this.sc, this.y, { r: 6, max: 0.6, vx: rand(-15, 15), vy: rand(-15, 0) });
   }
   startFlee(zx) {
@@ -591,7 +592,7 @@ function drawGiraffe(b, t) {
   leg(-32, -118, 118, 13, g, Yd, '#6b4a2b'); leg(34, -118, 118, 13, f, Yd, '#6b4a2b');
   clipFill(() => { ctx.beginPath(); ell(0, -130, 52, 29); ctx.fillStyle = Y; ctx.fill(); }, () => { ctx.fillStyle = S_; for (const [x, y, r] of [[-30, -138, 9], [-8, -122, 10], [14, -140, 8], [32, -124, 9], [-20, -112, 7], [6, -150, 6], [38, -146, 6]]) { ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0.4, 0, TAU); ctx.fill(); } });
   leg(-28, -118, 118, 13, f, Y, '#6b4a2b'); leg(38, -118, 118, 13, g, Y, '#6b4a2b');
-  for (const [x, y] of [[-30, 70], [-28, 52], [38, 66], [40, 48]]) { fillPath(S_, () => ell(x, -y, 5, 4)); }
+  for (const [x, y] of []) { fillPath(S_, () => ell(x, -y, 5, 4)); }
   const p0 = [34, -142], c = [lerp(66, 112, h2), lerp(-196, -190, h2)], p2 = [lerp(86, 128, h2), lerp(-250, -76, h2)];
   taper(curve(p0, c, p2, 10), 34, 22, Y);
   taper(curve([p0[0] - 12, p0[1] - 6], [c[0] - 12, c[1] - 4], [p2[0] - 14, p2[1] - 2], 10), 7, 6, '#a8591f');
@@ -613,7 +614,7 @@ function drawElephant(b, t) {
   const hxx = 88, hyy = -112;
   ctx.save(); ctx.translate(64, -114); ctx.rotate(-0.1 - (Math.sin(t * 2.2 + b.ph) * 0.08 + u * 0.45)); fillPath(Gd, () => ell(-6, 18, 36, 50)); fillPath('#e9b4bd', () => ell(-4, 20, 24, 38)); ctx.restore();
   fillPath(G, () => ell(hxx, hyy, 42, 40));
-  const tip = [lerp(140, 168, u) + Math.sin(t * 2 + b.ph) * 3, lerp(-24, -170, u)]; b.tipLocal = tip;
+  const tip = [lerp(140, 168, u) + Math.sin(t * 2 + b.ph) * 3, lerp(-24, -240, u)]; b.tipLocal = tip;
   taper(curve([112, -92], [lerp(150, 190, u), lerp(-72, -104, u)], tip, 10), 34, 16, G);
   fillPath(Gd, () => ell(tip[0], tip[1], 9, 8));
   taper([[110, -80], [128, -62], [148, -68]], 9, 3, '#fbf3df');
@@ -674,7 +675,7 @@ function drawCheetah(b, t) {
 }
 function drawMeerkat(b, t) {
   const Fur = '#c9a06a', Lt = '#e8cc9a', up = b.alert, bob = Math.sin(t * 6 + b.ph) * b.mv * 2;
-  ctx.save(); ctx.rotate(-(1 - up) * 1.0 + 0.0);
+  ctx.save(); ctx.rotate((1 - up) * 0.4);
   taper([[-4, -8], [-14, -4], [-24, 2 + bob]], 5, 3, Fd0());
   leg(-5, -14, 14, 6, sw(b, 0) * 0.8, Fur, '#5a3a22'); leg(5, -14, 14, 6, sw(b, Math.PI) * 0.8, Fur, '#5a3a22');
   fillPath(Fur, () => ell(0, -28, 11, 17)); fillPath(Lt, () => ell(3, -26, 7, 12));
@@ -766,7 +767,7 @@ function callCarnivores(m) {
   for (const b of cand) {
     if (m.eaters.length >= 4) break;
     const slot = m.eaters.length, side = (slot % 2 === 0) === (b.x < m.x) ? -1 : 1;
-    b.meat = m; m.eaters.push(b); b.go(m.x + side * (34 + 22 * (slot >> 1)) * b.sc / 0.8, m.d + (slot >> 1) * 0.07, 'chase'); b.rt = 0;
+    b.meat = m; m.eaters.push(b); b.go(m.x + side * (b.sp.reach + 18 * (slot >> 1)), m.d + (slot >> 1) * 0.07, 'chase'); b.rt = 0;
   }
   const vs = vultures.filter(v => v.mode === 'circle' && v.onStage && !v.meat);
   for (const v of vs.slice(0, 2)) { if (m.eaters.length >= 6) break; v.meat = m; v.mode = 'dive'; m.eaters.push(v); SFX.vulture(); }
@@ -848,7 +849,7 @@ class Swimmer {
       if (this.tm <= 0) { const tx = lk.x + rand(-0.85, 0.85) * lk.rx; this.tx = tx; this.tm = rand(5, 9); }
       const dx = this.tx - this.x, v = Math.min(Math.abs(dx), 22 * dt); this.x += Math.sign(dx) * v; this.sp = Math.abs(dx) > 3 ? 1 : 0; if (Math.abs(dx) > 8) this.dir = dx > 0 ? 1 : -1;
       if (this.sp && Math.random() < dt * 1.2) spawn('ring', this.x - 60 * this.dir, this.y, { r: 4, max: 0.7, c: 'rgba(255,255,255,.7)' });
-      if (this.rt > 0) { const k = 1 - this.rt / 1.3; this.m = Math.abs(Math.sin(k * Math.PI * 3)) > 0.5 ? 1 : 0.1; if (Math.random() < dt * 12) spawn('drop', this.x + 90 * this.dir, this.y - 6, { vx: rand(-60, 60), vy: rand(-170, -80), r: 4, max: 0.8, drag: 0.99 }); } else this.m = 0.12 + Math.max(0, Math.sin(t * 0.9 + this.ph)) * 0.12;
+      if (this.rt > 0) { const k = 1 - this.rt / 1.3; this.m = Math.abs(Math.sin(k * Math.PI * 3)) > 0.5 ? 1 : 0.1; if (Math.random() < dt * 12) spawn('drop', this.x + 90 * this.dir, this.y - 6, { vx: rand(-60, 60), vy: rand(-240, -80), r: 4, max: 0.8, drag: 0.99 }); } else this.m = 0.12 + Math.max(0, Math.sin(t * 0.9 + this.ph)) * 0.12;
     }
   }
   hit(px, py) { return Math.abs(px - (this.x + 25 * this.dir)) < (this.kind === 'hippo' ? 70 : 80) && py > this.y - 48 && py < this.y + 14 && !(this.kind === 'hippo' && this.sink > 0.6); }
@@ -1008,7 +1009,7 @@ function gate(c, dt) { c.pa = clamp(c.pa + (c.onStage ? dt : -dt) / (c.ek === 'w
 function setBeast(b, on, quiet) {
   b.onStage = on; b.wantAway = !on;
   if (b.id === 'meerkat') { if (quiet) b.pa = on ? 1 : 0; else burst('puff', b.x, b.y, 5, 45, { r: 6, max: 0.8 }); return; }
-  if (!on && quiet) { b.st = 'away'; b.x = -170; b.tm = 999; b.then = null; }
+  if (!on && quiet) { b.st = 'away'; b.x = -240; b.tm = 999; b.then = null; }
   if (on && quiet) { b.st = 'idle'; b.x = W * rand(0.15, 0.85); b.d = rand(0.1, 0.9); b.tm = rand(0.5, 3); b.tx = b.x; b.td = b.d; }
   if (on && !quiet) { if (b.st === 'away') b.tm = rand(0.3, 4); else if (b.st === 'exit') { b.st = 'idle'; b.tm = 0.5; } }
 }
@@ -1017,7 +1018,7 @@ function setStage(g, on, quiet) {
   for (const c of g.get()) {
     c.ek = g.cat === 'small' ? 'burrow' : c instanceof Swimmer ? 'water' : null;
     if (c instanceof Beast) setBeast(c, on, quiet);
-    else { c.onStage = on; if (quiet) c.pa = on ? 1 : 0; if (!on) c.eSide = (c.x ?? 0) < W / 2 ? -1 : 1; else if (c.pa === 0) c.eSide = Math.random() < 0.5 ? -1 : 1; if (!quiet && c.ek === 'water' && c.tx !== null) for (let i = 0; i < 4; i++) spawn('ring', c.x, c.y, { r: 6 + i * 4, max: 0.7 + i * 0.12, c: 'rgba(255,255,255,.85)' }); }
+    else { c.onStage = on; if (quiet) c.pa = on ? 1 : 0; if (!on) c.eSide = (c.x ?? 0) < W / 2 ? -1 : 1; else if (c.pa === 0) c.eSide = (c.x || W * Math.random()) < W / 2 ? -1 : 1; if (!quiet && c.ek === 'water' && c.tx !== null) for (let i = 0; i < 4; i++) spawn('ring', c.x, c.y, { r: 6 + i * 4, max: 0.7 + i * 0.12, c: 'rgba(255,255,255,.85)' }); }
   }
 }
 const busy = g => g.get().some(c => (c instanceof Beast && (c.meat || ['eat', 'chase', 'flee', 'react', 'enter', 'exit'].includes(c.st))) || (c.mode !== undefined && c.mode !== 'circle'));
@@ -1050,7 +1051,7 @@ function initStage() {
   const by = id => () => beasts.filter(b => b.id === id && !b.visitor);
   const G = (n, cat, w, get) => ({ n, cat, w, get, on: false, since: 0, offFor: rand(0, 60), stay: 60 });
   groups = [
-    G('기린', 'herb', 2, by('giraffe')), G('코끼리', 'herb', 1, by('elephant')), G('코뿔소', 'herb', 1, by('rhino')), G('얼룩말', 'herb', 2, by('zebra')),
+    G('기린', 'herb', 2, by('giraffe')), G('코끼리', 'herb', 2, by('elephant')), G('코뿔소', 'herb', 1, by('rhino')), G('얼룩말', 'herb', 2, by('zebra')),
     G('타조', 'herb', 1, by('ostrich')), G('누', 'herb', 2, by('wildebeest')), G('가젤', 'herb', 2, by('gazelle')), G('멧돼지', 'herb', 2, by('warthog')),
     G('사자', 'carn', 1, by('lion')), G('암사자', 'carn', 1, by('lioness')), G('치타', 'carn', 2, by('cheetah')),
     G('미어캣', 'small', 1, by('meerkat')), G('독수리', 'sky', 1, () => vultures),
@@ -1064,7 +1065,7 @@ function initStage() {
 let nextVisit = 25;
 const VISITS = ['ostrich', 'wildebeest', 'gazelle', 'warthog', 'wildebeest', 'ostrich'];
 function startVisit(kind) {
-  const dir = Math.random() < 0.5 ? 1 : -1, x0 = dir > 0 ? -170 : W + 170, x1 = dir > 0 ? W + 190 : -190;
+  const dir = Math.random() < 0.5 ? 1 : -1, x0 = dir > 0 ? -240 : W + 240, x1 = dir > 0 ? W + 190 : -190;
   trimStage(2);   // 손님이 오면 기존 동물이 먼저 자리를 비운다
   const add = (id, back, d, v, k = 1) => { const b = new Beast(id, x0 - dir * back, clamp(d, 0.05, 0.95), { k }); b.visitor = true; b.dir = dir; b.st = 'cross'; b.crossV = v; b.tx = x1; b.td = b.d; b.walk = rand(0, 9); beasts.push(b); };
   if (kind === 'ostrich') { const n = Math.random() < 0.5 ? 1 : 2; for (let i = 0; i < n; i++) add('ostrich', i * rand(90, 140), rand(0.2, 0.85), rand(300, 400), rand(0.92, 1.05)); }
@@ -1117,18 +1118,578 @@ function render(t) {
   for (const p of P) drawParticle(p);
 }
 
+const BAY = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const rgbOf = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+const mixC = (a, b, t) => { const x = rgbOf(a), y = rgbOf(b); return hex(x.reduce((s, v, i) => s * 256 + Math.round(v + (y[i] - v) * clamp(t, 0, 1)), 0)); };
+// 색 띠: cols 는 어두운 색 → 밝은 색. v(0~1)에 맞는 색을 점무늬로 섞어 고른다
+const ramp = (cols, v) => cols[clamp(Math.floor(v * cols.length), 0, cols.length - 1)];   // 섞지 않고 단색 면으로
+const grain = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295; };
+// 부드럽게 번지는 얼룩 무늬 (0~1)
+const mott = (x, y, s) => { const u = x / s, v = y / s, i = Math.floor(u), j = Math.floor(v), f = (u - i) ** 2 * (3 - 2 * (u - i)), g = (v - j) ** 2 * (3 - 2 * (v - j)); return lerp(lerp(grain(i, j), grain(i + 1, j), f), lerp(grain(i, j + 1), grain(i + 1, j + 1), f), g); };
+const hexC = {};
+const rgb32 = col => hexC[col] ?? (hexC[col] = (() => { const n = parseInt(col.slice(1), 16); return (0xff000000 | (n & 255) << 16 | (n & 0xff00) | n >> 16) >>> 0; })());
+
+// 점 도화지
+function art(w, h) {
+  w = Math.ceil(w); h = Math.ceil(h);
+  const g = new Array(w * h).fill(null);
+  const A = {
+    w, h, g, eyes: [],
+    put(x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) A.g[y * w + x] = c; },
+    get(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? A.g[y * w + x] : null; },
+    rect(x, y, rw, rh, c) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) A.put(x + i, y + j, c); },
+    // 다각형 채우기. col 은 색 또는 (x, y, 위에서부터 0~1) → 색
+    poly(pts, col) {
+      let y0 = 1e9, y1 = -1e9; for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(h - 1, Math.ceil(y1)); y++) {
+        const py = y + .5, xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[i], [bx, by] = pts[j]; if ((ay > py) !== (by > py)) xs.push(ax + (py - ay) / (by - ay) * (bx - ax)); }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(w, Math.round(xs[k + 1])); x++) A.g[y * w + x] = typeof col === 'string' ? col : col(x, y, (py - y0) / (y1 - y0 || 1));
+      }
+    },
+    line(x0, y0, x1, y1, c, only) { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!only || A.get(x, y)) A.put(x, y, c); } },
+    path(pts, c, only) { for (let i = 0; i + 1 < pts.length; i++) A.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], c, only); },
+    // 뿌리에서 끝으로 가늘어지는 띠(다리·촉수·꼬리). 위쪽이 밝다
+    band(pts, w0, w1, cols, deco) {
+      const L = [], R = [], n = pts.length;
+      for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d; if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; } const r = (w0 + (w1 - w0) * i / (n - 1)) / 2; L.push([pts[i][0] + dy * r, pts[i][1] - dx * r]); R.push([pts[i][0] - dy * r, pts[i][1] + dx * r]); }
+      for (let i = 0; i + 1 < n; i++) {
+        const q = [L[i], L[i + 1], R[i + 1], R[i]];
+        A.poly(q, (x, y) => ramp(cols, .72 - ((x - (L[i][0] + R[i][0]) / 2) * (R[i][0] - L[i][0]) + (y - (L[i][1] + R[i][1]) / 2) * (R[i][1] - L[i][1])) / (((R[i][0] - L[i][0]) ** 2 + (R[i][1] - L[i][1]) ** 2) || 1) * 1.1 + 0 * .16, x, y));
+        A.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], ramp(cols, .7, i, 0), true);
+      }
+      if (deco) for (let i = 1; i + 1 < n; i++) A.put((pts[i][0] + R[i][0]) / 2, (pts[i][1] + R[i][1]) / 2, deco);
+    },
+    // 실제 동물의 작은 눈: 어두운 눈동자, 홍채 테두리, 반짝임 한 점
+    eye(x, y, n = 2, iris = '#6a5430') {
+      x = Math.round(x); y = Math.round(y); A.eyes.push([x, y, n]);
+      if (n <= 2) { A.rect(x, y, n, n, '#04070c'); return; }
+      const m = n - 1;
+      for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) { const corner = (i === -1 || i === n) && (j === -1 || j === n); if (!corner) A.put(x + i, y + j, i < 0 || j < 0 || i > m || j > m ? iris : '#04070c'); }
+      A.put(x + m, y + (n > 4 ? 1 : 0), '#cfe2f2');
+    },
+  };
+  return A;
+}
+// 닫힌 점들을 둥글게 이어 준다 (지느러미·머리 윤곽)
+function smooth(pts, n = 6) {
+  const out = [], m = pts.length;
+  for (let i = 0; i < m; i++) { const p0 = pts[(i - 1 + m) % m], p1 = pts[i], p2 = pts[(i + 1) % m], p3 = pts[(i + 2) % m];
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(j => .5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t3))); } }
+  return out;
+}
+// 바위 모양: x 는 폭(-.5~.5), y 는 높이(0~1)
+const STONES = {
+  slabs: [[-.5, 0], [-.52, .2], [-.4, .27], [-.42, .46], [-.3, .52], [-.32, .74], [-.2, .8], [-.16, .98], [.2, 1], [.24, .82], [.36, .78], [.34, .58], [.47, .52], [.44, .3], [.54, .22], [.5, 0]],
+  arch: [[-.5, 0], [-.49, .4], [-.4, .7], [-.22, .92], [.02, 1], [.26, .95], [.42, .72], [.5, .36], [.48, 0], [.24, 0], [.25, .28], [.16, .5], [0, .6], [-.16, .52], [-.24, .3], [-.22, 0]],
+  spire: [[-.5, 0], [-.4, .22], [-.26, .3], [-.22, .56], [-.1, .7], [-.04, 1], [.06, .94], [.12, .66], [.22, .56], [.24, .34], [.4, .24], [.5, 0]],
+  columns: [[-.5, 0], [-.5, .5], [-.3, .54], [-.3, .8], [-.08, .84], [-.08, 1], [.14, .97], [.14, .66], [.32, .62], [.32, .34], [.5, .3], [.5, 0]],
+  mushroom: [[-.26, 0], [-.18, .3], [-.24, .5], [-.5, .62], [-.46, .84], [-.2, 1], [.18, .98], [.46, .86], [.5, .66], [.2, .5], [.14, .28], [.24, 0]],
+  lean: [[-.5, 0], [-.42, .3], [-.14, .5], [.06, .86], [.26, 1], [.4, .84], [.34, .56], [.42, .3], [.5, 0]],
+  boulders: [[-.5, 0], [-.48, .34], [-.34, .52], [-.16, .44], [-.08, .82], [.1, 1], [.28, .84], [.32, .4], [.44, .36], [.5, 0]],
+};
+const STONE_C = { blue: ['#182438', '#2a3c56', '#405876', '#5e7a98', '#8aa6c0'], brown: ['#2c1e1c', '#4a342c', '#6c4e3e', '#927058', '#bc9a7a'], violet: ['#221c38', '#382e56', '#524678', '#74669c', '#a094c4'] };
+// 모난 면마다 밝기가 다른 바위를 그린다
+function stone(F, rk, rnd) {
+  const x = rk.x / 2, y = rk.y / 2 + 4, w = rk.w / 2, h = rk.h / 2, pal = STONE_C[rk.tone ?? 'blue'], f = rk.flip ? -1 : 1;
+  const pts = STONES[rk.shape ?? 'boulders'].map(([u, v]) => [x + f * u * w + (rnd() - .5) * 4, y - v * h + (v > .02 && v < .98 ? (rnd() - .5) * 5 : 0)]);
+  const n = Math.max(8, Math.round(w * h / 260)), seeds = Array.from({ length: n }, () => { const u = rnd() - .5, v = rnd(); return [x + u * w, y - v * h, .22 + v * .5 - u * .32 + (rnd() - .5) * .26]; });
+  const inside = new Set();
+  F.poly(pts, (X, Y) => { let m = 1e9, q = 0, m2 = 1e9; for (const s of seeds) { const d = (X - s[0]) ** 2 + ((Y - s[1]) * 1.25) ** 2; if (d < m) { m2 = m; m = d; q = s[2]; } else if (d < m2) m2 = d; } inside.add(Y * F.w + X); return ramp(pal, q - (Math.sqrt(m2) - Math.sqrt(m) < 1.3 ? .16 : 0)); });
+  for (const k of inside) { const X = k % F.w, Y = (k - X) / F.w; if (!inside.has(k - F.w)) { const moss = rk.moss && grain(X >> 2, 9) > .35; F.rect(X, Y, 1, moss ? 3 + (grain(X, 3) * 4 | 0) : 2, moss ? (grain(X, 5) > .5 ? '#5cb46c' : '#3a8c54') : pal[4]); } else if (!inside.has(k + 1) || !inside.has(k - 1)) F.put(X, Y, pal[0]); }
+}
+const lazyOne = fn => { let v; return () => v ?? (v = fn()); };
+// ───────── 땅 화면(초원·정글) 공용 도트 도구 (build-land.py 가 끼워 넣는다) ─────────
+// 세계는 위로 120 더 넓다: y = TOP(-120) ~ 600. 화면은 세로 300점.
+const sx = x => Math.round(x * S), sy = y => Math.round((y - TOP) * S);
+const INK = '#120e18';
+function newCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function toImg(A, map) {
+  const c = newCanvas(A.w, A.h), k = c.getContext('2d'), im = k.createImageData(A.w, A.h), u = new Uint32Array(im.data.buffer), m = {};
+  for (let i = 0; i < u.length; i++) { const q = A.g[i]; if (q) u[i] = rgb32(map ? m[q] ?? (m[q] = map(q)) : q); }
+  k.putImageData(im, 0, 0); return c;
+}
+function outlineArt(A, c = INK) {
+  const o = A.g.slice();
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (!A.g[y * A.w + x] && (A.get(x - 1, y) || A.get(x + 1, y) || A.get(x, y - 1) || A.get(x, y + 1))) o[y * A.w + x] = c;
+  A.g = o; return A;
+}
+// 세계 좌표 (x, y) 에 그림을 점 단위로 맞춰 붙인다
+function blit(img, x, y, ax, ay) {
+  const m = ctx.getTransform(), X = Math.round(m.a * x + m.e) - ax, Y = Math.round(m.d * y + m.f) - ay;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(img, X, Y); ctx.restore();
+}
+// 점(화면 좌표) 사각형
+function dot(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+const onPix = fn => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); fn(); ctx.restore(); };
+
+// ── 동물: 작은 도화지에 그린 뒤, 쓴 색만 남기고 명암·검은 테두리를 입혀 도트로 굳힌다 (1초에 약 12장) ──
+const BW = 150, BH = 122, offCv = newCanvas(BW, BH), octx = offCv.getContext('2d', { willReadFrequently: true });
+let pal = null, marks = null;
+for (const p of ['fillStyle', 'strokeStyle']) {
+  const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, p);
+  Object.defineProperty(octx, p, { get() { return d.get.call(this); }, set(v) { if (pal && typeof v === 'string' && v[0] === '#') pal.add(v.length === 4 ? '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v); d.set.call(this, v); } });
+}
+const eyeV = eye, happyV = happyEye, smileV = smile;
+const mark = (x, y, r, k) => { const m = ctx.getTransform(); marks.push([m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, r * Math.hypot(m.a, m.b), k]); };
+eye = function (x, y, r, blink = 0, a, b) { if (ctx === octx) mark(x, y, r, blink > .6 ? 'shut' : 'eye'); else eyeV(x, y, r, blink, a, b); };
+happyEye = function (x, y, r) { if (ctx === octx) mark(x, y, r, 'happy'); else happyV(x, y, r); };
+smile = function (x, y, r, open = 0, c) { if (ctx === octx && !(open > .1)) mark(x, y + r * .8, r, 'smile'); else smileV(x, y, r, open, c); };
+// 머리·귀·몸이 겹치는 곳에 안쪽 윤곽선을 넣어 한 덩어리로 뭉쳐 보이지 않게 한다
+let ellR = 0; const ellV = ell, fillV = fillPath;
+ell = function (x, y, rx, ry, rot) { ellR = Math.min(Math.abs(rx), Math.abs(ry)); ellV(x, y, rx, ry, rot); };
+fillPath = function (color, fn) {
+  ellR = 0; fillV(color, fn); if (ctx !== octx || !ellR || typeof color !== 'string' || color[0] !== '#') return;
+  const m = ctx.getTransform(), k = Math.hypot(m.a, m.b) || 1; if (ellR * k < 3.6) return;
+  const full = color.length === 4 ? '#' + [1, 2, 3].map(i => color[i] + color[i]).join('') : color;
+  ctx.save(); ctx.clip(); ctx.strokeStyle = mixK(full, '#1c1034', .42); ctx.lineWidth = 2.1 / k; ctx.stroke(); ctx.restore();
+};
+const tones = {};
+const toneOf = c => tones[c] ?? (tones[c] = [c, mixC(c, '#fff6d8', .3), mixC(c, '#1c1034', .3)].map(rgb32));
+const lab = new Uint8Array(BW * BH);
+// box: 그림이 있는 네모만 읽고 다룬다 (전체를 다루면 느리다)
+function harden(water, [X0, Y0, X1, Y1]) {
+  const w = X1 - X0, h = Y1 - Y0, im = octx.getImageData(X0, Y0, w, h), d = new Uint32Array(im.data.buffer), cols = [...pal].map(c => [...rgbOf(c), toneOf(c)]), memo = new Map();
+  let a0 = w, a1 = -1, b0 = h, b1 = -1, lastC = -1, lastB = 0;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const c = d[i]; if (c >>> 24 < 115) { lab[i] = 0; continue; }
+    if (c !== lastC) {
+      lastC = c; const key = c & 0xf8f8f8; lastB = memo.get(key);
+      if (!lastB) { let q = 1e9; for (let n = 0; n < cols.length; n++) { const k = cols[n], e = (k[0] - (c & 255)) ** 2 * 2 + (k[1] - (c >> 8 & 255)) ** 2 * 3 + (k[2] - (c >> 16 & 255)) ** 2; if (e < q) { q = e; lastB = n + 1; } } memo.set(key, lastB); }
+    }
+    lab[i] = lastB; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y;
+  }
+  d.fill(0); const ink = rgb32(INK);
+  for (let x = a0; x <= a1; x++) for (let y = b0; y <= b1; y++) {
+    if (!lab[y * w + x]) continue;
+    let e = y; while (e <= b1 && lab[e * w + x]) e++;
+    const n = e - y, up = n > 4 ? Math.max(1, Math.min(4, n * .14)) : 0, lo = n > 5 ? Math.max(1, Math.min(6, n * .2)) : 0;
+    for (let k = 0; k < n; k++) { const i = (y + k) * w + x; d[i] = cols[lab[i] - 1][3][k < up ? 1 : k >= n - lo ? 2 : 0]; }
+    if (y > 0) d[(y - 1) * w + x] = ink; if (e < h && e + Y0 < water) d[e * w + x] = ink;
+    y = e;
+  }
+  for (let y = b0; y <= b1; y++) if (y + Y0 < water) for (let x = Math.max(1, a0); x <= a1 && x < w - 1; x++) { const i = y * w + x; if (lab[i]) { if (!lab[i - 1]) d[i - 1] = ink; if (!lab[i + 1]) d[i + 1] = ink; } }
+  const P1 = (x, y, c) => { x -= X0; y -= Y0; if (x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x]) d[y * w + x] = c; }, white = rgb32('#ffffff'), dark = rgb32('#17111c');
+  for (const [mx, my, r, k] of marks) {
+    const x = Math.round(mx - .5), y = Math.round(my - .5);
+    if (k === 'eye') { const n = r > 2.3 ? 3 : r > 1.05 ? 2 : 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P1(x + i - (n >> 1), y + j - (n >> 1), dark); if (n > 1) P1(x - (n >> 1) + (n > 2 ? 1 : 0), y - (n >> 1), white); }
+    else if (k === 'shut') { P1(x - 1, y, dark); P1(x, y, dark); }
+    else if (k === 'happy') { P1(x - 1, y, dark); P1(x, y - 1, dark); P1(x + 1, y, dark); }
+    else if (r > 1.4) { P1(x - 1, y, dark); P1(x, y, dark); }
+  }
+  const M = 10, full = a1 < 0 || (a0 < 2 && X0 > 0) || (b0 < 2 && Y0 > 0) || (a1 > w - 3 && X1 < BW) || (b1 > h - 3 && Y1 < BH);
+  return [im, full ? null : [Math.max(0, X0 + a0 - M), Math.max(0, Y0 + b0 - M), Math.min(BW, X0 + a1 + M + 1), Math.min(BH, Y0 + b1 + M + 1)]];
+}
+// 한 장면에 새로 그리는 동물은 셋까지, 나머지는 바로 앞 그림을 쓴다. key 가 같으면 다시 그리지 않는다
+let budget = 3, budgetT = -1;
+function sprite(o, draw, x = o.x, y = o.y, ay = 72, water = 999, key = null) {
+  let s = o._sp; if (!s) s = o._sp = { c: newCanvas(BW, BH), at: -9, box: null, key: null };
+  if (budgetT !== T) { budgetT = T; budget = 3; }
+  const fresh = s.at < 0, stale = key !== null ? key !== s.key : T - s.at > .095 || s.dir !== o.dir;
+  if (fresh || (stale && (budget > 0 || T - s.at > .25 || s.dir !== o.dir))) {
+    budget--; s.at = T; s.key = key; const keep = ctx, k = s.c.getContext('2d'); ctx = octx;
+    for (let pass = 0; pass < 2; pass++) {
+      if (s.dir !== o.dir) { s.box = null; s.dir = o.dir; }
+      const box = s.box ?? [0, 0, BW, BH]; pal = new Set(); marks = [];
+      octx.save(); octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, BW, BH); octx.setTransform(S, 0, 0, S, BW / 2 - x * S, ay - y * S);
+      try { draw(); } finally { octx.restore(); }
+      const [im, next] = harden(water, box); pal = null; s.box = next;
+      if (!next && box[2] - box[0] < BW) continue;   // 자세가 커져 네모를 벗어나면 전체로 한 번 더
+      k.clearRect(0, 0, BW, BH); k.putImageData(im, box[0], box[1]); break;
+    }
+    ctx = keep;
+  }
+  blit(s.c, x, y, BW / 2, ay);
+}
+function shadow(x, y, r) { const m = ctx.getTransform(), X = m.a * x + m.e, Y = Math.round(m.d * y + m.f), n = Math.round(r * S); onPix(() => { ctx.globalAlpha *= .24; dot(X - n, Y, n * 2, 1, '#1a1020'); dot(X - n * .85, Y - 1, Math.round(n * 1.7), 1, '#1a1020'); dot(X - n * .8, Y + 1, Math.round(n * 1.6), 1, '#1a1020'); }); }
+function ripple(x, y, r, t) { const X = sx(x), Y = sy(y), n = Math.round(r * S + Math.sin(t * 2 + x) * 1.5); onPix(() => { ctx.globalAlpha *= .75; dot(X - n - 4, Y, 7, 1, '#e8f8ff'); dot(X + n - 3, Y, 7, 1, '#e8f8ff'); dot(X - n + 6, Y + 2, 5, 1, '#bfe6f6'); dot(X + n - 12, Y + 2, 6, 1, '#bfe6f6'); }); }
+
+// ── 작은 효과들 ──
+const PAT = {
+  heart: ['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..'], star: ['..X..', '..X..', 'XXXXX', '..X..', '..X..'], leaf: ['.XX', 'XXX', 'XX.'], feather: ['..XX', 'XXX.', 'X...'],
+  puff: ['.XXX.', 'XXXXX', 'XXXXX', '.XXX.'], drop: ['X', 'X'], crumb: ['XX', 'XX'], bang: ['XX', 'XX', 'XX', '..', 'XX'],
+};
+const PCOL = { heart: '#ff6f9a', star: '#fff59a', ring: '#ffffff', puff: '#e1be82', crumb: '#c4343f', leaf: '#7db043', feather: '#ff9bb3', drop: '#8fdcff', bang: '#ffffff' };
+drawParticle = function (p) {
+  const a = clamp(1 - p.life / p.max, 0, 1), X = sx(p.x), Y = sy(p.y), c = p.c ?? PCOL[p.type] ?? '#ffffff';
+  onPix(() => {
+    ctx.globalAlpha = a > .45 ? 1 : a > .2 ? .6 : .3;
+    if (p.type === 'ring') { const r = Math.max(2, p.r * S), n = Math.max(8, Math.round(r * 3)); for (let i = 0; i < n; i++) dot(X + Math.cos(i / n * TAU) * r, Y + Math.sin(i / n * TAU) * r * .5, 1, 1, c); return; }
+    const g = PAT[p.type] ?? PAT.crumb, w = g[0].length;
+    if (p.type === 'heart' || p.type === 'bang') g.forEach((row, j) => { for (let i = 0; i < w; i++) if (row[i] === 'X') dot(X + i - (w >> 1) - 1, Y + j - 3, 3, 3, INK); });
+    g.forEach((row, j) => { for (let i = 0; i < w; i++) if (row[i] === 'X') dot(X + i - (w >> 1), Y + j - 2, 1, 1, c); });
+  });
+};
+function fireflies(list, pos, col) { for (const f of list) { const [x, y, a] = pos(f); if (a < .25) continue; const X = sx(x), Y = sy(y); onPix(() => { ctx.globalAlpha = a * .35; dot(X - 1, Y, 3, 1, col); dot(X, Y - 1, 1, 3, col); ctx.globalAlpha = Math.min(1, a * 1.2); dot(X, Y, 1, 1, '#fffbd0'); }); } }
+
+// ── 배경 붓 ──
+// 가지·줄기: 왼쪽이 밝고 나무껍질 결이 있는 띠
+function limb(A, pts, w0, w1, cols, moss) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0) || 1, n = Math.ceil(L * 2), dx = (x1 - x0) / L, dy = (y1 - y0) / L;
+    for (let s = 0; s <= n; s++) {
+      const u = (i + s / n) / (pts.length - 1), cx = x0 + (x1 - x0) * s / n, cy = y0 + (y1 - y0) * s / n, hw = (w0 + (w1 - w0) * u) / 2;
+      for (let k = -hw; k <= hw; k += .5) {
+        const x = Math.round(cx - dy * k), y = Math.round(cy + dx * k), lit = Math.abs(dx) > Math.abs(dy) ? (y - cy) / hw : (x - cx) / hw;
+        const bark = Math.abs(dy) > Math.abs(dx) ? grain(x, (y + (x * 5)) >> 3) : grain((x + y * 5) >> 3, y);
+        A.put(x, y, moss && lit < -.55 && grain(x >> 2, 7) > .35 ? (grain(x, y) > .5 ? moss[1] : moss[0]) : ramp(cols, .62 - lit * .34 + (bark - .5) * .34));
+      }
+    }
+  }
+}
+// 잎 덩어리: 작은 잎 뭉치를 뒤에서 앞으로 쌓는다. 위·왼쪽이 밝다
+function leaves(A, cx, cy, rx, ry, cols, rnd, big = 1) {
+  const n = Math.max(5, Math.round(rx * ry / 14 / big)), L = [];
+  for (let i = 0; i < n; i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()); L.push([cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, (2.6 + rnd() * 2.6) * Math.sqrt(big)]); }
+  L.sort((a, b) => b[1] - a[1]);
+  for (const [x, y, r] of L) for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r * 1.3); i <= r * 1.3; i++) {
+    const X = Math.round(x + i), Y = Math.round(y + j), q = Math.hypot(i / 1.3, j) / r; if (q > .82 + grain(X, Y) * .3) continue;
+    A.put(X, Y, ramp(cols, .56 - (y - cy) / (ry + 3) * .24 - (i * .3 + j) / r * .26 + (grain(X >> 1, Y) - .5) * .22));
+  }
+}
+// 길쭉한 잎 한 장
+function blade(A, x, y, len, ang, cols, wid = .2) {
+  const c = Math.cos(ang), s = Math.sin(ang), N = 7, up = [], dn = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, w = Math.sin(Math.PI * Math.pow(u, .8)) * len * wid; up.push([x + c * u * len + s * w, y + s * u * len - c * w + u * u * len * .12]); dn.unshift([x + c * u * len - s * w, y + s * u * len + c * w + u * u * len * .12]); }
+  A.poly([...up, ...dn], (X, Y) => { const v = -(X - x) * s + (Y - y) * c, u = ((X - x) * c + (Y - y) * s) / len; return ramp(cols, (v < u * u * len * .12 * Math.abs(c) ? .74 : .4) + ((X + Y * 2) % 5 === 0 ? -.16 : 0)); });
+  A.line(x, y, x + c * len * .9, y + s * len * .9 + len * .1, cols[0], true);
+}
+function rowsky(A, h, top, bot, n = 11) { for (let y = 0; y < h; y++) for (let x = 0; x < A.w; x++) { const b = clamp(Math.floor(y / h * n + Math.sin(x * .021 + Math.floor(y / h * n) * 2.1) * .16), 0, n - 1); A.g[y * A.w + x] = mixK(top, bot, b / (n - 1)); } }
+const mk = {}; const mixK = (a, b, t) => { const k = a + b + t; return mk[k] ?? (mk[k] = mixC(a, b, t)); };
+const seedR = n => () => (n = n * 16807 % 2147483647) / 2147483647;
+Object.assign(STONES, { cliff: [[-.5, 0], [-.48, .4], [-.42, .62], [-.43, .8], [-.33, .9], [-.3, 1], [-.1, .97], [.1, 1], [.3, .98], [.36, .86], [.44, .78], [.45, .5], [.5, .3], [.5, 0]] });
+const rockAt = (A, x, y, w, h, shape, tone, moss, flip, rnd) => stone(A, { x: x * 2, y: y * 2 - 8, w: w * 2, h: h * 2, shape, tone, moss, flip }, rnd);
+// 풀: 앞쪽에서 살랑이는 풀을 12장 미리 그려 돌려 쓴다
+const swayFrames = (n, h, paint) => { const L = []; return t => { const i = Math.floor(t * 1.2 / TAU * n) % n; let o = L[i]; if (!o || o.width !== cv.width) { const A = art(cv.width, h); paint(A, i / n * TAU); o = L[i] = toImg(A); } return o; }; };
+const S0 = 300 / VH;
+// 사용자가 준 동물 그림에서 뽑은 도트 (sheet-land.mjs 가 만든다)
+const SHEET = {
+giraffe: { p: '351e13 fad175 b5682c efb14e 6f4629 cb984c 746e53 e1b35e 86502a 4a2b19 f6c561 a57a3f d88f3c 5e3820 231510 dfa049 956634 c67934', r: '..........................e000....000......./..........................988d...0488e....../..........................d88d...0888e....../...........................989....480......./..................00099....0cfe..0230...0099/..................b1111b0..0f3be09h34.0ba5a7/..................ba288379.0f3fhhhh35e578235/..................eaa22daa9d3a3hhhhh37482f70/...................dac224a71a3cccccccc7dh7d./....................ba322b111713ccccc315d9../....................e07f7711111aacccca110.../........................0ba111e71ccccad80.../........................9b311e6e11333aed0.../........................9ghf1eee11a33aee0.../.......................0d42fage8111a335g0.../........................d0haa1111111a333a4../.......................9de2g2h111111ff33338./.......................94d20hha1111ffg43h430/.......................044ca9fcc11g333b33330/.......................dd8212d98hf4df3333330/......................e8d22a3f88e99f453335d./......................04923af388e..9h24d90../......................089aa22328e...00000.../......................d4dff2223he.........../......................9982a22ca3e.........../.....................ed022afca3he.........../.....................edd2c371fh2e.........../....................040hfa22ahh2e.........../....................908fah22fhh2e.........../....................0g22ah22f1hg............/...................02222a322a3fb............/...............ee08h222f73aaa228............/...........9009g22haccfah2ca2228............/.........0872223222a111h222a2228............/........9hh122fh22ff227f222a2224............/......0dhhc111ac2h322221221aaca50.........../.....ebbch1hhhaaaaf2222aaah2aaf2e.........../.....b022af22haf2ha222aa1h2221hhe.........../....e5e22cf2hc1222caaa227f2221hhe.........../...0100223a1111h223af2222a22a1h20.........../...db0933c2cabfa771ac22223aaaha5e.........../...89.02a222a8fhha771f22agcachhd............/..09..e23h2ha01aa17g21a119f75gf0............/.94d..e271aa58555559c12f1g550cf0............/0449..e51hha0e0h55h97ahh7008hhd............./0d90..0hf578e22d9eeegac38..ghf8............./00....8hf1b0e222d...9f330..8fcd............./.....eha150.ghhg....0ah3e..8fhd............./.....eaa10..4ch9....03f30..8fh4............./.....07a3e..0ccd....03110..8334............./.....03a3e..9fch....031a0..8334............./.....03aae...8ch0...e3110..8334............./.....07aa0...9hh9...e3aa0..8338............./.....04bg9...04440..0ggg9..04440............/......9444e...9990..0d489..04449............/......00000..........9d99...0000............' },
+elephant: { p: '222122 e8e0cd 7f7e82 aeaba9 3e3d3f c66e6c 944e4b 9d9a99 302f31 646264 c3c0bb 5f3234 938f90 a9a4a1 8c8788 717174 b7b4b2 525154', r: '......................00000...........00888........0hh40............/....................8h3aaag78......04ed3gggg84...8hgagag0.........../...................8dggggggga20..823gg3333ggage00cgggdaaa4........../..................4a3g7c7ggg3gg48g33333333333ggaf933fhhh3a0........./.................0gg7hf2fh2g3333c23333333333g333g34f9eeef330......../................0ggc2eeee2f4333333333333333333333gc0eeeee23f......../................hggeceeeeee2433333333333333333gg33a99cceeefd0......./...............8732ccdd7eeeefh333333333333333333333a4ccdddc39......./..............0937edddddd7eeeh733333333333333333333gh9cdddd72......./..............83dedddddddd7eefh333333333333333333333a8cdddddg8....../..............4g3cdddddddddee2f3333337333333333333ceg9e7ddddg8....../............8043dddddddddddce2e33333c3333333333333337d9cddddg8....../...........8c343ddddddddddddeed3333333333333333333333gh7dddd70....../..........4gdd47ddddddddddddee33333333333333333333333gh7dddd9......./.........8adddfhddddddddddddced3333330433333333333e89gh7dddd4....00./........4gdddde423dddddddddd7ed33333h28h33333333330c0gh7dddf...8cag./.......0ddddddee4f333dddddddded33333400h3333337ccd000g47ddd8..0d34g0/.......93ddddd7eeh433dddddddde733333900h33333c3333h0h399774..8d3387./......8eddddddd722493dddddddd77333333h9d33333333733hdd70774..23dg07h/......43dddddddd72e833ddddddd3fd33333333333333c777397d70c70.8g3dc3g4/.....8fdddddddddd7e8g3ddddddd38733333333333333d3333e2dh8cf0.hg3d800./.....hfddddddddddd2e8e3ddddd330ed333333333333333g7e3hch290.0c33e0.../....4hcddddddddddd72e4f3ddd33202e3333333d9333333cg3ga88....9337c..../....4hedddddddddddd722493333d8f8ecd3333fd82333333333734444h333e0..../....8heddddddddddddd7e29822482220ee733d3800e3333333cd3gegad337f0..../....ehcdddddddddddddd7e2f9992ec22042e2cc7b582333333d33dc33333e4...../....24edddddddddddddddde2222eddc229449fe79668ed333333333333dc2....../...090fddddddddddddddddd7ce7dddd72222hh40794f42cd3333333333e20....../..0f0.f7ddddfddddddddddddddddddddcc2222298c7h00h2e7333337ceh0......./..48..f7ddddhe7ddddddddddddddddddd77222222hh40...44ffffff40........./.8h4..4eddddffe7ddddddddddddddddddd77e22222f20....8888800.........../.hh8..42dddddh227ddddddde7ddddddddc77c222ff228....................../0h40..82dddddeh222777ddc27dddddddd777222242228....................../080....fcdddddh922222222h2ddddddddcee2294f2228....................../.......feddddd70f2222222h2ddddddddc2294h222228....................../.......4277ddddf84f22222f87dddddd34488f2222278....................../.......827ddddd9..00h999902dddddd34..092222778....................../.......42ddc22d4..89hhhh80eddddddd4..8f222d2e8....................../.......4edd73370..0fffff80eddddec78..8f22ecfe0....................../.......42dd32e70..0fffff402ddddff74...92ed7fe0....................../.......92dd333d0..0fffff902edd7ce78...92c77770....................../.......92d333d70..0fffffh82eddddd74..8f2777778....................../.......9e333ccf4..0ff929c0fedddddd4..8f2772e298...................../.......9cfd2a7e7...0449hh02edddd33f..8ffef3a2a8...................../.......0h2a4aa94.........02222e3ef18..04c47748....................../..........0..0............82g19117g0................................/...........................08444400.................................' },
+rhino: { p: '231f1e dcceb9 827874 564e4c aca29a 9a8f88 3d3634 c3b29e 6e6461 181514 b6aea5 8e847e d3c2ac a0968e 484240 302a28 776e6a 615856', r: '................................900................90......../................................8a53.............0ha9......../................................8ghb50...........6dd0......../................................8g83dg..........ga8b0......../................................8g83f509999....9488g0......../.............................000gg83fdfd45hf00.2d0gg0......../............................fd4dh2h3fdfbd4444aehgf83........./...............90099.......ea4dd6b8e644edd55ddab6380........./............f6gaaaaa4g99093a5dd5d0g53242dddd444ab99........../.........9e4a4a4ddd44444ag4ddddd52605ddddddd44dda9.........../........0g444ddddddddddd544dddddbbg33bdbdddddd4d43.........e./.......9bddddddddddddddddd4dddddb5hg2d5bddddddddaa........fb./......0bdddd4dddddddddddddddddddddhdbbddddddddddda.......0d1f/......2dd4d4ddddddddddddddddddddd2gdddddddddddddddf950...fc1f/.....eddddddddddddddddddddddddddd2ddddddddddddddddfbcf...gccf/....edddddddddddddddddddddddddddd2ddddddddddddddd65170..01ccf/....0ddddd2dd5ddd4d4dddddddddddddbddddddd254dddddbc770.9accc6/...9bdddddbdd5ddddddddddddddddd5ddddddddbddd4ddddhd7799bcccc6/...95dddd25dddddddddddddddddddd55dddddddddeedddddd88667ccc740/...05ddd58ddbddd4dddddd5ddd4ddd55dg5dddddhf4hdddddddgcccccd4f/...35ddd53ddbddddddddd5dddddddd55d25dddd4399hddddddb2cccc7d3./..0g5dddb3dd5dddddddddgdddddddddgd25dddd5899hddddddb52d74550./..fgddddb3bd5dddddddd52dddddddddg528dddd55h34dddddd5bh45553../..fgddddb32ddddddddddb2ddddddddd2226bddddd225ddddddd24ehhh0../..6gdddd532bddddddd5dg5ddddddddddgb6g5dddddddddddd55d2dbb2b../.9eg2ddddhg2bdddddddd8dddddddddddg23hbddddddddddd5dd855222a9./.6e62ddddge8bbdddd55d855dddd4d555b88f2bdddddddddd22h5b5ddd50./06e025ddd5f8gbb5dd5d2825db5444dgg5h8he22dddddddddd3985555b30./f6902bd5558eg2bbbb55g83d554a44442g26gee22bd555bh5dddedd55b50./f0..e25555ge8882b2bbg8eg44d5bbbd42g8683f8gg25550gdddddd5556../....fg2555bgf888888888e8d53eeeeebd88h6eef688h25bf6f3dddd5h.../....0g25ddbgh68888888863g68b222g3g83hhh33e09fhg2bbb302260..../.....eg255gg396888888880e2b5555bg3fhhhhhf63f..f6gg88e909...../.....egbhhhh9.098888888h9gb55555293hhh6f6hh9....90999......../.....e255883..93f0eh88889gb55ddd293e66e3hh80................./.....8b5dd56..9hhh3ff9999gb55dd53..03hhhh83................../....082d8829..9hhhhhh....e2ddd2df...3hh8380................../.....e255b59...fhhhh3....0255dd5f...ehhgg89................../.....625555f...fhhhhh9...0b55d520...fh8ggg0................../.....f25555h0..fhhheeh9..f25522b0...fh8ggg3................../.....fg2bhgh6..0eh388b9..02555556...6h38ee8f................./.....fb737788...09999f...0285535ef..f828d58h................./......fh68gff............087gbcbah...96666ff................./..........................9b8ddb6f...........................' },
+zebra: { p: '252322 faf5ec b68278 5a5653 c9c1b7 a69c94 817c77 393838 e8e1d5 c89085 948d87 b6ada4 6d6864 f4eee1 434140 2f2e2d d7d1c7 1a1818', r: '..................................h0h...00h00......0h.../.................................hd13hha3f31geh..058h.../.................................h1b8c78ef41c7hh08ggh.../.................................h122daae04dhf77h758h.../.................................hd92c8ee0g60077hf580.../................................70d923d700530f70bc540.../...............................h47549ed3g730070caa5h..../...............................fabfbbe8dg347300e3c0...../..............................0ff55f38887a57g7af4f....../.............................h3f00c066da3dce833a6gf...../.............................08d60hc6ad74d713c6ag3dh..../.............................76dg3hc65dag1713c8786bah.../............................hfff405687g4d11d33d7edf8h.../............................34f000b6d8311008b7df7dfbh.../...........................hc88000b71c31bf3fd6adf8700.../...........................hh3b53fb6b7814fhfdd3g643g0.../...........................00hefbf3d7bg6db68dd8fg35b3.../...........................c6000a5edfd36d1aaa5dd345660../..........................06bcff64fgfde1d7eccccgbac65e../..........................00ff4efdc3ca71778444863e77eeh./...........0f70ffef0.......fcf4cfbgfae0g73876bb7eee77e6h/.........ff7bd13761eechh0h7f4f4df3160ac30e4f8d37e07e77h0/........e477771177aeg3f876cf8ffd374df0355f3f87eee0h777h0/......0fd11g77e1d77dg7adfacfd3f4d774d70f6bhhbfeheeeeeee0/.....03f7a118e7cda78374b7bcfdafed5f7gd630f0...070eeeee0./.....3f777eg1gf7gd78731a7d6fbd7fgd5f7b844b....hh7f00hh../....0b3c777egd4fcd43741771g73dcfedd47734bf......hhhh..../....7eb1da77edd7788ff1b771g7e8d7ff8dd6776c............../....f06111b777da78df4d67b1g776dd7ff411dg43............../...hg00cgddgee1geddf4de7116777bd8377b1d8cf............../...hf.00fad117bge8d74dee18efd37b11577fgef7............../...07.effffddb61e8174de3d47bd137811d777fb6............../..0fh.h443f74da47g174de3dcedd11eeg11d8g88h............../..feh..0g885fa8bc7d74dee8a88f7d16c11ddd87h............../.0ee0..0f7bdd883574c7ga7ga4fff7bd7dd84afh.............../hff70..h3efeb85h33ba74gf65f06ga7afbbb6750.............../hhe70..h484e7efhe075caba7574dddd6h56f6b50.............../.070...h76ddb0.03a330f33330cffebchh3b6f0................/ffh...06c77f0..300730......f3b56f..7a6c7................/......h5ddgf...55ae........eg88gf..fb4a7................/......hf777f...3ffh........f7777f..0effh................/.......788gf...eb5bh.......04114f..0b44h................/.......0fff0...h3e7h.......0f65ef..0600h................/.......0bggh....c5ac.......h4b477..044gh................/.......0a6ac....ffff0......had187..0c370................/.......07f0fh...hf7770.....hf6ce0...0777h.............../........0e77h....0000h......h0eef...07e7hh............../........0000h...............h7ee7h....................../.............................hhhh.......................' },
+lion: { p: '5c321a f9d998 c87f36 78634c b9a27e eead4f 974d21 28150f d48e3f 7d401d f5c97b e5a249 b66f2f 9f7c51 f3ba5e 3e2114 8a592d ac5c24', r: '.....................................7999f7...7099f.........../..................................7777f6hch0ffccch7.7........./................................fghhhhh6hc2chchcc66hh9f7....../...............................f0hhhhhhh6hchhhhhh6hhh97......./...............................f09hhhhc2hhhhhhhhhcchh69f....../..............................f6hhhhhhhcch6hhhh66chhhhhh9f..../.............................7697770chhhcc66hhh9hhhhhhf00f7.../............................f66fb5ec0hhh6hh66h69h66hhf8e5e0.../...........................f66f555e5d0hhh6hh9666h9hh6052c557../...........................f66756998f6h690000996900666fgch5f../..........................79667e6chf6h60g55b00999559066fcc5f../..........................f6667e2cf6660555555b9c5555806902bf../..........................9666fb206660555555555555555g96f8ff../.........................f66969f20hh0b5555555555555b55f6600f../.........................06996900hhh955528b555555558852966hf../........................f99f6696hhh98555555555555555555fhhhcf./.........................ff969hhhh9f55555e555555555555599hcc9./..........................0966hhh96f555597b5555555b0f25966hc2f/.........................f999hhhhh60555b747555555587fg59hhhhcf/.........................f996hhhhh60555b77755b5555277g5ghhh9h0/.........................099h6hhhh9c555b77055b5555bffb589hh90f/...................ffffff99969hch6f25555525555bbbb8e555e96hcf7/................f98555b8c09999hhh602555555e11377fd71a555g9hc0./...............7c55555b8209999hhhh025555551111f777d11ae5g6hc0./..............785555555b209906h6hh0g85555a1a111d74111a5b09hh0./..7..........7255555555580900666hh608b5551141111f1114a55f69h0./.7f.........7cc55555555589f00996hh60g8b55a10d1137d1f1e50669h0./.097........0cb555555555b20h0996hhh609288b1130041331abg0hh06f./76h99......f8c5555555555b82cf996h6h690f988e111111111cf99hh09../796hh9.....0b0b555555555bb22099966hh699fff25111111a00096hh77../7966h6.....c20b555555555bb82c799696hh99999fgb5aaae009966h67.../.06666....f800b5555555bbbbb82c099996h66999900ggggf09966660..../.0069f...78870b5555555cbbbbb229090096666969999999999hh9667..../..0f02777ccf.0b5555555hbbbbb8220f0f9996696h99999999hhh767...../....76222c7..0b55555556b55bbb222gf9f999699hh99996h6hh0ff....../.....7777....0b555555bcee55bb8222g2gf990996h6696696h0........./.............0b5b555b0255eae822c2222hf09f99hh666609ff........./............f2bb555b2ff0bbbb5b5c88822c90ff996666077.........../............02bbbbb2ffc079gbbb50855b822066f9969070............/............6bbbbbg7.fccc900gggf85555889hh7090702g............/............6bbbb97..fc22c9....7c555555097.7f72889............/............gbb5bf...f2222f.....0555555f...7222bbf............/............gbbbb7....c222h7....055555bf...7225b50............/............6bbbb9....h2228cf...0555555f...728bb5g7.........../............6beaa5bf..f22ccc27..0555b55g...728beeee0........../............g5ecaa20...9ccgh6...08beeaaad..728eecag5........../............f8bgeec0...7fffff....25edaage7..08e5geg8........../.............f0f000..............f8edee987...0990g0f........../..................................fff777f.....................' },
+lioness: { p: '62412a f8e7c1 d0934b 21130e c5a97b 977b59 aa6b36 e9bc77 331f16 bd8243 85613f f4d59e d9a45e a58b68 80502e e8ae5f 966f46 492c1d', r: '........................................eggh...............h550./.......................................a7f7fa8..8hhhhh88..a7c2fh/......................................8f966ff280cf7777fc0hc7e62a/......................................0f6666ffcffffff2f777hg662g/......................................0f96e09ffffffffccfff7a662g/......................................0f6600ffffffffffcfffffh6cg/......................................hf96ecffffffffffffffffce7h/......................................8ec69ffffffccffffffffcf50./.......................................392cffffffccffffffffcf78./........................................30ffffffff7fffffffffff8./........................................82ffffffc3gffffffff30f8./.......................................0h2ffffff848cffffff0d078./....................8hhhhh...........3h702ffffff833cffffff08870./..................88c777779hh8.....h87ff02ffffff033cfcffff08h7f3/................30fffffffff77fccc7c6ffff09fffffffeaffcffff7ecf78/...............89ffffffffffffffffffcffff902ffffffffffcf7f77g9f78/..............89ffffffffffffffffffffffff202fffffffffb78hhh88dc78/.............h29ffffffffffffffffffffffffce92fffffffbbbahe6e51a98/.............99cffffffffffffffffffffffffc2092fffff7bbbbbhhdb1hh./............8f0ffffffffffffffffffffffffff29h922fffb0bbbb44bbbh../...........3fcgffffffffffffffffffffffffffc29062222badbbb80bbh3../...........8ch9fffffffffffffffffffffffffff22960heecb500ab408..../...........e232ffffffffffffffffffffffffffffc222226hdbbbbbbb8..../...........9232ffffffffcffffffffffffffffffff222cccc847bbbba...../..........32239ffffffffccffffffffffffffffffff2c7cccc088888....../.8........e2g89ffffffff29cffffffffffffffffffff77cccc63........../80h.......62889ffffffffa2cfffffffff2fffffffffbbb77c963........../hee8.....8290.9ffffffffac7bffffffff29ffffffffbbbb77693........../hee8....3920.39fffffff2ac77bbb7fffc69fffffffc7bbbbg993........../heeh...89968.82fffffffe00g77bbbb77f02fffffff0bbbb26993........../80eee8h926h..8cffffff9806080cccccc702ffffffchb77ae999g........../.8e9cc2268...9ffffff98.h6660h052cc702ffffff99cdhe99992h........./..8666eh8...e2fffff63..h666666383888effffff9h88a99992fch......../...........89fffffa....h999998......hcfffff98..86992fffg......../...........32ffffe.....h9999a........gfffff98...8e92fff9......../...........32fff2......09999e........0cffff98.....09ffff8......./...........32fff2......899999........hcffffc3.....32ffff8......./...........82fff2.......h99998h......89fffff8.....hf7fff8......./...........32fffch......86992ccdh.....ecffffg.....0bbfff8......./...........327bbbbd3.....h92ca799.....8cfffff8....0bb4b7h......./............6bbabb73......092g9ga.....39ff7777d...87dbb5......../............84b07b43.......333338.....8gcb44bdb8...87b08......../.............338888....................hcbbdbdb8....33........../........................................hgga5ah................./..........................................3333..................' },
+cheetah: { p: '392419 f7e1b3 c98e49 7c6244 d5b78b ebb05a 634328 ae9571 f1d391 966738 513421 d3a365 251610 e7a64f b07a40 7a5330 937756 ebbd71', r: '.......................................aa0...............a00../......................................a88ec....cccccc...c6886./.....................................c8be8h0006b9hhe26cca87e1c/.....................................c8efg8e95ee5d629ddff7928c/.....................................c8e9ffhdd5dadddfdfd2ce21c/.....................................c459655dddddde52dddddab4./......................................gh9d55dddd9e2ddd99dd9d0./......................................0be2ddddhhd2dd9dd2hhdc../.......................................02dddd888hddddddh11he../.......................................0ddddd0ccchdddd53c00e../.......................................09ddd5gc7c3dddd50ec89../.......................................0dd99h8cccchddd500c8dc./.....................00cc000.........c00d5dd584f3chd55da2bh5a./...................cadde92220c......c6ea2a2595888c5ddd5b65d6a./.................cad5556a5hf2h9ffa0fdee0e25h5ddhc480aacg32d50./................c09d6ad5559ae522dfadaa22ae5fhdd30817ccc410ba../...............ca9dd6f5be55552aaddddfedde0bhh81g01114041164.../..............c222addddaah5aed5ddaddd5f9d20gb411g711404133c.../..............c292ad66d29556eddd26dab5bbd999cgb4116611770...../..............bdeddda6dd5d5ddda6ddbab525dd2922bb9481114a....../.............cd59efddd5ad6addde5555555a2e2df2244bac0ccc......./.............26b9f65bdeadddd2f556655bd5df6dddh44443.........../.c0.........0dd09552a2dddedd2a55225daddd5552h114hba.........../.000........062.99ed955dd6eedd555dfddd66d555b411hb6.........../c000.......ae9c.9f5b55ad29hh5e5e95522d9fda5d81111d6.........../c007......6dde..05da55ddfbhh84555d2e2eddd25911114ac.........../ca880...00566c..add5265d000gh8111bh6da592dd311849ec.........../.fh60f0f295f0...edadd2509eefa7bbbbb6d5569da4144f26............/.c3a9hae5e26...c2d2ee56cee9e9063bbb352555eg44gf22c............/..00bd09e00....2ded99a.cee6ef0..cccc26b55000c2226c............/....ccccc.....65d9d9c..ceee90.......9d56d0..02f2ec............/..............2f55f....0ef2c........a55e50..02e2ec............/..............bd55c....0222a........a59550...e2eec............/..............6d2dc.....e229.........55250...aeddc............/..............a5550.....02223c.......e52d0...a2550............/..............055590.....e222b6......95550...0dddd0.........../..............chhh1b0....02292f0.....c555b6..025d8bf........../...............41g1gg.....ccccc......c5h288f..6553be........../...............c0000a.................g838g7..0000c.........../......................................ccccc0..................' },
+meerkat: { p: '533725 efd4a7 c2884e 7e6348 130d0a d8b788 52483f 704c2f a76f41 ae8c64 cf985a eaca97 36241b cfa470 8f7051 855835 241813 6d533c', r: '...................gc00........./................c08aaa22ag....../..............4f2aaaaaaaaa2c..../.............g82a5bb5aaaadbbg.../............022ab155b1da51555g../..........g7f2abb377f11515007hc./..........0cc8a17746071119c6c9cc/..........0gg7d9f74647111egcc9gc/..........0cg91b7744471111g405c./..........c00511d700751bcc3fe19./...........c0111115d1115gc61115g/............gd5111111db1d65b11h./.............7a5111119663h3bbe../..............c2dbbbbbbb1bb50.../...............cf2ddddddddcg..../...............c82adddd55c....../...............022ad1b555h....../...............02ad11111bbc...../..............g2addbb11b1b9...../..............72add7bb1b15df..../.............cf8aaa7b1111528g.../.............c88aaae511115720.../.............c8f2aaaf51119820.../.............8220aaaa7bbbh220.../............c8aaffaaaa0b572ac.../............cf8a280aaah5df2ag.../............788aaa80aa35d7274.../............8aaaaa5fccc5dc04..../...........gf8aaa75dcgc11hg4..../...........cff2aaaebba111bff4.../...........02aaaadd91111118ag.../...........02aaaad5011111baag.../...........02aaaaaa0511119aa4.../.........g708aaaaaa0d11ba8224.../.......cc88088aaaa2cdddde880..../gcccg7faa88f78822283dd87880...../c0000a2288fc.0888fccgg088700..../..gc00000gg..cf888fc..c08888cc../..............c087a7....gggccg../................4ggc............' },
+ostrich: { p: '292021 f4e4cd c6755a 544a49 dba38b a28976 51322b eb966b f8c6b3 99563f 41393c d4876c e8d7bd baa58f ae6b55 7d6458 d9b9a1 704538', r: '.................................000........./...............................a5gddd5a0...../..............................f8888888gd0..../.............................a888888888850.../.............................588ff88888ga0.../.............................58a0gf8888350.../............................048a00f846e000.../............................0g8800g8h7e7f00../............................0g8885e277b7777h./............................0b888hhhh999eee90/.............................h488499999h666../..............................e4444bh6......./..............................0b44446......../...............................eg4440......../...............................6g8846......../...............................048886......../................................e8886......../................................f8884......../...0000.........................048880......./..a11115353.....................0b888g......./..0f1111d1c0.......000000........f8884......./...065111513....000a33333a00.....048883....../.3111ddc11fd0.0033a3aaaaa333a0...04888f....../0c111115dgaa00aaaaaaaaaaaaa33a0..04888f....../0d4dggggaaaaaaaaaaaaaaaa33aaaaa00h4888f....../.aafgg5a3000aaaa0aaaa333aaaaa03cchg888f....../..fcc1gaa00aaaa03aaaaaaa33aaa0fgcd488450...../.accggg50000a00aaaaaaaaaaaaaaa0g11g84b1f...../.a44gffa00000f30aaaaaaaaaaaaaa0g1cc1111f...../..a30df00000dc00aaaaaaaaaaaaaaa33d1cc150...../....0dd0000f11dd0aaaaaaaaaa0aaaa05c5dda....../.....00.000gcgcc0aaaaaaaaa00aaaa0000000....../........000gfg1100000aaaa00aaaaaaaaaa00....../........0000fcccgcgaaaaa00aaaaaaaaaa00......./..........00355fgcc0000000aaaaaaa0a000......./..........00000055300000000a0a0aa0000......../...........0000000000000000000000000........./.............0aa00e6996000000000000........../..............00h2eee2a000000000............./................hb447h00000660.............../................6b77e...69ee0................/................6bbe0...hee0................./...............09b70...0ee6................../...............07770...0226................../...............0b720...0226................../................hb0.....62h................../................946.....02e................../................fb6......970................./................fb6......679................./................9b6......0270................/................f4h.......e76................/................hbb0......e4bh000............/................6b4f00....ebbe6eb6.........../................ebbb9e90..09222h9b0........../...............0bbh2b9eh....0000............./................00.6h20......................' },
+wildebeest: { p: '2b201d c4ab8b 84644e 4f3c35 ad9176 161110 72503c 52362a 917b66 b99e80 664838 a18364 40302a 5d4032 201815 795944 8d6f59 372823', r: '...................................eb0...................3g0..../..................................h9c.....................f4e.../.................................393.......................f1h../................................098........................e41e./...............................0b93.........................h4g./...............................h49e.......eee.......005.....099e/...............................hb90.....e69118eh0.ef4913....099e/...............................h89g000ea199911900hh008918c0c9445/.............................5.52899889111949190chcche8911999bfe/.............................ehec22b9998b4949bg0cc0c33h494b4480./...........................0000c0h22ggggggg88g5hcch3ccea22f2de../...........................ecccch05000005ehaae7cch33ch60..55..../.........................hcc3h0ehc5e55550ehd77aa33cca7a3.ecaa7c0/........................5ecch5h6chhc77da777aaaaaaadhaaadhd7e0077/.......................5hche03d2caa6dd5ddaaaaccaaaa6aaacc55c7dce/......................50he5f6322f0a6aa777aaaaaa7aaaaaa33307ddc../.............e000000e5e50cdf3a2ff6hd6ff550aaa00dc3aaadcc0eee5.../...........efgggggggfff3f3ff36fd666fc00hc7aa658h33c773c53e....../.........5a2222g2gg2f2aff3fa3ffd66d6a777c7a66e5h333hccc50h....../........ef22222gg22a2fafa3faafa36a36d77d7da6f0533c3h3cche......./.......0g222222ggfd22af2aafa6fd3fa7fd7ad7haf666a3ccccccc0......./......ea2f222222f6a26a22df2a6fd3fd3fd7fd7haff6667ccccccc0......./.....062fff2222ffaffadfdd226ffd3fd7fa7f670a666667ccccccc0......./....5h0fffff22fffaff3ffd6fffffadfa3ff3f67dhdf6667hcccccc0......./....5acffffff2fff6fa3ffdffafffadfa3af3f677e7a66670hccccc0......./....cd7ffffffffffffadfadffdfffadff36fd36c77eaaddhh0hhhhc0......./....707ffffffffafffaafadf6dffff36fddff367cd70ddd0c33hhhcae....../...5757afffffffdfffaafadf63ffffd6fad6f366c7775dcha3aa33aa0....../....d57aaffffff7f6ffaf6df63f6fffdffddfaa67hdddaec3ehd33300....../...5d5cdaffffff7af6f666dff7aafffa6f6dffddacaffbeh3ce33303e....../...535e7d6ffffahd666666d6f7ddffffdffa66a7ad6f2be0ccccccc0......./...e35.dd66fff6hdda66666663d76ff666f666a7ddfffg2500000eee......./..ehc5.7d6a6666h77da66666aa706ff66666a667aadffg22ecccc0........./..eche.ed66666a577777d7dd777edff66666d677da0ee2fbb3d5.........../.5hh0e.ed6666a7e5h7777777777ed666666e7777cde..7cb2a3............/.ehh0e.ed666aa5e7he777777777h0a66f6c0777h0he...hb0............../.hh0ee.ed666ah.e7770eh77700005a66660c77ee0h.....6.............../ehhh0..ea6a6h..07777055ee.....ha666ee5e0cce...................../ehhh0.5haaac...h7777e.........ha6a7...e7cce...................../5eche.ed6a7e..07777e..........edaa7...5c7c....................../.ec05.ed66e...07770............a66d...57d7....................../.eh5..ed6c....5777e............a66d...5777....................../.50...566c.....e770............d66d...ed7c....................../.5....566h......h775...........hddh...0dde....................../......566h......5775...........5dd0....dd5....................../......56fh.......c7c...........5660....dd5....................../......566h.......07de..........5660....dde....................../......e66a5......0dd7e.........ef6e...5ddh....................../......5a6a5.......700e5........766e...5ddde...................../.......5e00e......ehcch........d66d....e00h...................../.......e33c0.......5555........0eee5...e330h..................../........e0ee....................c303e...5555..................../................................55eee...........................' },
+gazelle: { p: '33241c faebd0 d88f47 775c48 bea78b ddac73 947f69 e2cfb2 493328 8b5830 c09265 a67448 211714 5d4434 e6c08d f4e1c3 c67e3a e09f58', r: '........................c0........00........../........................00........80........../........................00........00........../........................dd........8d........../........................cd0.......080........./........................cdd0.......830......../.........................cd33......cd3c......./..........................08b30.....03d......./.....................c.....0d80c....000c....cc/....................c600....083d0...cd30..c8fc/....................c77700...ccd0...c8dc..85fc/....................c7337a8..c8d3c..cd3c.ded7c/.....................64d04a0..c0d8..c8dc85d34./.....................d738ced..cd3dd9c0d8b636d./......................4680dh0cc0889g99d8b8340./......................8768ca20222g2222gg0d30../........................674d522ee2g222gg50..../.........................c3475e1115ggggge4..../...........................0b5f11115ggggf7..../...........................0ghf000ffgggg48..../...........................0ghfcc4d1eggg4c..../...........................0ghf3cccffgggec..../...........................0ghef6c0d15gg28..../...........................c9h2h113841hgg5c.../...........................cgb222229d772g26.../...........................cg9ghhhh2b713d33c../...........................cgg992hhh2117dc4c../.........cccccc0...........822gbb8957441164.../.......0dg2222hg9000......09222a446c0643368.../......dgg2222222222b98888c8g2225e440..0000..../....0d2g222222222222ggggg9g2222efe40........../...c0522222222222222gggggg22222e11e8........../...3d52222222222222222222222222e11f8........../..064h2222222222222222222222222ef110........../..864h22222bdg22222222222222222fff70........../..86ah222229888922222222222222hfff4.........../..0c32222229888889922222222222ffff6.........../.08c8h2222276d8888888b2222222effffc.........../.08cdh2222276f43888888222222111ff6............/c00..92222hf6711f466d82222221111e8............/.....92222ef3e77111118e2225a11fe3............./.....9222513cc44e7ff70e222e3ee4d0............./.....9222f60bbd8344448b22h366dda0............./....022274.8aaabc....86225c.0aa3............../...cb2h76..baaa0......6e2hc.caa8............../...dg2e6..8aaa8.......cfhhc.caa8............../...d25a...daa8........cfhhc.cab8............../...8hec...0aa0........cfhhc.05b8............../...0hec....3a8........cfhhc.05a8............../....bec....daa.........6hd...550............../....bec....c5a0........350..c550............../....9ec.....8a6........350..ca50............../....9e0.....caa0.......350..ca50............../....9ea......bad.......950...a58............../....d7ec.....000c......3e9...830............../.....800......800......8d80..000c............./.....088c..............c880...000............./........................ccc...................' },
+warthog: { p: '1d1513 fcf4d1 c26d53 b1afae 553a2c 887e6c cda97e e6d3a9 8b6046 382720 a97b5a ce765d 6e4935 9c7051 ddc393 f8e6bd ae604a 7b533c', r: '...............................0900.09..........0......./.....................9440.9.....9h990d0.......4889....../.....................0ddda80099994h894c000..0dd9h9....../.....................08c49da9944c44cc9h990.0dh4hh9....../...0.................08hc49da94c44c4c44ch0.ha9ch89....../..00.................08dccc4aa944944444h400dh4h889....../0040.................0hdhcc9aa9chhh99c4c9dh094hdh......./04490.................0d8hc48dddaaaa84449ddd9hh80......./94440.................0hahc49dddaaddddc9cddaa4h9......../94490...............9449cdddddd8cchddddcddd8c89........./9440.................044900cdddcdd8dddddddd8aa8........./0c0.................9449044ddddddddddddddddd8hd0......../99................944499cc9ddddd904ddddddddd05c0......../49.................0440cchhdddda030ddddddddd0940......../90.......0000090094499cc88h8ddda000ddddddddd904h0......./9c0....9c8ddd09999999cc88h9ddddd909ddddddddd89c889....../.4c0.0cadd88h8c44ccc8h889cdaaadddddddddddddddh88da4..0../.04h04ddd88da8h8hc8dh8d80dddaaaadddddddddddaaac8880..c9./..004ddaddaa8hddh8dh8ddh4hdddddddd45cddddddaaaahc9...4f0/...9ddddddddhdd88ddhddddhc948dddda57cdddddad8888c4...4f9/...4dddddddd8ddhddd8dddddh4ch8ddd97ecddddd88aaada89..ff9/...8dddddddddddhddddddddd84cddddd0e7ccdddddd4aad8489eff9/..08dddddddddddddddddddddh4hddddd0ef648dddccbbbbb2497f69/..08ddddddddddddddddddddddhc8dddd9ef179dd4cbbbbb2bb4a64./..98dddddddddddddddddddddd84hhddd8c67e4dh8bg0h2249g2c9../..98dddddddddddddddddddddd8h9ch8dh4h6648cgbc0c2240g20.../..0hddddd8dddddddddddddddddhc94chhc94c94cgbhc2222g29..../..0cdddddhcdddddddddddddddddhh99cccccch9092bbb222299..../..0c8dddd89hdddddddddddddddd8hhh4409cchcc404449900....../...9hddddd9c8dddddddh4ddddddddhccccc44094hh8ccc9......../...9c8ddddd4hh888d88h4dddddddd88ccccccc00094490........./...0c8dddd84hhhhccccc4ddddddddh8chcccc00................/...0chdddd90hhhcccccc98ddddd84hchhcc9040................/...0cddddc0.04cccccccchdddddhchhcc904c4................./..04h8ddh0..09999ccccc0dddddh99900cccc9................./..0c888c0...04449000000hdddd9....9ccch0................./..0c8880....04440......4dddd9....9ccc40................./...08dd0.....9440......98ddd9....0ccc0................../...0ddd0.....9444.......cdhh0....0chh0................../...08dd0.....04449......988h0....0c8h0................../...0hhh0.....09999......988d0....0chh0................../...00999......09999.....0h8d0....004990................./....09090......0000.....00999.....09900................./.....0000...............004940.....0000................./.........................04900..........................' },
+eagle: { p: '31221d f4e4cd e3982c b0977d 6d4a37 f6c664 e6d0b2 5e3e2e a96b24 917560 c4a785 442f28 ffeba3 f6b140 895e3b 1d1413 d7be9e c98027', r: '.....................00bb00......../...................031111113b....../..................fg1111111119...../..................9111111111610..../.................011164b4ggg377..../.................f11113f7f4a4d590../.................46116g7f7aa8ee5cb./.................4611163eaa42ddd55f/.................4611116a782ddddddf/.................bg11111300000be2df/..................9611111ab88870fdf/..................bg116gaaa9ff...a./................f00a111gaaaf.....0./...............03a9a6111gaaf......./.............ffb66gg61116ga4......./...........fb44b3agg11616gga0....../..........074b0744b6111161g6b....../.........b4474eeeeeb61111161600..../........044ee44444e7g61g1111a00..../.......f444e44e444e7e66a1161404f.../.......7744444474447baa3163g0b4f.../......b7774444444e4bb00bgg73fb4f.../.....f77747444444440777ba9bb0b7f.../.....b7b74744444474f74470b740b4f.../....fbb77774b44b44b0444774440bb..../....bb77777777777707447447470bf..../...fb77b777777747b0747474b4bbb...../...f07b44b477777bfb4474b744fbf...../...0fbb47747077bfbb4444747000....../..fbfbbbb77f74bf0b7774444b00......./..00bbfbb0fbfff0bbb74774b00f......./.f00bbbbb0bbbfbbbbbbbb7bf0f......../.ffbb0bb00bbfbb77bbbbbb0f........../.fbb0bb00b00bb7770b00fb0.........../.0b0bb0fbffb77774fbffbbf.........../fbbbbfff04fb77770f0bbbbf.........../f000044994fb77770.0bbb0............/..f999994940b770f.f0fbf............/.f999499997.bb7f...f77............./.799499494..ffb.....480............/f99793499f...0hf...082e000f......../fbf930bb...0f727ffe47224e240......./..........f0hh282hh0.07h7fff......./..........fbffehbe9f...04f........./...............78..f.............../................7..................' },
+hippo: { p: '241a1c cca89f 8d4d4a 533f43 8b7274 775f61 140f11 9d7978 b38f8b 33262a 806b6d 6f4240 604a4f 6b5357 a16967 9c8383 b47e7c 423135', r: '.....................................660................00........./....................................64g46..............9gg0......../.................099999990666.......3eb540.0haa555596.6d2e0......../.............00cdfffffffffff39066...3e2h80h5a44744a7a36d2g0......../...........63a44aaaaaaaaaa4ffff443hchg2hf44aaaaaaaaaa4fhch........./..........0aaaaaaaaaaaaaaaaaaa5a3d4ahhge7444aaaaaaaaa4ff9........../........034aaaaaaaaaaaaaaa44daa3dfaddc094a4accaaaaaaaaa5dh........./.......0caa4aaaaaaaaaaaaaaaaaacafacdaah5aaafgg4aaaaaaaa5f84......../.......3aaaaaaaaaaaaaaaaaaaaa554aacaaccaaa4gggg4aaaaaaaag7g0......./......haaaaaaaaaaaaa74aaaaaaadaaac5a5c4aaagghhgg5aaaaaa47930......./.....04aaaaaaaaaaaaaaaaaaaaa5aaa5caadaaaaa7e050gaaaaaaa47660......./....03aaaaaaaaaaaaaaaaaaaaaaaaaadaaaaaaaaa7g669gaaaaaaaa409h......./....0aaaaaaaaaaaaaaaaaaaaaaaaaaadaaa55aaaa4g9684aaaaaaaaa4gc0....../...0haaaaaaaaaaaaaaaaaaaaaaaaaaadaaacaa44447gggaaaaaaaaaaa47506..../...93aaaaaaaaaaaaaaaaaaaaaaaaaaa5aaaca477444aaaaaaaaaaaaaaaaff3h.../..095aaaaaaaaaaaaaaaaaaaaaaaaaaaaaad477777444aaaaad3dd5aaaa4d81c0../..0hdaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah777777744aaaaacfaf45aa4a85h8d9./..3hdaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah477777774aaaaa540644aaa44934ad./.939daaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9477777777caaaaaa53ca44444544a46/0hh0daaaa5aaaaaaaaaaaaaaaaaaaaaaaaa9a777777755444aaaaaaa444444aaaa3/0h90caaaacaaaaaaaaaaaaaaaaaaaaaaaaa3d4777777d5444aadaaa444d4aaaaa43/....cdaaac5aaaaaaaaaaaaaaaaaaaaa5da5da477777c5444daaaa4444daaaaa4d3/....ccaaacd5aaaaaaaaaaaaaaaaaaaaad559d547774cd44d445aa4444da44aa44h/....ccaaa5ddaaaaaaaaaaaaaaaaaaaaaddad955a74559a444444444445aaaaaa40/....hddaaa0dda5aaaaaaaaaadaaaaaaaadd5d0555d5chh54444444a5ccdd5aa50./....9dd5aaccdd55aaaaaaaadaa5aaaaaaadddch3ddd9d30c5aa4ac99333h9hh6../.....ddda559dddddd5aa55ddd5aaaaaaaaaccdc3h9h90ddh0hhh9hdddddddd0.../.....hcd55achddddddcdcdddhc4adh999caaccccc3c3903d5555555555cc00..../.....0cdd5ad39ddddcdcddddhcd33ddddch5cccccccc3906h333cch0000......./.....hcdddddd303ccdddddddch3c5aaaaad9hccccc3993h0................../.....hdddddddh.00cddddddddh0caaaaaa56cccch09cc3h0................../.....hdaacc3h....900dcddddd6caaaaaaa666693ccccch.................../.....hdaaa559....9c3990066663aaaaaa5....hcccccd9.................../.....0daaa5dh....0ccc33h....9aaa555d....9cccc550.................../.....0caaaaa3....0c333hh9...haaa555d....9ccc5559.................../.....0c55aaca6....h33h5dh0..haaaaaad....9ccdd55d9................../......9da3773f6....606000...haaaaaaa0...9c33d3h3c................../.......0305599..............h555ac5cc0...hca9eehc................../............................0377387df0....666666.................../.............................0h395596..............................' },
+croc: { p: '2a2217 d2cbbf 8c7d43 cebd70 655933 7a7363 a79963 b5a157 433924 c2bda6 75683a 1d1711 c6b368 52492b 372e1e 827540 5f574c a58f4b', r: '..........00..0...................................................../.......000d4084e8ee................................................./....00b4e0444aaffffdde............................................../....40eea44aaaafad8bb.............................................../...ed0fa4faaa000bbb................................................./..0adaa4a4400......................................................./.04aaa0a4d0........................................................./bef84f0480.................................bbb....bbb.............../eff8dff00.........0..ed0.ead..0e.........b4777abbbf76e............../8ff484fad.00..0..e4db8880ee8008fe.e...00b8ha4f72a2ffa60............./8fff8adafd84.84eee8dhh4dfh2aff88ebd4.8aa82ad80fh4a228a0............./84ffa840dda408ddfa44dad4df84d22df288daa8a4f88be2haa22ddb............/84a4fa48dh8fhda22afffff2f2a4a4e444eaad8ffff8bb8222faaf224e......b.../844ff2affd4daddaba8aed4ha822fff4dafadaff222h4d2222fff4f2fh2ee0bd72../efdaa4fff2f22ddaddd4daaad24adeaffff4d2f2222f22222fffffff2faff22224a./b8a44222aa42ffffffffaaaf4d42e444f4f4ff2daad22222fff2f2222faa40422af8/.eh44422f22fffffffffffffff22fffffff4ffh33378f22ffff222222ffffff22228/..d7f4a4f2affffeaffa42ffaf2222fffafaaa33333c8ffff2d8f2fffffff2f2ff28/...f2ha4444ffff2d42f22f2fffa4ffffaffd23333333d8ee88104ffa4ef22f4dd40/....4hhff84afffhh0222aa2faafffffffff4a73333333c963c5cag50f1e88ef660./.....02fhe4aaf222daa2fffffff4d4fff22f4h73333333333333c24cca346c3ce../.......0ad8aff2h7d4a4affffa8dff2fa2fafdh733333333333ccccccccccc6e.../.........0d4ff2h2dhafa444484ff2fh24aaaa4ahh7777777h2d88888888eeb..../........be44afff20h2774haadfaf2fhfdaffhhhf44aaa444db................/........0444aaaf08h277hhhbfa2afffadhhh22hhhhhhe00.................../........0444d8e0..04ahha2bff2228d8hahhhhh22d0b8dde................../........044ffaaae...bb0000aa2222dd2244fa4ebb8dddddee................/.........0a2d2f820.......0da22f2fb..........08dddd44e.............../..........0aa024bb........edafafadb..........0edbedb0.............../...........bb.bb...........0e4f22ff80.........0e.0bb................/.............................0aaf28f0.............................../.............................0f8efd.b.............................../.............................b00.0b.................................' },
+flamingo: { p: '7e6567 f9e2d9 221316 fb8a8f 55252b e05964 bd9292 fbbeba 9b464e 5a4346 b8666a 391e23 f47179 7e373e df878b decec1 fda0a0 be4955', r: '.........................bd880......./........................agggg7eb...../.......................8333333g6b..../......................d3333g1g3g8..../......................a3333706c36..../.....................233333726af19.../.....................233ccc37667710../.....................23355ccc8797719./.....................b33c2455dggag1f./.....................2c3c2..2293g9092/......................accb.....4g0b92/......................dc3h......8bb92/......................b53cb.....2bb92/.......................4cch......bbb./.............00bbb......833d.....bb2./..........066777gga9b...bc33b....22../.........07177777gg77b...d33a......../.......067777777777gg74..4egg4......./......2agg77777777gg3ge...agga......./......a73gg77777ggggggg8..h3gg2....../.....dgcggg7777gggggggggb.a3gg2....../....43c3gggg7ggggggg33g38433g32....../...4cchg33gg37gggggg53333ggg332....../..25c83gc7gcggc3g3cc5c3gggg335......./..555d3c5ccc3353cc58cccgggggcd......./.45555dd8c8c58cc5d8cccc3gg3c5b......./255h5555h88dd8ddh5ccccccccchb......../45d5hb224h555555ccc555555hdb........./d45h2.....d555555c555bbb2............/..db.......4h5555554................./............bd4b8hdb................./...........b52..24b................../...........ad...28.................../..........48....28.................../.........2ed....b8.................../..........4c5b4228.................../............4daa89.................../...............bdaeaa................/................bd4dea.............../................bd..hcb............../................bd..858............../................bd..848............../................bd..4bd............../................bd.................../................bd.................../................b8b.b................/................be3338b............../.................b8abb.............../...................b.................' },
+};
+// ───────── 동물 캐릭터: SHEET(사용자가 준 그림에서 뽑은 도트)의 비율을 고치고 움직이게 한다 ─────────
+// spec 좌표는 원래 그림의 점 좌표(오른쪽을 봄).
+//  h 화면에서의 키(점) · sx 몸 길이 · leg [배 높이, 다리 늘리기] · head [가운데 x,y, 반지름 x,y, 줄이기]
+//  legs [x0, x1, 시작 y, 걸음 순서, 앞쪽인지] · neck [축 x,y, 머리 x,y, r0, r1, 각도 폭] · eyes [x,y,w,h] · tail [끝 x, y0, y1]
+const CH = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ', INK32 = rgb32(INK);
+const lum32 = c => (c & 255) * .3 + (c >> 8 & 255) * .6 + (c >> 16 & 255) * .1;
+const plane = (w, h) => ({ w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)), d: new Uint32Array(Math.max(1, Math.round(w)) * Math.max(1, Math.round(h))) });
+const at = (P, x, y) => x < 0 || y < 0 || x >= P.w || y >= P.h ? 0 : P.d[y * P.w + x];
+function native(name, map) {
+  const s = SHEET[name], pal = s.p.split(' ').map(c => rgb32(map ? map('#' + c) : '#' + c)), R = s.r.split('/'), P = plane(R[0].length, R.length);
+  R.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') P.d[y * P.w + x] = pal[CH.indexOf(r[x])]; }); return P;
+}
+const like32 = (a, b) => a === b || (a && b && Math.abs((a & 255) - (b & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a >> 16 & 255) - (b >> 16 & 255)) < 36);
+function grow2(A) {   // 도트 전용 2배 확대: 모서리를 매끈하게 잇는다
+  const B = plane(A.w * 2, A.h * 2);
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) {
+    const E = at(A, x, y), b = at(A, x, y - 1), d = at(A, x - 1, y), f = at(A, x + 1, y), h = at(A, x, y + 1); if (!E && !b && !d && !f && !h) continue;
+    const i = y * 2 * B.w + x * 2, db = like32(d, b), bf = like32(b, f), dh = like32(d, h), hf = like32(h, f);
+    B.d[i] = db && !bf && !dh ? d : E; B.d[i + 1] = bf && !db && !hf ? f : E; B.d[i + B.w] = dh && !db && !hf ? d : E; B.d[i + B.w + 1] = hf && !dh && !bf ? f : E;
+  }
+  return B;
+}
+function thin32(A, n) {   // 바깥 검은 테두리를 벗긴다 (나중에 한 점 두께로 다시 두른다)
+  for (; n > 0; n--) { const g = A.d.slice(); for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = A.d[y * A.w + x]; if (c && lum32(c) < 62 && !(at(A, x - 1, y) && at(A, x + 1, y) && at(A, x, y - 1) && at(A, x, y + 1))) g[y * A.w + x] = 0; } A.d = g; }
+  return A;
+}
+function ink32(A) {
+  const g = A.d.slice(), w = A.w;
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!A.d[i] && ((x && A.d[i - 1]) || (x < w - 1 && A.d[i + 1]) || (y && A.d[i - w]) || (y < A.h - 1 && A.d[i + w]))) g[i] = INK32; }
+  A.d = g; return A;
+}
+function toCv(P) { const c = newCanvas(P.w, P.h), k = c.getContext('2d'), im = k.createImageData(P.w, P.h); new Uint32Array(im.data.buffer).set(P.d); k.putImageData(im, 0, 0); return c; }
+const R2 = 1.8;
+// 비율 고치기: 머리는 가운데로 오므리고, 다리와 몸길이는 늘린다. 이음매 없이 부드럽게 이어진다
+function body(name, k = 1, map = null) {
+  const s = SPEC[name], N = s.make ? s.make(native(s.from ?? name, map)) : native(s.from ?? name, map), G = thin32(grow2(grow2(N)), s.thin ?? 4), hd = s.head, sX = s.sx ?? 1, [by, lf] = s.leg ?? [N.h, 1];
+  const nh = by + (N.h - by) * lf, K = s.h * k / nh, PAD = Math.ceil(s.pad ?? s.h * k * .22);
+  const fwd = (x, y) => {
+    if (hd) { const dx = (x - hd[0]) / hd[2], dy = (y - hd[1]) / hd[3], r = Math.hypot(dx, dy); if (r > 0 && r < R2) { const q = (r < 1 ? r * hd[4] : hd[4] + (r - 1) * (R2 - hd[4]) / (R2 - 1)) / r; x = hd[0] + dx * q * hd[2]; y = hd[1] + dy * q * hd[3]; } }
+    return [PAD + x * sX * K, PAD + (y > by ? by + (y - by) * lf : y) * K];
+  };
+  const A = plane(N.w * sX * K + PAD * 2, nh * K + PAD + 3 + (s.fly ? PAD : 0)), cnt = new Map(); let bot = 0;
+  for (let Y = 0; Y < A.h; Y++) for (let X = 0; X < A.w; X++) {
+    cnt.clear(); let n = 0;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+      let x = (X + (i + .5) / 3 - PAD) / K / sX, y = (Y + (j + .5) / 3 - PAD) / K; if (y > by) y = by + (y - by) / lf;
+      if (hd) { const dx = (x - hd[0]) / hd[2], dy = (y - hd[1]) / hd[3], r = Math.hypot(dx, dy); if (r > 0 && r < R2) { const q = (r < hd[4] ? r / hd[4] : 1 + (r - hd[4]) * (R2 - 1) / (R2 - hd[4])) / r; x = hd[0] + dx * q * hd[2]; y = hd[1] + dy * q * hd[3]; } }
+      const c = at(G, Math.floor(x * 4), Math.floor(y * 4)); if (c) { n++; cnt.set(c, (cnt.get(c) ?? 0) + (lum32(c) < 50 ? 1.5 : 1)); }
+    }
+    if (n < 5) continue; let b = 0, m = 0; for (const [c, v] of cnt) if (v > m) { m = v; b = c; }
+    A.d[Y * A.w + X] = b; bot = Math.max(bot, Y);
+  }
+  const mp = (x, y) => fwd(x, y), box = (x0, y0, x1, y1) => { const a = mp(x0, y0), b = mp(x1, y1); return [Math.round(a[0]), Math.round(a[1]), Math.round(b[0]), Math.round(b[1])]; };
+  A.legs = (s.legs ?? []).map(([x0, x1, y0, ph, near]) => { const m = (y0 + N.h) / 2, a = mp(x0, m)[0], b = mp(x1, m)[0], x = Math.round(a), e = Math.round(b), y = Math.round(mp((x0 + x1) / 2, y0)[1]); let f = y; for (let Y = y; Y < A.h; Y++) for (let X = x; X < e; X++) if (at(A, X, Y)) f = Y; return { x0: x, x1: e, y, f, ph, near }; });
+  A.eyes = (s.eyes ?? []).map(([x, y, w, h]) => { const c = mp(x + w / 2, y + h / 2), q = K * (hd ? hd[4] : 1); return [Math.round(c[0] - w * q * sX / 2), Math.round(c[1] - h * q / 2), Math.max(1, Math.round(w * q * sX)), Math.max(1, Math.round(h * q))]; });
+  if (s.neck) { const [px, py, hx, hy, r0, r1, g] = s.neck, p = mp(px, py), h = mp(hx, hy); A.neck = { hx: h[0], hy: h[1], rh: 9 * K, x: p[0], y: p[1], a: Math.atan2(h[1] - p[1], h[0] - p[0]), r0: r0 * K, r1: r1 * K, g: g ?? 1.1 }; }
+  if (s.tail) A.tail = box(-2, s.tail[1], s.tail[0], s.tail[2]);
+  A.K = K; A.mp = mp; A.ax = Math.round(mp(s.cx ?? N.w * .45, by)[0]); A.ay = bot + 1; A.pad = PAD; A.s = s; A.fr = new Map(); A.len = A.legs.length ? A.legs[0].f - A.legs[0].y : 10;
+  A.x0 = A.ax - PAD; A.x1 = A.w - PAD - A.ax; A.top = A.ay - PAD; return A;
+}
+const bodies = {}; const getBody = (name, k = 1, map, tag = '') => bodies[name + k + tag] ?? (bodies[name + k + tag] = body(name, k, map));
+// 자세 한 장: 걸음(ph 0~7), 걸음 폭(amp), 고개(nod), 눈 감기, 꼬리(-1~1), 다리 접기(tuck), 입 벌리기(jaw)
+function pose(A, { ph = -1, amp = 1, nod = 0, blink = 0, tail = 0, tuck = 0, hide = 0, nolegs = 0 }) {
+  const w = A.w, h = A.h, O = plane(w, h), src = A.d.slice(), n = A.neck, a = ph / 8 * TAU;
+  if (blink) for (const [x, y, ew, eh] of A.eyes) { const c = at(A, x + (ew >> 1), y - 1) || at(A, x - 1, y); for (let j = 0; j < eh; j++) for (let i = 0; i < ew; i++) if (src[(y + j) * w + x + i]) src[(y + j) * w + x + i] = j === eh >> 1 ? INK32 : c; }
+  const isLeg = new Uint8Array(w * h); A.legs.forEach((L, i) => { for (let y = L.y; y <= L.f; y++) for (let x = L.x0; x < L.x1; x++) isLeg[y * w + x] = i + 1; });
+  const leg = (L, i) => {
+    const swing = ph < 0 ? 0 : Math.sin(a + L.ph) * amp, up = Math.max(tuck, ph < 0 ? 0 : Math.max(0, Math.cos(a + L.ph)) * .24 * amp), len = L.f - L.y, end = Math.round(len * (1 - up));
+    for (let v = 0; v <= end; v++) {
+      const sy = L.y + Math.round(v / Math.max(1, end) * len), q = v / Math.max(1, end), dx = Math.round(swing * len * .34 * q), y = L.y + v; let l = -1, r = -1;
+      for (let x = L.x0; x < L.x1; x++) { const c = src[sy * w + x], X = x + dx; if (!c || X < 0 || X >= w || isLeg[sy * w + x] !== i + 1) continue; O.d[y * w + X] = c; if (l < 0) l = X; r = X; }
+      if (l > 0 && q > .2 && (ph >= 0 || tuck)) { if (O.d[y * w + l - 1]) O.d[y * w + l - 1] = INK32; if (r < w - 1 && O.d[y * w + r + 1]) O.d[y * w + r + 1] = INK32; }
+    }
+  };
+  if (!nolegs) A.legs.forEach((L, i) => { if (!L.near) leg(L, i); });
+  if (n && !A.nk) {   // 목·머리로 볼 점을 한 번만 가려 둔다
+    const nk = A.nk = new Uint8Array(w * h); A.reach = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = x - n.x, dy = y - n.y; let g = Math.atan2(dy, dx) - n.a; g = Math.atan2(Math.sin(g), Math.cos(g)); if (Math.abs(g) < n.g && g < (A.s.gd ?? .8)) { nk[y * w + x] = 1; if (at(A, x, y)) A.reach = Math.max(A.reach, Math.hypot(dx, dy)); } }
+  }
+  const inNeck = (x, y) => x >= 0 && y >= 0 && x < w && y < h && A.nk[y * w + x];
+  const T = A.tail, hb = hide ? A.hide : null;
+  if (hb) { const s = Math.round(hide * hb[2]); for (let y = 0; y < hb[1]; y++) for (let x = hb[0]; x < w; x++) { const c = src[y * w + x]; if (c && x - s >= 0) O.d[(y + Math.round(hide * 2)) * w + x - s] = c; } }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let yy = y; if (tail && T && x < T[2] && y >= T[1] - 6 && y <= T[3] + 6) { yy = y - Math.round(tail * 3 * (T[2] - x) / Math.max(1, T[2] - T[0])); if (yy < 0 || yy >= h) continue; }
+    const j = yy * w + x, c = src[j]; if (!c || (isLeg[j] && !(nod && n && y < A.legs[isLeg[j] - 1].y))) continue;
+    if (hb && x >= hb[0] && y < hb[1]) continue; if (nod && n && inNeck(x, y) && Math.hypot(x - n.x, y - n.y) > n.r0) continue; O.d[i] = c;
+  }
+  if (!nolegs) A.legs.forEach((L, i) => { if (L.near) leg(L, i); });
+  if (nod && n) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = x - n.x, dy = y - n.y, r = Math.hypot(dx, dy); if (r < n.r0 || r > A.reach + 12) continue; const q = clamp((r - n.r0) / (n.r1 - n.r0), 0, 1), b = -nod * q * q * (3 - 2 * q); let fx = n.x + dx * Math.cos(b) - dy * Math.sin(b), fy = n.y + dx * Math.sin(b) + dy * Math.cos(b);
+    if (A.s.face && nod > 0) { const ux = fx - n.hx, uy = fy - n.hy, d = Math.hypot(ux, uy), k = clamp((2.4 - d / n.rh) / 1.4, 0, 1) * A.s.face * nod / A.s.nod; fx = n.hx + ux * Math.cos(k) - uy * Math.sin(k); fy = n.hy + ux * Math.sin(k) + uy * Math.cos(k); }   // 목은 숙여도 얼굴은 앞을 본다
+    const X = Math.round(fx), Y = Math.round(fy);
+    if (!inNeck(X, Y)) { if (A.s.maw && nod < 0 && r < A.s.maw * A.K) { let g = Math.atan2(dy, dx); if (g > nod && g < .12 && !O.d[y * w + x]) O.d[y * w + x] = MAW; } continue; }
+    const c = at(A, X, Y); if (c && !isLeg[Y * w + X]) O.d[y * w + x] = src[Y * w + X];
+  }
+  return ink32(O);
+}
+const MAW = rgb32('#b8324a');
+function turn(P, ang, ax, ay) {   // 그림 전체 돌리기
+  const O = plane(P.w, P.h), c = Math.cos(-ang), s = Math.sin(-ang); for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const dx = x - ax, dy = y - ay; O.d[y * P.w + x] = at(P, Math.round(ax + dx * c - dy * s), Math.round(ay + dx * s + dy * c)); } return O;
+}
+const frame = (A, key, fn) => { let f = A.fr.get(key); if (!f) { if (A.fr.size > 90) A.fr.clear(); A.fr.set(key, f = toCv(fn())); } return f; };
+// 화면에 그리기. cut: 물 밖으로 나온 점 수 (물에 잠긴 부분은 그리지 않는다)
+function put(o, A, img, x, y, dir, ax = A.ax, ay = A.ay, cut = 0) {
+  const m = ctx.getTransform(), X = Math.round(m.a * x + m.e), Y = Math.round(m.d * y + m.f), hh = cut ? Math.min(img.height, Math.max(0, cut)) : img.height;
+  if (hh > 0) { ctx.save(); ctx.setTransform(dir < 0 ? -1 : 1, 0, 0, 1, X, Y); ctx.drawImage(img, 0, 0, img.width, hh, -ax, -ay, img.width, hh); ctx.restore(); }
+  const pd = Math.max(0, 22 - A.top * .5) / S; o._box = [x - (dir < 0 ? A.x1 : A.x0) / S - pd * .6, y - (ay - A.pad) / S - pd * .6, x + (dir < 0 ? A.x0 : A.x1) / S + pd * .6, y + (cut ? 8 : Math.max(0, A.ay - ay) / S + 8)];
+}
+const inBox = (o, px, py) => !!o._box && px > o._box[0] && px < o._box[2] && py > o._box[1] && py < o._box[3];
+const step5 = v => Math.round(clamp(v, 0, 1) * 5);
+// 땅을 걷는 동물. walk: 걸은 거리(세계 단위) → 발이 미끄러지지 않게 다리 길이에 맞춘다
+function walker(o, A, { x, y, dir, dist = 0, mv = 0, run = 0, nod = 0, maxNod = A.s.nod ?? .4, blink = 0, tail = 0, tuck = 0, hide = 0 }) {
+  const go = mv > .35 && A.legs.length, amp = run ? 1.35 : 1, ph = go ? ((Math.floor(dist * S / (A.len * 1.36 * amp) * 8) % 8) + 8) % 8 : -1, nd = nod < 0 ? -step5(-nod) : step5(nod), tl = go || !A.tail ? 0 : Math.round(tail), hi = step5(hide), tk = tuck > .5 ? 1 : 0;
+  const img = frame(A, [ph, amp, nd, blink ? 1 : 0, tl, tk, hi].join(), () => pose(A, { ph, amp, nod: nd < 0 ? nd / 5 * (A.s.up ?? .25) : nd / 5 * maxNod, blink, tail: tl, tuck: tk ? .35 : hi / 5 * .7, hide: hi / 5 }));
+  put(o, A, img, x, y - (go && ph % 4 === 1 ? 1 / S : 0), dir);
+}
+// 날개: 어깨에서 위아래로 치는 깃털. cols 는 몸쪽 → 끝
+function wing(W0, H0, x, y, flap, len, chord, cols, dark) {
+  const A = art(W0, H0), tipY = y - len * flap, tx = x - len * .42, C = dark ? cols.map(c => mixC(c, '#14101c', .34)) : cols, up = flap > 0 ? 1 : -1, P = [[x + chord * .5, y], [x + chord * .3 - len * .1, y - len * flap * .55], [tx + chord * .1, tipY]];
+  for (let i = 0; i < 4; i++) { const u = i / 4; P.push([lerp(tx - chord * .34, x - chord * .75, u) - 1, lerp(tipY, y, u) + up * 2]); P.push([lerp(tx - chord * .1, x - chord * .55, u + .12), lerp(tipY, y, u + .16)]); }
+  P.push([x - chord * .5, y + 1]);
+  A.poly(P, (px, py) => { const u = clamp(Math.hypot((px - x) * .8, py - y) / len, 0, .999); return C[Math.floor(u * C.length)]; });
+  return A;
+}
+const overArt = (P, A) => { for (let i = 0; i < A.g.length && i < P.d.length; i++) if (A.g[i]) P.d[i] = rgb32(A.g[i]); return P; };
+// 나는 새: 몸을 눕히고 고개는 앞을 보게 한 뒤 날개 6장
+function flyer(A, f) {
+  return frame(A, 'fly' + f, () => {
+    const F = A.s.fly, c = A.mp(F.x, F.y), n = pose(A, { nod: -F.head, nolegs: 1 }), feet = A.mp(0, F.feet)[1]; for (let i = Math.round(feet) * A.w; i < n.d.length; i++) if (F.feet && i % A.w > A.mp(F.fx ?? 0, 0)[0]) n.d[i] = 0;
+    const B = turn(n, F.tilt, c[0], c[1]), fl = Math.sin(f / 6 * TAU), sh = [c[0] + F.sh * A.K, c[1] - 1], O = plane(A.w, A.h), L = F.len * A.K, Q = F.chord * A.K;
+    overArt(O, wing(A.w, A.h, sh[0] + 3, sh[1] - 1, fl * .8 + .12, L * .9, Q, F.cols, 1)); for (let i = 0; i < B.d.length; i++) if (B.d[i]) O.d[i] = B.d[i];
+    if (F.trail) { const a = art(A.w, A.h); for (const q of [0, 3]) a.line(c[0] - 6, c[1] + 4 + q, c[0] - 26, c[1] + 6 + q, F.trail); overArt(O, a); }
+    const W = overArt(plane(A.w, A.h), wing(A.w, A.h, sh[0], sh[1], fl * .9 + .1, L, Q, F.cols, 0)); ink32(W); for (let i = 0; i < W.d.length; i++) if (W.d[i]) O.d[i] = W.d[i];
+    return ink32(O);
+  });
+}
+function flyPut(o, A, x, y, dir, rate, t) { const c = A.mp(A.s.fly.x, A.s.fly.y), f = ((Math.floor(t * rate + (o.ph ?? 0)) % 6) + 6) % 6; put(o, A, flyer(A, f), x, y, dir, Math.round(c[0]), Math.round(c[1])); }
+const SPEC = {};
+// ───────── 초원 도트 배경과 그리기 ─────────
+Object.assign(STONE_C, { sand: ['#4c3830', '#745a48', '#9c8064', '#c0a480', '#e2caa2'], clay: ['#5c2c1c', '#8a4628', '#b0643a', '#cc8450', '#e4a874'] });
+const BARK = ['#3c2418', '#5c3a24', '#7c5434', '#9c7048', '#bc9060'], ACA = ['#28481c', '#3e6a24', '#5c8c30', '#82ac40', '#b0cc5c'], DRY = ['#6c7a28', '#8c962e', '#aeb23c', '#ccc654', '#e6dc7c'];
+waterCover = function (y0, w) { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(-w * 2, y0, w * 5, 200); ctx.restore(); };
+drawBackLayer = function () { };
+function paintSavanna() {
+  const w = cv.width, h = cv.height, A = art(w, h), n = night, dusk = Math.sin(clamp(n, 0, 1) * Math.PI), rnd = seedR(77), hz = sy(HZ), X = x => x * S, Y = y => (y - TOP) * S;
+  const top = mixc('#3f9fe0', '#0a1640', n), bot = mixc(mixc('#fdeec0', '#34508c', n), '#ff9658', dusk * .6); rowsky(A, hz + 6, top, bot, 12);
+  if (n > .25) for (let i = 0; i < 110; i++) { const x = rnd() * w, y = rnd() * hz * .85; A.put(x, y, rnd() > .5 ? '#ffffff' : '#a8bce8'); if (i % 14 === 0) { for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) A.put(x + a, y + b, '#8098d0'); } }
+  const disc = (cx, cy, r, f) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r + r * .5) A.put(cx + i, cy + j, f(i, j)); };
+  if (n < .8) { const cx = Math.round(w * .7), cy = Math.round(46 + dusk * 70 + n * 30); for (const [r, k] of [[34, .16], [27, .3], [21, .5]]) disc(cx, cy, r, (i, j) => mixC(A.get(cx + i, cy + j) ?? bot, '#fff0a8', k)); disc(cx, cy, 15, (i, j) => i + j < -8 ? '#fffbe0' : i + j > 10 ? '#ffd860' : '#ffeb94'); }
+  if (n > .4) { const cx = Math.round(w * .3), cy = 44; disc(cx, cy, 13, (i, j) => grain((i + 40) >> 2, (j + 40) >> 2) > .72 ? '#d8d0a8' : i + j > 9 ? '#e4dcb4' : '#fdf6d8'); }
+  // 산: 골짜기를 따라 빛과 그늘이 나뉜다. 가운데 큰 산은 눈 덮인 봉우리
+  const range = (cx, hw, hh, cols, snow, sd) => {
+    for (let x = Math.max(0, cx - hw | 0); x < Math.min(w, cx + hw); x++) {
+      const u = (x - cx) / hw, ph = Math.pow(1 - Math.min(1, Math.max(0, Math.abs(u) - .1) / .9), 1.55) * hh * (1 - .05 * grain(x >> 2, sd)) + (mott(x, sd * 9, 9) - .5) * 7 - (Math.abs(u) < .1 ? Math.cos(u * 15) * 4 : 0), y0 = hz + 4 - ph;
+      for (let y = Math.round(y0); y < hz + 6; y++) {
+        const d = y - y0, g = mott((x - cx) / (1 + d * .012) + 500, y * .12 + sd * 30, 8), v = .55 - u * .3 + (g - .5) * .9;
+        A.put(x, y, snow && d < 9 + mott(x, sd, 5) * 24 - Math.abs(u) * 40 ? (v > .55 ? '#ffffff' : v > .35 ? '#dce8f6' : '#b4c8e4') : ramp(cols, v));
+      }
+    }
+  };
+  const H1 = c => mixc(c, '#1c2c5c', n * .75);
+  range(w * .1, w * .2, 46, ['#8caac4', '#9cb8ce', '#acc6d6', '#bcd2dc'].map(H1), false, 3); range(w * .84, w * .24, 54, ['#86a4c2', '#96b2cc', '#a8c0d4', '#b8ced8'].map(H1), false, 5);
+  range(w * .4, w * .33, 92, ['#56749e', '#6886ae', '#7e9abe', '#98b2ce'].map(H1), true, 8);
+  // 먼 언덕과 아주 작은 나무들
+  for (let x = 0; x < w; x++) { const y0 = hz - 5 - mott(x, 4, 60) * 11; for (let y = Math.round(y0); y < hz + 8; y++) A.put(x, y, H1(ramp(['#7c9a4c', '#92aa54', '#a8b85c', '#bcc66a'], .95 - (y - y0) * .06 + (mott(x, y * 3, 6) - .5) * .5))); }
+  for (let i = 0; i < 26; i++) { const x = rnd() * w, y = hz - 3 + rnd() * 5, k = 3 + rnd() * 5; A.rect(x, y - k * .7, 1, k * .7, H1('#5c5634')); for (let j = 0; j < 3; j++) A.rect(x - k + j, y - k * .7 - j, k * 2 - j * 2, 1, H1(j ? '#7c9a44' : '#5a7a38')); }
+  // 땅: 멀리는 풀빛, 가까이는 금빛
+  const G = ['#a4742e', '#b98a38', '#cda046', '#dcb656', '#e8ca70'], GG = ['#8c9840', '#a2a848', '#b8b850', '#ccc65e', '#dcd270'];
+  for (let y = hz + 4; y < h; y++) { const k = (y - hz) / (h - hz), sc = 8 + k * 26; for (let x = 0; x < w; x++) { const m = mott(x + 90, y * 3.2, sc), f = mott(x, y * 4 + 700, sc * .45), v = .66 - k * .26 + (m - .5) * .55 + (f - .5) * .35; A.g[y * w + x] = ramp(mott(x + 300, y * 2.4, 40) + (1 - k) * .5 > .78 ? GG : G, v); } }
+  // 호수
+  const lk = scene.lake, cx = X(lk.x), cy = Y(lk.y), rx = X(lk.rx), ry = lk.ry * S, WT = ['#2468a0', '#3484bc', '#4aa4d4', '#74c4e6', '#a8e2f4'];
+  for (let y = Math.floor(cy - ry - 5); y <= cy + ry + 6; y++) for (let x = Math.floor(cx - rx - 14); x <= cx + rx + 14; x++) {
+    const q = Math.hypot((x - cx) / rx, (y - cy) / ry) + (mott(x, y * 2, 12) - .5) * .12, v = (y - cy) / ry;
+    if (q < 1) A.put(x, y, q > .95 && v < 0 ? WT[0] : mott(x * .35, y * 2.3, 5) > .7 ? WT[4] : ramp(WT, .62 - v * .32 + (mott(x * .3, y * 3, 4) - .5) * .3)); else if (q < 1.05 + (v > 0 ? .1 : .04)) A.put(x, y, q < 1.07 ? '#8c6a38' : '#c8a868');
+  }
+  for (const [fx, fy, fl] of [[-.62, .3, 1], [.7, .4, 0], [-.1, .55, 1], [.3, -.35, 0], [.12, .3, 0], [-.4, -.2, 1]]) { const x = Math.round(cx + fx * rx), y = Math.round(cy + fy * ry); A.rect(x - 4, y, 9, 1, '#2c6c34'); A.rect(x - 5, y - 1, 10, 1, '#4c9c44'); A.rect(x - 3, y - 2, 6, 1, '#74bc54'); if (fl) { A.rect(x, y - 4, 3, 2, '#ff9cc0'); A.put(x + 1, y - 5, '#ffd0e0'); } }
+  for (let i = 0; i < 46; i++) { const a = rnd() * TAU; if (Math.sin(a) > .75) continue; const x = Math.round(cx + Math.cos(a) * (rx + 3)), y = Math.round(cy + Math.sin(a) * (ry + 1)), k = 6 + rnd() * 9; A.line(x, y, x + (rnd() - .5) * 4, y - k, rnd() > .5 ? '#5c8434' : '#83a444'); if (i % 3 === 0) A.rect(x, y - k - 2, 2, 5, '#6c3c1c'); }
+  // 나무
+  const tree = (x, y, s, lean) => {
+    x = X(x); y = Y(y); const q = s * S, tx = x + lean * q, ty = y - 92 * q;
+    limb(A, [[x, y + 1], [x + lean * q * .1 - 3 * q, y - 34 * q], [x + lean * q * .5, y - 62 * q], [tx, ty]], 17 * q, 7 * q, BARK);
+    for (const [dx, dy] of [[-60, -4], [-30, -12], [34, -10], [64, -2]]) limb(A, [[x + lean * q * .4, y - 56 * q], [x + lean * q * .6 + dx * q * .45, y - 78 * q], [tx + dx * q, ty + dy * q]], 6 * q, 3 * q, BARK);
+    for (const [dx, dy, a, b] of [[-52, 2, 42, 9], [50, 4, 42, 9], [0, -4, 62, 11], [-20, -15, 40, 8], [26, -14, 34, 8]]) leaves(A, tx + dx * q, ty + dy * q, a * q, b * q, ACA, rnd);
+  };
+  const bx = X(W * .14), by = Y(HZ + 40), bs = .95 * S;
+  for (const [dx, ex, ey, r] of [[-14, -70, -168, 26], [-4, -34, -196, 26], [2, 8, -206, 28], [8, 46, -194, 26], [14, 78, -164, 26]]) { limb(A, [[bx + dx * bs, by - 118 * bs], [bx + (dx * .4 + ex * .5) * bs, by - 146 * bs], [bx + ex * bs, by + ey * bs]], 13 * bs, 4 * bs, BARK); leaves(A, bx + ex * bs, by + (ey - 4) * bs, r * bs, 13 * bs, ACA, rnd); }
+  A.poly([[-40, 3], [-31, -12], [-33, -60], [-28, -104], [-20, -134], [-6, -122], [4, -136], [14, -122], [24, -130], [30, -100], [34, -58], [32, -12], [44, 3], [16, 0], [4, 4], [-14, 0]].map(([a, b]) => [bx + a * bs, by + b * bs]), (x, y) => ramp(BARK, .78 - (x - bx) / (34 * bs) * .34 + (grain(x, (y + x * 3) >> 4) - .5) * .4));
+  A.poly([[-9, 0], [-8, -20], [0, -30], [8, -20], [9, 0]].map(([a, b]) => [bx + a * bs * .9, by + b * bs]), '#2c1810');
+  for (const t of scene.trees.slice().sort((a, b) => a.y - b.y)) tree(t.x, t.y, t.s, t.lean);
+  // 바위산·바위·흰개미 언덕: 모양이 모두 다르다
+  rockAt(A, w * .715, Y(HZ + 26), 74, 34, 'boulders', 'sand', 0, 0, rnd); rockAt(A, w * .775, Y(HZ + 32), 30, 22, 'lean', 'sand', 0, 1, rnd); rockAt(A, w * .29, Y(HZ + 28), 40, 27, 'slabs', 'sand', 0, 0, rnd);
+  const RS = ['boulders', 'slabs', 'lean']; scene.rocks.forEach((r, i) => rockAt(A, X(r.x), Y(r.y + 14), 40 * r.s, 21 * r.s, RS[i % 3], 'sand', 1, i & 1, rnd));
+  const m = scene.mound; rockAt(A, X(m.x), Y(m.y + 2), 38, 40, 'spire', 'clay', 0, 0, rnd); A.rect(X(m.x) - 3, Y(m.y) - 5, 6, 5, '#2c140c'); A.rect(X(m.x) - 2, Y(m.y) - 6, 4, 1, '#2c140c'); rockAt(A, X(m.x + 46), Y(m.y + 2), 17, 17, 'spire', 'clay', 0, 1, rnd);
+  // 쓰러진 나무
+  { const x = X(W * .43), y = Y(GY1 + 8); limb(A, [[x - 30, y], [x, y - 2], [x + 28, y + 1]], 8, 5, BARK); limb(A, [[x + 8, y - 3], [x + 14, y - 12]], 3, 1, BARK); }
+  // 덤불·풀·꽃
+  for (let i = 0; i < 9; i++) { const x = rnd() * w, y = hz + 22 + rnd() * 60; if (Math.abs(x - cx) < rx + 14 && y < cy + ry + 14) continue; leaves(A, x, y, 7 + rnd() * 6, 4 + rnd() * 2, rnd() > .5 ? DRY : ACA, rnd); }
+  for (let i = 0; i < 170; i++) { const x = rnd() * w, y = hz + 10 + rnd() * (h - hz - 12), k = 3 + (y - hz) / 90 * 6; if (Math.hypot((x - cx) / rx, (y - cy) / ry) < 1.15) continue; const c = DRY[1 + (rnd() * 4 | 0)]; for (const a of [-.55, -.15, .2, .6]) A.line(x, y, x + a * k, y - k * (1 - Math.abs(a) * .5), c); }
+  const FC = ['#ffffff', '#ff9cc0', '#ffe45c', '#ff8a4c', '#c89cff']; for (let i = 0; i < 46; i++) { const x = rnd() * w, y = sy(GY0) + 4 + rnd() * (h - sy(GY0) - 6), c = FC[rnd() * 5 | 0]; A.rect(x, y, 1, 3, '#6c8c34'); A.rect(x - 1, y - 1, 3, 1, c); A.rect(x, y - 2, 1, 3, c); A.put(x, y - 1, '#ffd23c'); }
+  return toImg(A);
+}
+const cloudArt = lazyOne(() => [0, 1, 2].map(i => { const A = art(74, 30), r = seedR(31 + i * 7), C = ['#b8cce4', '#d4e2f2', '#ecf4fc', '#ffffff', '#ffffff']; for (const [x, y, a, b] of [[[36, 20, 26, 5], [24, 15, 12, 6], [44, 12, 13, 7]], [[34, 21, 28, 4], [44, 16, 13, 5], [28, 14, 9, 6]], [[36, 20, 20, 5], [34, 13, 11, 6]]][i]) leaves(A, x, y, a, b, C, r, 1.6); return toImg(A); }));
+drawCloud = function (c) { ctx.save(); ctx.globalAlpha = .95 * (1 - night * .8); const i = Math.round(c.s * 10) % 3; blit(cloudArt()[i], c.x, c.y - 70, 37, 15); ctx.restore(); };
+const grassArt = swayFrames(12, 44, (A, ph) => {
+  const r = seedR(5), C = [['#4c6c20', '#6c8c2c'], ['#6c8c2c', '#94ac3c'], ['#98a03c', '#c4c458'], ['#587c28', '#80a038']];
+  for (let i = 0; i < A.w / 1.7; i++) { const x = r() * A.w, e = Math.abs(x / A.w - .5) * 2, k = 7 + r() * 11 + e * e * 12, c = C[r() * 4 | 0], ln = (r() - .5) * 7; for (let j = 0; j < k; j++) { const s = j / k; A.put(x + ln * s + Math.sin(ph + x * .06 + s) * 2.4 * s * s, 43 - j, s > .55 ? c[1] : c[0]); if (s < .4) A.put(x + 1 + ln * s, 43 - j, c[0]); } if (r() > .93) { const X = x + ln + Math.sin(ph + x * .06 + 1) * 2.4; A.rect(X - 1, 42 - k, 3, 2, r() > .5 ? '#ffe45c' : '#ff9cc0'); } }
+});
+drawGrass = function (t) { const g = grassArt(t); onPix(() => ctx.drawImage(g, 0, cv.height - 44)); };
+
+// ── 초원 캐릭터: 키(h)는 실제 크기 비율에 맞춘다 (기린·코끼리는 크게, 미어캣은 작게) ──
+Object.assign(SPEC, {
+  giraffe: { h: 136, leg: [44, 1.35], head: [33, 13, 16, 14, .56], legs: [[5, 11, 45, 0, 1], [20, 26, 45, Math.PI, 1], [12, 19, 44, Math.PI, 0], [26, 33, 44, 0, 0]], neck: [25, 38, 33, 14, 7, 20, 1], nod: 1.5, face: .4, eyes: [[29, 11, 3, 5], [38, 10, 2, 4]], tail: [5, 36, 48], cx: 18, pad: 40 },
+  elephant: { h: 106, sx: 1.12, leg: [36, 1.3], head: [42, 16, 25, 18, .78], legs: [[7, 17, 37, 0, 1], [25, 36, 38, Math.PI, 1], [17, 25, 36, Math.PI, 0], [37, 47, 36, 0, 0]], neck: [30, 27, 48, 18, 6, 22, 1.6], nod: .2, up: .28, eyes: [[36, 14, 4, 5], [50, 14, 3, 4]], tail: [6, 26, 35], cx: 26 },
+  rhino: { h: 66, sx: 1.1, leg: [33, 1.2], head: [47, 18, 17, 15, .8], legs: [[4, 13, 35, 0, 1], [25, 34, 35, Math.PI, 1], [13, 23, 33, Math.PI, 0], [35, 44, 33, 0, 0]], neck: [33, 23, 48, 21, 5, 15, 1.1], nod: .32, eyes: [[41, 18, 4, 5]], tail: [5, 24, 32], cx: 24 },
+  zebra: { h: 62, leg: [36, 1.4], head: [44, 14, 13, 14, .7], legs: [[6, 14, 38, 0, 1], [26, 34, 38, Math.PI, 1], [14, 21, 37, Math.PI, 0], [34, 42, 37, 0, 0]], neck: [30, 29, 42, 14, 5, 15, 1.3], nod: 1.1, face: .15, eyes: [[40, 12, 4, 5]], tail: [5, 28, 40], cx: 23, pad: 22 },
+  lion: { h: 56, sx: 1.16, leg: [38, 1.4], head: [43, 21, 19, 21, .7], legs: [[11, 20, 39, 0, 1], [31, 41, 40, Math.PI, 1], [20, 30, 39, Math.PI, 0], [42, 53, 40, 0, 0]], neck: [27, 30, 43, 22, 7, 17, 1.7], nod: .42, up: .16, eyes: [[40, 17, 4, 5], [51, 17, 3, 4]], tail: [12, 23, 37], cx: 30 },
+  lioness: { h: 48, sx: 1.08, leg: [31, 1.4], head: [51, 12, 14, 13, .7], legs: [[10, 21, 32, 0, 1], [37, 48, 33, Math.PI, 1], [22, 32, 31, Math.PI, 0], [49, 58, 31, 0, 0]], neck: [38, 21, 51, 13, 5, 14, 1.1], nod: .5, up: .2, eyes: [[48, 10, 4, 5], [58, 10, 3, 4]], tail: [11, 18, 34], cx: 30 },
+  cheetah: { h: 42, sx: 1.08, leg: [28, 1.55], head: [50, 10, 12, 11, .66], legs: [[13, 22, 30, 0, 1], [35, 45, 30, Math.PI, 1], [23, 31, 29, Math.PI, 0], [45, 53, 29, 0, 0]], neck: [38, 20, 50, 11, 5, 14, 1.1], nod: .6, eyes: [[46, 9, 4, 5], [55, 9, 3, 5]], tail: [13, 14, 32], cx: 32 },
+  meerkat: { h: 23, leg: [15, 1.25], head: [21, 8, 11, 9, .74], neck: [20, 22, 21, 9, 4, 12, 1.2], nod: .5, up: .2, eyes: [[17, 6, 4, 4], [27, 6, 3, 4]], tail: [11, 32, 40], cx: 20, thin: 2 },
+  ostrich: { h: 68, leg: [39, 1.2], head: [36, 8, 8, 8, .74], legs: [[24, 36, 41, 0, 1], [14, 24, 41, Math.PI, 0]], neck: [34, 28, 35, 7, 3, 12, 1.1], nod: 2, up: .22, eyes: [[32, 4, 3, 4]], tail: [11, 17, 33], cx: 24, pad: 20 },
+  wildebeest: { h: 60, sx: 1.1, leg: [37, 1.18], head: [50, 17, 16, 18, .74], legs: [[4, 13, 39, 0, 1], [29, 38, 39, Math.PI, 1], [13, 23, 38, Math.PI, 0], [38, 46, 38, 0, 0]], neck: [35, 24, 49, 18, 6, 16, 1.9], nod: .7, eyes: [[45, 16, 3, 5]], tail: [6, 24, 43], cx: 25 },
+  gazelle: { h: 44, sx: 1.08, leg: [42, 1.15], head: [35, 15, 13, 17, .78], legs: [[2, 10, 44, 0, 1], [21, 28, 45, Math.PI, 1], [10, 18, 43, Math.PI, 0], [28, 35, 45, 0, 0]], neck: [27, 34, 34, 20, 4, 13, 1.2], nod: 1.3, face: .3, eyes: [[32, 19, 4, 5]], tail: [4, 30, 41], cx: 18, pad: 18 },
+  warthog: { h: 33, sx: 1.18, leg: [35, 1.25], head: [39, 17, 17, 16, .76], legs: [[2, 10, 36, 0, 1], [22, 31, 37, Math.PI, 1], [11, 21, 36, Math.PI, 0], [32, 40, 36, 0, 0]], neck: [23, 26, 40, 19, 6, 17, 1.2], nod: .42, eyes: [[32, 12, 3, 4], [44, 12, 3, 4]], tail: [5, 3, 22], cx: 21 },
+  eagle: { h: 34, head: [25, 8, 10, 9, .8], neck: [24, 21, 26, 7, 2, 9, 1.1], nod: .9, eyes: [[25, 4, 3, 3]], cx: 21, pad: 34, fly: { x: 20, y: 23, head: .85, tilt: .95, feet: 36, fx: 10, sh: -5, len: 42, chord: 14, cols: ['#6b4632', '#5a3a2a', '#4a3024', '#38241c', '#241814'] } },
+  hippo: { h: 62, sx: 1.12, head: [51, 15, 18, 16, .84], neck: [30, 24, 52, 14, 8, 26, 1.5], up: .16, eyes: [[43, 9, 4, 5], [57, 8, 3, 4]], cx: 34, maw: 0 },
+  croc: { h: 42, sx: 1.15, neck: [39, 20, 58, 10, 1.5, 7, .5], up: .3, maw: 26, eyes: [[43, 10, 4, 3]], tail: [16, 0, 18], cx: 34 },
+  flamingo: { h: 46, leg: [31, 1.35], head: [30, 8, 8, 9, .8], legs: [[14, 24, 33, 0, 1]], neck: [28, 24, 27, 8, 3, 10, .8], nod: 2.1, eyes: [[28, 4, 2, 3]], cx: 18, pad: 30, fly: { x: 16, y: 21, head: 0, tilt: 0, sh: 0, len: 30, chord: 16, trail: '#e8607c', cols: ['#ff9cac', '#f87c94', '#e85c7c', '#3a2430', '#241820'] } },
+});
+// 눌리는 넓이와 발자국도 그림 크기에 맞춘다. 원근에 따른 크기 변화는 없앤다 (도트가 떨리지 않게)
+const young = k => k >= .85 ? 1 : k;
+Object.defineProperty(Beast.prototype, 'sc', { get() { return this.sp.bs * young(this.k); } });
+for (const id in SP) { const s = SPEC[id], R = SHEET[id].r.split('/'), wPx = R[0].length * (s.sx ?? 1) * s.h / (s.leg ? s.leg[0] + (R.length - s.leg[0]) * s.leg[1] : R.length); SP[id].bs = 1; SP[id].hh = s.h * .97 / S0; SP[id].hw = Math.max(26, wPx * .5 / S0); SP[id].reach = wPx * (id === 'lion' ? .5 : .52) / S0; }
+Beast.prototype.render = function (t) {
+  if (this.st === 'hidden' || this.st === 'away') return;
+  const A = getBody(this.id, young(this.k)), r = this.react, id = this.id, run = this.st === 'flee' || this.st === 'chase' || this.st === 'dash' || (this.st === 'cross' && this.crossV > 150);
+  this.dst = (this.dst ?? 0) + Math.abs(this.x - (this.px ?? this.x)) + Math.abs(this.y - (this.py ?? this.y)) * .6; if (Math.abs(this.x - (this.px ?? this.x)) > 200) this.dst = 0; this.px = this.x; this.py = this.y;
+  shadow(this.x, this.y + 1, this.sp.hw * this.sc * .72);
+  let nod = this.head; if (this.st === 'eat') nod = this.head * (.82 + this.mouth * .18); if (id === 'elephant' && r > 0) nod = -clamp(r * 2, 0, 1); if (id === 'giraffe' && this.st === 'react') nod = this.head * .8; if ((id === 'lion' || id === 'lioness') && r > 0) nod = -1;
+  if (id === 'meerkat') nod = this.st === 'idle' ? Math.sin(t * .9 + this.ph) * .9 : 0;
+  const shake = r > 0 && (id === 'lion' || id === 'lioness') ? Math.sin(t * 40) * 2 : 0, jump = id === 'meerkat' && this.mv > .3 ? Math.abs(Math.sin(this.dst * .11)) * 9 : 0;
+  if (id === 'elephant') { const tp = A.mp(66, 14); this.tipLocal = [(tp[0] - A.ax) / S0, (tp[1] - A.ay) / S0 - 22]; }
+  walker(this, A, { x: this.x + shake, y: this.y - this.hop - jump, dir: this.dir, dist: this.dst, mv: this.mv, run, nod, blink: this.blink || (r > 0 && id !== 'lion'), tail: Math.sin(t * 2.4 + this.ph) * 1.3, tuck: this.hop > 12 ? 1 : 0 });
+};
+Vulture.prototype.render = function (t) {
+  const A = getBody('eagle'); if (this.mode !== 'eat') { flyPut(this, A, this.x, this.y, this.dir, this.mode === 'circle' ? 4 : 9, t); return; }
+  shadow(this.x, this.y + 14, 24); walker(this, A, { x: this.x, y: this.y + 14, dir: this.dir, nod: .6 + Math.sin(t * 9) * .4 });
+};
+// 물속 동물: 물 위로 나온 만큼만 그린다
+Swimmer.prototype.render = function (t) {
+  const hip = this.kind === 'hippo', A = getBody(hip ? 'hippo' : 'croc'), bob = Math.sin(t * 1.6 + this.ph) * .8, up = hip ? 40 - this.sink * 32 : 28, cut = Math.round(A.pad + up + bob), m = this.m > .3 ? this.m : 0;
+  const nd = -step5(m), bl = this.blink || (hip && m > .5) ? 1 : 0, tl = hip ? 0 : Math.round(Math.sin(t * 1.8 + this.ph) * 1.3), img = frame(A, ['w', nd, bl, tl].join(), () => pose(A, { nod: nd / 5 * A.s.up, blink: bl, tail: tl }));
+  put(this, A, img, this.x, this.y + 5, this.dir, A.ax, cut, cut); if (up > 3) ripple(this.x, this.y + 6, (hip ? 78 : 104) * clamp(up / 26, .5, 1), t);
+};
+Flamingo.prototype.render = function (t) {
+  const A = getBody('flamingo', this.k > .87 ? 1 : .88); if (this.pa < .98) { flyPut(this, A, this.x, this.y - 60, this.dir, 9, t); return; }
+  if (this.flap > .3) flyPut(this, A, this.x, this.y - this.hop - 66, this.dir, 12, t);
+  else walker(this, A, { x: this.x, y: this.y - this.hop, dir: this.dir, dist: this.x, mv: this.st === 'wade' ? 1 : 0, nod: this.neck * (.85 + Math.sin(t * 5 + this.ph) * .15), blink: this.blink });
+  if (this.hop < 4) ripple(this.x, this.y + 1, 16 * this.k, t);
+};
+Vulture.prototype.hit = Flamingo.prototype.hit = function (x, y) { return inBox(this, x, y); };
+Swimmer.prototype.hit = function (x, y) { return inBox(this, x, y) && !(this.kind === 'hippo' && this.sink > .6); };
+for (const [n, k] of [...Object.keys(SPEC).map(n => [n, 1]), ['giraffe', .72], ['warthog', .6], ['flamingo', .88]]) getBody(n, k);   // 처음에 모두 만들어 두어 도중에 멈칫하지 않게
+
+const meatDraw = drawMeat;
+drawMeat = function (m, t) { shadow(m.x, m.ly + 5, 26); sprite(m, () => meatDraw(m, t), m.x, m.y, 72, 999, Math.round(m.amt * 6)); };
+// 새는 화면 밖에서 일정한 속도로, 나아가는 쪽을 보며 날아온다
+stage = function (c, fn) {
+  if (!vis(c)) return; if (c.pa > .98) { fn(); return; }
+  const p = cpos(c), k = 1 - c.pa, q = 1 - c.pa * c.pa * (3 - 2 * c.pa); ctx.save();
+  if (c.ek === 'water') { ctx.beginPath(); ctx.rect(-1000, -1000, W + 2000, scene.lake.y + scene.lake.ry * .85 + 1000); ctx.clip(); ctx.translate(0, q * 90); fn(); }
+  else if (c.ek === 'burrow') { ctx.beginPath(); ctx.rect(-300, -300, W + 600, p.y + 306); ctx.clip(); ctx.translate(0, q * 90); fn(); }
+  else { const s = c.eSide ?? 1, d = c.dir; c.dir = c.onStage ? -s : s; if (c.flap !== undefined) c.flap = 1; ctx.translate(s < 0 ? -(p.x + 150) * k : (W - p.x + 150) * k, -k * 130); fn(); c.dir = d; }
+  ctx.restore();
+};
+gate = function (c, dt) { const fly = c.ek !== 'water'; c.pa = clamp(c.pa + (c.onStage ? dt : -dt) / (fly ? 8 : 2.2), 0, 1); return !(c.pa <= 0 && !c.onStage) && !(fly && c.pa < 1 && c.x); };
+
+const layerS = { img: null };
+render = function (t) {
+  if (!layerS.img || layerS.img.width !== cv.width || !layerBack || Math.abs(night - layerNight) > .05) { layerNight = night; layerBack = layerS.img = paintSavanna(); }
+  ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0); ctx.setTransform(S, 0, 0, S, 0, -TOP * S);
+  for (const c of clouds) drawCloud(c);
+  for (const w of swimmers) stage(w, () => w.render(t));
+  const fly = f => f.pa <= .98; for (const f of flamingos) if (!fly(f)) stage(f, () => f.render(t));
+  for (const b of birds) { const X = sx(b.x), Y = sy(b.y), f = Math.round(Math.sin(t * 9 + b.ph) * 2), c = night > .5 ? '#9fb0d8' : '#28344c'; onPix(() => { dot(X, Y, 2, 1, c); dot(X - 2, Y - (f > 0 ? 1 : 0), 2, 1, c); dot(X + 2, Y - (f > 0 ? 1 : 0), 2, 1, c); dot(X - 4, Y - f, 2, 1, c); dot(X + 4, Y - f, 2, 1, c); }); }
+  const items = [];
+  for (const b of beasts) items.push([b.y, () => stage(b, () => b.render(t))]);
+  for (const m of meats) items.push([m.ly - 1, () => { ctx.globalAlpha = foodFade(m.age); drawMeat(m, t); ctx.globalAlpha = 1; }]);
+  for (const v of vultures) if (v.mode === 'eat') items.push([v.y + 8, () => stage(v, () => v.render(t))]);
+  items.sort((a, b) => a[0] - b[0]); for (const it of items) it[1]();
+  for (const f of flamingos) if (fly(f)) stage(f, () => f.render(t));
+  for (const v of vultures) if (v.mode !== 'eat') stage(v, () => v.render(t));
+  drawGrass(t);
+  if (night > .01) { ctx.fillStyle = `rgba(8,20,58,${.5 * night})`; ctx.fillRect(0, TOP, W, VH); }
+  if (night > .3) fireflies(flies, f => [f.x + Math.sin(t * f.sp + f.ph) * 30, f.y + Math.cos(t * f.sp * 1.3 + f.ph) * 14, (.5 + .5 * Math.sin(t * 2 + f.ph)) * night], '#e8f070');
+  for (const p of P) drawParticle(p);
+};
+
 // ───────── 입력, 시계, 반복 ─────────
 function resize() {
-  DPR = Math.min(2, devicePixelRatio || 1);
-  ROT = innerHeight > innerWidth; document.documentElement.classList.toggle('rot', ROT);
+  ROT = innerHeight > innerWidth; DPR = 300 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
   cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
-  S = cv.height / H; W = cv.width / S;
+  S = cv.height / VH; W = cv.width / S;
   const first = !scene; buildScene(); layerBack = null;
   if (first) init(); else for (const b of beasts) { if (b.visitor || ['exit', 'enter', 'away'].includes(b.st)) continue; b.x = clamp(b.x, 30, W - 30); b.tx = clamp(b.tx, 30, W - 30); }
 }
 addEventListener('resize', resize); resize();
 cv.addEventListener('pointerdown', e => {
-  const px = ROT ? e.clientY : e.clientX, py = ROT ? innerWidth - e.clientX : e.clientY, x = px * DPR / S, y = py * DPR / S;
+  const px = ROT ? e.clientY : e.clientX, py = ROT ? innerWidth - e.clientX : e.clientY, x = px * DPR / S, y = py * DPR / S + TOP;
   document.getElementById('hint').style.opacity = 0; audio();
   for (const v of vultures) if (v.onStage && v.pa > 0.5 && v.hit(x, y)) { v.tap(); return; }
   for (const b of beasts.slice().sort((a, c) => c.y - a.y)) if (b.hit(x, y)) { b.tap(); return; }
