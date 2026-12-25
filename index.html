@@ -15,7 +15,7 @@
   #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
   /* 폰이 세로 상태(자동 회전 잠금 등)여도 화면을 눕혀서 가로로 보여 준다 */
   html.rot #stage { width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; image-rendering: pixelated; }
   html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   #clock { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); color: #111; font: 800 clamp(34px, 12.7vmin, 76px)/1 sans-serif; text-align: right; text-shadow: 0 0 10px rgba(255, 255, 255, .75), 0 0 3px rgba(255, 255, 255, .9); pointer-events: none; }
   #clock small { display: block; font-size: clamp(13px, 4vmin, 24px); font-weight: 700; margin-top: 6px; }
@@ -1346,7 +1346,7 @@ function initStage() {
     G('흰동가리', 'mid', 1, by('clown')), G('블루탱', 'mid', 1, by('blueTang')), G('옐로탱', 'mid', 1, by('yellowTang')), G('크로미스', 'mid', 2, by('chromis'), true),
     G('복어', 'mid', 1, by('puffer')), G('엔젤피시', 'mid', 1, by('angel')), G('쏠배감펭', 'mid', 1, by('lionfish')), G('개복치', 'mid', 1, by('mola')),
     G('상어', 'big', 2, one(shark)), G('귀상어', 'big', 2, one(hammer)), G('범고래', 'big', 2, one(orca)),
-    G('고래상어', 'mid', 1, one(whale)), G('돌고래', 'mid', 1, one(dolphin)), G('바다거북', 'mid', 1, one(turtle)), G('만타가오리', 'mid', 1, one(manta)),
+    G('큰 고래', 'mid', 1, one(whale)), G('돌고래', 'mid', 1, one(dolphin)), G('바다거북', 'mid', 1, one(turtle)), G('만타가오리', 'mid', 1, one(manta)),
     G('해파리', 'mid', 1, () => jellies, true), G('오징어', 'mid', 1, one(squid)), G('정어리 떼', 'mid', 1, one(sardines)), G('해마', 'mid', 1, () => seahorses),
     G('문어', 'floor', 1, one(octo)), G('꽃게', 'floor', 1, one(crab)), G('소라게', 'floor', 1, one(hermit)), G('곰치', 'floor', 1, one(moray)),
     G('가든일', 'floor', 1, one(eels)), G('대왕조개', 'floor', 1, one(clam)), G('불가사리', 'floor', 1, () => stars),
@@ -1400,6 +1400,7 @@ function buildLayers() {
 }
 function render(t) {
   if (!layerBack || Math.abs(night - layerNight) > 0.05) buildLayers();
+  ctx.imageSmoothingEnabled = false;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0);
   ctx.setTransform(S, 0, 0, S, 0, 0);
   if (!(whale.wait > 0)) stage(whale, () => { ctx.globalAlpha = 0.85; whale.draw = drawWhale; whale.render(t); ctx.globalAlpha = 1; });
@@ -1422,7 +1423,7 @@ function render(t) {
   stage(clam, () => clam.draw(t)); for (const s of stars) stage(s, () => s.draw());
   stage(hermit, () => hermit.render(t));
   stage(sardines, () => sardines.render(t));
-  for (const p of foods) { ctx.globalAlpha = foodFade(p.life); fillPath('#b8743a', () => ell(p.x, p.y, 4.5, 4)); fillPath('#e0a56a', () => ell(p.x - 1.3, p.y - 1.3, 1.6, 1.4)); }
+  for (const p of foods) { ctx.globalAlpha = foodFade(p.life); stamp(pellet, p.x, p.y); }
   ctx.globalAlpha = 1;
   for (const p of P) if (p.type === 'ink') drawParticle(p);
   for (const f of fishes) if (!(f.wait > 0)) stage(f, () => f.render(t));
@@ -1445,13 +1446,548 @@ function render(t) {
   for (const p of P) if (p.type !== 'ink') drawParticle(p);
 }
 
+// ───────── 도트 그림 (build-pixel.py 가 index.html 안에 끼워 넣는다) ─────────
+// 화면을 세로 300점으로 그려 2배로 키운다. 그림은 처음에 한 번만 만들어 두고 붙이기만 한다.
+// 그림 좌표는 '점' 단위이고, 세계 좌표(세로 600)로는 점 1개 = 2 이다.
+const BAY = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const pick = (pal, v, x, y) => pal[Math.max(0, Math.min(pal.length - 1, Math.floor(v * (pal.length - 1) + (BAY[y & 3][x & 3] + .5) / 16)))];
+const hexC = {};
+const rgb32 = col => hexC[col] ?? (hexC[col] = (() => { const n = parseInt(col.slice(1), 16); return (0xff000000 | (n & 255) << 16 | (n & 0xff00) | n >> 16) >>> 0; })());
+const OL = '#07101f';
+
+// 점 도화지
+function art(w, h) {
+  w = Math.ceil(w); h = Math.ceil(h);
+  const g = new Array(w * h).fill(null);
+  const A = {
+    w, h, g,
+    put(x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) g[y * w + x] = c; },
+    get(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? g[y * w + x] : null; },
+    // 빛을 받는 둥근 덩어리
+    body(cx, cy, rx, ry, pal, cond) {
+      for (let y = Math.max(0, cy - ry - 1 | 0); y <= Math.min(h - 1, cy + ry + 1 | 0); y++) for (let x = Math.max(0, cx - rx - 1 | 0); x <= Math.min(w - 1, cx + rx + 1 | 0); x++) {
+        const a = (x + .5 - cx) / rx, b = (y + .5 - cy) / ry, d = a * a + b * b;
+        if (d <= 1 && (!cond || cond(x, y))) { const l = -a * .3 - b * .75 + Math.sqrt(1 - d) * .6; g[y * w + x] = pick(pal, (l + .55) / 1.55, x, y); }
+      }
+    },
+    poly(pts, pal) {
+      let y0 = 1e9, y1 = -1e9, x0 = 1e9, x1 = -1e9; for (const [px, py] of pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+      for (let y = Math.max(0, y0 | 0); y <= Math.min(h - 1, y1 | 0); y++) for (let x = Math.max(0, x0 | 0); x <= Math.min(w - 1, x1 | 0); x++) {
+        let ins = false; const px = x + .5, py = y + .5;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[i], [bx, by] = pts[j]; if ((ay > py) !== (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax) ins = !ins; }
+        if (ins) g[y * w + x] = typeof pal === 'string' ? pal : pick(pal, 1 - (py - y0) / (y1 - y0 || 1), x, y);
+      }
+    },
+    line(x0, y0, x1, y1, c, only) { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!only || A.get(x, y)) A.put(x, y, c); } },
+    rect(x, y, rw, rh, c) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) A.put(x + i, y + j, c); },
+    // 작고 차분한 눈
+    eye(x, y, n = 2) { x = Math.round(x); y = Math.round(y); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!(n > 3 && (i === 0 || i === n - 1) && (j === 0 || j === n - 1))) A.put(x + i - (n >> 1), y + j - (n >> 1), '#050a14'); if (n > 2) A.put(x + n - (n >> 1) - 2, y - (n >> 1) + 0, '#a8c4e0'); },
+    // 점을 따라 굵기가 변하는 줄(다리·꼬리)
+    tail(pts, w0, w1, pal) { for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay)) + 1; for (let k = 0; k <= n; k++) { const q = (i + k / n) / (pts.length - 1), r = Math.max(.6, (w0 + (w1 - w0) * q) / 2); A.body(ax + (bx - ax) * k / n, ay + (by - ay) * k / n, r, r, pal); } } },
+  };
+  return A;
+}
+// 테두리를 두르고 그림으로 굳힌다. (ax, ay) 는 생물의 기준점
+function bake(A, ax, ay, outline = OL) {
+  const w = A.w + 2, h = A.h + 2, cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
+  const k = cv2.getContext('2d'), im = k.createImageData(w, h), u = new Uint32Array(im.data.buffer);
+  if (outline) { const o = rgb32(outline); for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (A.g[y * A.w + x]) { const i = (y + 1) * w + x + 1; u[i - 1] = o; u[i + 1] = o; u[i - w] = o; u[i + w] = o; } }
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = A.g[y * A.w + x]; if (c) u[(y + 1) * w + x + 1] = rgb32(c); }
+  k.putImageData(im, 0, 0); cv2.ax = ax + 1; cv2.ay = ay + 1; return cv2;
+}
+// 세계 좌표 (x, y) 에 기준점을 맞춰 붙인다
+function stamp(img, x = 0, y = 0) { ctx.drawImage(img, x - img.ax * 2, y - img.ay * 2, img.width * 2, img.height * 2); }
+const frames = (n, fn) => Array.from({ length: n }, (_, i) => fn(i, i / n * Math.PI * 2));
+const fr = (list, ph) => list[((Math.round(ph / (Math.PI * 2) * list.length) % list.length) + list.length) % list.length];
+
+// 부드러운 곡선
+function spline(pts, x) {
+  let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++;
+  const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)], d = p2[0] - p1[0];
+  const u = clamp((x - p1[0]) / d, 0, 1), m1 = (p2[1] - p0[1]) / (p2[0] - p0[0] || 1) * d, m2 = (p3[1] - p1[1]) / (p3[0] - p1[0] || 1) * d;
+  return (2 * u ** 3 - 3 * u * u + 1) * p1[1] + (u ** 3 - 2 * u * u + u) * m1 + (-2 * u ** 3 + 3 * u * u) * p2[1] + (u ** 3 - u * u) * m2;
+}
+// 위·아래 몸선을 따라 채우는 몸통. 등은 어둡고 위쪽이 빛난다. belly: 배 색이 시작되는 선, paint: 무늬
+function hull(A, top, bot, pal, o = {}) {
+  for (let x = Math.round(top[0][0]); x <= top[top.length - 1][0]; x++) {
+    const y0 = spline(top, x), y1 = spline(bot, x);
+    for (let y = Math.round(y0); y <= y1; y++) {
+      const v = (y - y0) / Math.max(1, y1 - y0);
+      let c = o.belly && y > o.belly(x) ? pick(o.pal2, 1.05 - (v - .55) * 1.6, x, y) : pick(pal, .96 - v * 1.1 + (v < .22 ? .08 : 0), x, y);
+      if (o.paint) c = o.paint(x, y, v, c) ?? c;
+      A.put(x, y, c);
+    }
+  }
+}
+
+// ───── 색 ─────
+const WHITE = ['#8ea2c8', '#bccbe6', '#e6eeff', '#ffffff'];
+const ORANGE = ['#8e2f14', '#c94d18', '#f0761f', '#ff9a34', '#ffc267'];
+const YELLOW = ['#a86a08', '#d9940f', '#f8c526', '#ffe04c', '#fff39a'];
+
+// ───── 큰 동물 ─────
+// 혹등고래: 긴 가슴지느러미, 주름진 배, 작은 등지느러미
+const humpback = frames(8, (f, a) => {
+  const A = art(440, 180), t = Math.sin(a) * 9, K = ['#0b1830', '#132444', '#1d3358', '#2b4670', '#41628e', '#5c80a8'], U = ['#4a6488', '#6f8aae', '#97b0cc', '#c2d4e6', '#e2edf6'];
+  A.poly([[4, 34 + t], [20, 32 + t], [46, 58 + t * .8], [60, 74 + t * .6], [60, 80 + t * .6], [38, 106 + t], [8, 120 + t], [26, 88 + t], [34, 78 + t], [24, 62 + t]], K.slice(0, 4));
+  A.poly([[146, 58], [170, 34], [182, 32], [186, 42], [210, 46]], K.slice(1, 5));
+  const top = [[44, 66 + t * .7], [90, 72 + t * .3], [150, 52], [220, 34], [290, 30], [350, 42], [400, 56], [426, 68], [436, 82]];
+  const bot = [[44, 80 + t * .7], [90, 90 + t * .3], [150, 108], [220, 130], [290, 142], [350, 132], [400, 110], [426, 96], [436, 82]];
+  const jaw = [[128, 112], [240, 118], [300, 112], [350, 98], [400, 80], [436, 80]];
+  hull(A, top, bot, K, { belly: x => x < 128 ? 999 : spline(jaw, x) + Math.max(0, 240 - x) * .12, pal2: U, paint: (x, y) => { if (x > 130 && x < 412) { const g = Math.round(y - spline(jaw, x)); if (g > 3 && g % 7 === 0) return '#4a6488'; if (g > 3 && g % 7 === 1) return '#dbe7f3'; } } });
+  for (let x = 286; x < 428; x++) { const y = Math.round(spline(jaw, x)); A.put(x, y, '#08142a'); A.put(x, y + 1, '#08142a'); }
+  for (const [x, y] of [[374, 55], [386, 60], [398, 63], [408, 69], [418, 74], [394, 57]]) { A.rect(x, y, 2, 1, '#5c80a8'); A.rect(x, y + 1, 2, 1, '#132444'); }
+  A.eye(330, 93, 5); A.line(325, 88, 336, 88, '#08142a');
+  const fx = Math.sin(a + 1) * 7;
+  A.poly([[262, 106], [292, 110], [262 + fx, 140], [216 + fx * 2, 168], [190 + fx * 2, 172], [186 + fx * 2, 166], [214 + fx, 142], [240, 116]], K.slice(1, 5));
+  for (let i = 0; i < 8; i++) A.body(266 - i * 10 + fx * i / 4, 116 + i * 7.4, 3, 2.2, U.slice(2));
+  return bake(A, 220, 90);
+});
+// 고래상어: 넓고 납작한 머리, 점무늬
+const whaleShark = frames(8, (f, a) => {
+  const A = art(372, 150), t = Math.sin(a) * 9, K = ['#14233c', '#1f3252', '#2e4a70', '#41628c', '#597ca6'], U = ['#7d8ea8', '#a9b9ce', '#cfdbe8', '#eef4f9'];
+  A.poly([[2, 10 + t], [18, 18 + t], [46, 58 + t * .5], [58, 74 + t * .5], [44, 92 + t], [22, 108 + t], [30, 84 + t], [28, 72 + t]], K.slice(0, 4));
+  A.poly([[128, 42], [146, 8], [158, 6], [160, 22], [182, 38]], K.slice(1));
+  A.poly([[78, 60], [88, 46], [96, 46], [98, 58]], K.slice(1));
+  const top = [[42, 66 + t * .6], [80, 60], [150, 40], [230, 36], [300, 44], [350, 52], [366, 60]];
+  const bot = [[42, 78 + t * .6], [80, 86], [150, 104], [230, 112], [300, 104], [350, 94], [366, 80]];
+  hull(A, top, bot, K, { belly: x => x < 90 ? 999 : spline([[90, 84], [200, 92], [300, 84], [366, 72]], x), pal2: U, paint: (x, y, v) => { if (v < .62 && x > 60) { const row = Math.floor((y - 20) / 9), cx = (x + (row & 1) * 6) % 13, cy = (y - 20) % 9; if (x > 320 ? (x % 7 < 2 && y % 6 < 2) : (cx < 3 && cy < 2)) return '#d6e4f4'; if (x % 39 < 2 && x < 300) return '#8aa6c8'; } } });
+  for (let i = 0; i < 5; i++) A.line(280 + i * 7, 56, 276 + i * 7, 86, '#14233c', true);
+  A.line(322, 72, 366, 70, OL); A.eye(344, 62, 4);
+  A.poly([[236, 94], [268, 92], [232, 128 + Math.sin(a + 1) * 6], [196, 140 + Math.sin(a + 1) * 8], [208, 120]], K.slice(1, 4));
+  A.poly([[118, 98], [136, 100], [112, 118], [102, 116]], K.slice(0, 3));
+  return bake(A, 186, 72);
+});
+// 상어(백상아리)와 귀상어
+const sharkArt = (hammer, open, a) => {
+  const A = art(178, 86), t = Math.sin(a) * 6, G = hammer ? ['#3a4a44', '#506458', '#6a8070', '#889c88', '#aabaa0'] : ['#28384c', '#3d526a', '#586f88', '#778ea6', '#9cb0c4'], U = ['#8ea2c0', '#b8c8de', '#dce7f4', '#f6faff'];
+  A.poly([[2, 8 + t], [14, 16 + t], [36, 40 + t * .5], [36, 46 + t * .5], [18, 62 + t], [10, 66 + t], [18, 45 + t * .7]], G.slice(0, 4));
+  A.poly(hammer ? [[76, 28], [92, 0], [99, 0], [100, 14], [110, 28]] : [[70, 28], [90, 4], [99, 3], [99, 16], [108, 28]], G.slice(1));
+  A.poly([[50, 36], [58, 29], [62, 36]], G.slice(1));
+  const top = [[32, 40 + t * .5], [56, 35], [88, 24], [124, 25], [152, 32], [hammer ? 164 : 176, hammer ? 37 : 43]];
+  const bot = [[32, 46 + t * .5], [56, 49], [88, 60], [124, 61], [152, 55], [hammer ? 164 : 176, hammer ? 48 : 45]];
+  hull(A, top, bot, G, { belly: x => x < 50 ? 999 : spline([[50, 48], [100, 47], [150, 46], [176, 45]], x), pal2: U });
+  for (const x of [116, 121, 126, 131]) A.line(x, 36, x - 3, 49, '#28384c', true);
+  A.poly([[100, 52], [122, 54], [98, 78 + Math.sin(a + 1) * 2], [88, 77]], G.slice(0, 4));
+  A.poly([[60, 50], [70, 52], [58, 60], [54, 58]], G.slice(0, 3));
+  if (hammer) {   // 망치 머리: 앞에서 옆으로 벌어진 모양
+    A.poly([[152, 34], [168, 24], [176, 26], [172, 38], [176, 56], [168, 60], [154, 50]], G.slice(1)); A.eye(171, 28, 3); A.eye(171, 56, 3);
+  } else A.eye(156, 37, 3);
+  if (open) { A.poly([[136, 49], [168, 46], [156, 62], [142, 60]], ['#2a0c14', '#4a1420']); for (let x = 140; x < 166; x += 5) { A.rect(x, 49, 2, 3, '#fff'); A.rect(x + 1, 58, 2, 2, '#e6eeff'); } }
+  else { A.line(140, 51, 154, 52, OL); A.line(154, 52, 166, 47, OL); }
+  return bake(A, 92, 43);
+};
+const sharks = frames(6, (f, a) => sharkArt(false, false, a)), sharksOpen = frames(6, (f, a) => sharkArt(false, true, a));
+const hammers = frames(6, (f, a) => sharkArt(true, false, a)), hammersOpen = frames(6, (f, a) => sharkArt(true, true, a));
+// 범고래
+const orcas = frames(8, (f, a) => {
+  const A = art(212, 120), t = Math.sin(a) * 7, K = ['#060a18', '#0d1428', '#18233e', '#283a5e', '#44608a'];
+  A.poly([[2, 40 + t], [16, 44 + t], [42, 58 + t * .5], [42, 66 + t * .5], [18, 80 + t], [4, 86 + t], [14, 66 + t], [12, 58 + t]], K.slice(0, 4));
+  A.poly([[94, 40], [104, 14], [112, 2], [119, 2], [118, 18], [128, 40]], K.slice(1));
+  const top = [[36, 58 + t * .5], [62, 52 + t * .2], [100, 37], [140, 37], [176, 45], [196, 56], [204, 66]];
+  const bot = [[36, 66 + t * .5], [62, 74 + t * .2], [100, 90], [140, 90], [176, 82], [196, 73], [204, 66]];
+  hull(A, top, bot, K, { paint: (x, y) => { if ((x > 84 && y > spline([[84, 90], [110, 74], [150, 70], [180, 68], [204, 68]], x)) || (x > 54 && x < 96 && ((x - 76) / 22) ** 2 + ((y - 70 + (x - 76) * .35) / 9) ** 2 < 1)) return pick(WHITE, 1.25 - (y - 62) / 34, x, y); if (((x - 166) / 14) ** 2 + ((y - 56 + (x - 166) * .12) / 6) ** 2 < 1) return pick(WHITE, .9, x, y); if (((x - 88) / 16) ** 2 + ((y - 44) / 5) ** 2 < 1) return pick(['#44608a', '#6c87b4', '#8ea6cc'], .5, x, y); } });
+  const fx = Math.sin(a + 1) * 4;
+  A.poly([[130, 78], [152, 80], [142 + fx, 102], [126 + fx, 117], [114 + fx, 114], [118 + fx, 98]], K.slice(0, 4));
+  A.eye(180, 62, 3); A.line(182, 74, 201, 69, '#8a5a74');
+  return bake(A, 105, 64);
+});
+// 큰돌고래: 뾰족한 주둥이, 낫 모양 등지느러미
+const dolphins = frames(8, (f, a) => {
+  const A = art(122, 60), t = Math.sin(a) * 5, G = ['#27385a', '#3a5078', '#566e98', '#7690b6', '#9cb4d4'], U = ['#8d9cbc', '#bac8de', '#dee8f4', '#f8fbff'];
+  A.poly([[1, 20 + t], [9, 22 + t], [22, 30 + t * .5], [22, 34 + t * .5], [10, 44 + t], [2, 46 + t], [8, 33 + t]], G.slice(0, 4));
+  A.poly([[50, 18], [50, 10], [44, 3], [56, 5], [68, 17]], G.slice(1));
+  const top = [[20, 30 + t * .5], [40, 24], [62, 16], [82, 17], [95, 22], [101, 29], [110, 31], [119, 33]];
+  const bot = [[20, 34 + t * .5], [40, 40], [62, 45], [82, 43], [95, 38], [101, 36], [110, 36], [119, 34]];
+  hull(A, top, bot, G, { belly: x => x < 34 ? 999 : spline([[34, 40], [64, 36], [96, 32], [119, 34]], x), pal2: U });
+  A.poly([[70, 37], [84, 39], [72, 52 + Math.sin(a + 1) * 3], [64, 53], [66, 46]], G.slice(0, 4));
+  A.eye(94, 29, 2); A.line(101, 35, 118, 34, '#27385a');
+  return bake(A, 58, 31);
+});
+// 바다거북: 육각 무늬 등딱지와 긴 앞지느러미
+const turtleArt = (a, hide) => {
+  const A = art(92, 58), s = Math.sin(a) * 6 * (1 - hide), G = ['#14412c', '#1f6a3e', '#33944e', '#59bb60', '#9ade7a'], Br = ['#2e1c0a', '#523212', '#7c5020', '#a8742e', '#d4a04c'];
+  if (hide < .6) { A.poly([[56, 34], [66, 36], [48, 50 + s], [38, 52 + s]], G); A.poly([[24, 34], [14, 44 - s / 2], [4, 46 - s / 2], [18, 31]], G); }
+  const hx = 76 - hide * 18;
+  if (hide < .85) { A.body(hx, 26 - hide * 2, 11, 9, G); A.body(hx - 9, 30, 9, 6, G); }
+  A.body(42, 33, 32, 10, ['#8a7a3a', '#b8a456', '#ded07c', '#f2e8a4']);
+  A.body(41, 29, 31, 21, Br, (x, y) => y < 34);
+  for (const [x, y] of [[29, 18], [42, 13], [55, 18], [20, 27], [35, 26], [50, 26], [63, 28]]) { A.body(x, y, 6.2, 4.8, ['#5e3a18', '#9a6826', '#cc963c', '#eebe64'], (px, py) => py < 33); }
+  A.line(11, 33, 72, 33, '#d8a852', true);
+  if (hide < .85) { A.eye(hx + 4, 23 - hide * 2, 3); A.line(hx + 5, 30, hx + 10, 29, '#0e3020'); }
+  if (hide < .6) { A.poly([[54, 34], [66, 34], [58, 46 + s], [46, 55 + s]], G.slice(1)); for (const [x, y] of [[55, 40], [58, 37], [51, 45]]) A.rect(x, y + s / 2, 2, 1, '#9ade7a'); }
+  return bake(A, 44, 32);
+};
+const turtles = frames(6, (f, a) => turtleArt(a, 0)), turtleMid = turtleArt(0, .5), turtleHid = turtleArt(0, 1);
+// 만타가오리(위에서 본 모습): 머리지느러미 2개와 긴 꼬리
+const mantas = frames(8, (f, a) => {
+  const A = art(150, 140), sp = 66 * (.72 + .28 * Math.cos(a)), tip = 12 * Math.sin(a), M = 70, K = ['#0a1024', '#141d3a', '#222f56', '#33437a', '#4a5c98'];
+  for (let x = 0; x < 62; x++) A.put(x, M + Math.sin(x / 14 + a) * 3 * (1 - x / 62), '#141d3a');
+  A.poly([[126, M - 10], [112, M - 20], [92, M - sp * .62], [66 + tip, M - sp], [70 + tip / 2, M - sp * .55], [52, M], [70 + tip / 2, M + sp * .55], [66 + tip, M + sp], [92, M + sp * .62], [112, M + 20], [126, M + 10]], K.slice(2));
+  A.body(96, M, 34, 17, K);
+  A.body(50, M, 12, 4, K);
+  for (const s of [-1, 1]) { A.body(108, M + s * 9, 9, 4.5, ['#5c70a8', '#8ea2d0', '#cfdbf4']); A.poly([[122, M + s * 7], [142, M + s * 12], [146, M + s * 9], [140, M + s * 7], [126, M + s * 3]], K.slice(1)); A.eye(120, M + s * 15, 3); }
+  A.line(124, M - 3, 124, M + 3, '#050a14'); A.line(56, M, 112, M, '#5c70a8', true);
+  return bake(A, 82, M);
+});
+// 개복치: 잘린 듯한 꼬리, 위아래로 긴 지느러미
+const molas = frames(6, (f, a) => {
+  const A = art(70, 96), s = Math.sin(a) * 4, G = ['#4c5a74', '#69788f', '#8c9bb0', '#aebccc', '#d8e2ec'];
+  A.poly([[28, 28], [18 + s, 2], [28 + s, 3], [42, 28]], G.slice(0, 4)); A.poly([[28, 68], [18 - s, 94], [28 - s, 93], [42, 68]], G.slice(0, 4));
+  A.body(38, 48, 27, 25, G);
+  for (let y = 27; y < 72; y += 8) A.body(13, y, 5, 5, G.slice(0, 4));
+  for (const [x, y] of [[30, 40], [36, 54], [24, 58], [44, 36], [48, 60], [30, 30]]) A.body(x, y, 3, 2.4, G.slice(1, 4));
+  A.body(64, 51, 3, 3, ['#8a5a6a', '#d8a0aa']); A.eye(53, 42, 4); A.line(42, 46, 42, 54, '#4c5a74');
+  A.poly([[40, 52], [46, 58], [36, 62]], G.slice(0, 3));
+  return bake(A, 36, 48);
+});
+// 곰치·가든일·해마 등은 아래에서
+// ───── 작은 물고기 ─────
+const clowns = frames(4, (f, a) => {
+  const A = art(32, 22), s = Math.sin(a) * 1.5;
+  A.poly([[0, 5 + s], [3, 4 + s], [9, 9], [9, 13], [3, 18 + s], [0, 17 + s], [2, 11]], ORANGE.slice(1));
+  A.poly([[9, 6], [13, 1], [17, 4], [22, 2], [24, 6]], ORANGE.slice(1)); A.poly([[11, 16], [13, 21], [19, 19], [20, 16]], ORANGE.slice(0, 4));
+  hull(A, [[7, 9], [13, 5], [21, 4], [27, 7], [31, 11]], [[7, 13], [13, 17], [21, 18], [27, 15], [31, 12]], ORANGE, { paint: (x, y) => { for (const [bx, bw] of [[10, 3], [17, 4], [25, 2]]) { const d = x - (bx - Math.round((y - 11) ** 2 / 36)) + (bx === 17 && y < 9 ? 1 : 0); if (d >= 0 && d < bw) return pick(WHITE, 1 - y / 24, x, y); if (d === -1 || d === bw) return OL; } } });
+  A.eye(27, 9, 2); A.poly([[17, 13], [21, 14], [17, 18]], ORANGE.slice(1));
+  return bake(A, 16, 11);
+});
+const tangs = frames(4, (f, a) => {
+  const A = art(38, 26), s = Math.sin(a) * 1.5, B = ['#10245e', '#1b3f9e', '#2b66d6', '#4a92f2', '#8cc4ff'];
+  A.poly([[0, 6 + s], [3, 6 + s], [10, 11], [10, 15], [3, 20 + s], [0, 20 + s], [3, 13]], YELLOW);
+  A.poly([[9, 8], [16, 1], [27, 2], [32, 8]], B.slice(0, 4)); A.poly([[11, 18], [18, 25], [28, 22], [31, 18]], B.slice(0, 4));
+  hull(A, [[8, 11], [14, 5], [24, 3], [32, 7], [37, 14]], [[8, 15], [14, 21], [24, 23], [32, 19], [37, 15]], B, { paint: (x, y) => { const u = ((x - 20) / 11) ** 2 + ((y - 10) / 5) ** 2, v = ((x - 22) / 7) ** 2 + ((y - 12) / 2.5) ** 2; if (u < 1 && v >= 1 && x < 31 && y < 15) return '#0b1740'; } });
+  A.eye(31, 10, 3); A.poly([[20, 15], [25, 16], [18, 21]], YELLOW.slice(1));
+  return bake(A, 19, 13);
+});
+const yellows = frames(4, (f, a) => {
+  const A = art(30, 30), s = Math.sin(a) * 1.5;
+  A.poly([[0, 9 + s], [7, 14], [7, 17], [0, 22 + s]], YELLOW); A.poly([[6, 12], [11, 1], [17, 0], [21, 8]], YELLOW); A.poly([[8, 19], [12, 29], [18, 28], [20, 22]], YELLOW.slice(0, 4));
+  hull(A, [[6, 13], [10, 8], [16, 6], [21, 9], [24, 13], [29, 17]], [[6, 18], [10, 22], [16, 25], [21, 22], [24, 20], [29, 18]], YELLOW, { paint: (x, y) => x > 9 && x < 19 && x % 3 === 0 ? '#d9940f' : null });
+  A.rect(5, 15, 3, 1, '#ffffff'); A.eye(22, 13, 2);
+  return bake(A, 15, 15);
+});
+const chromisF = frames(4, (f, a) => {
+  const A = art(20, 12), s = Math.sin(a), C = ['#14627e', '#1f8cae', '#3cb8d8', '#7ad8ee', '#c8f4ff'];
+  A.poly([[0, 1 + s], [6, 5], [6, 6], [0, 11 + s], [2, 6]], C); A.poly([[7, 3], [11, 0], [14, 3]], C.slice(1));
+  hull(A, [[5, 5], [9, 2], [14, 2], [19, 6]], [[5, 6], [9, 9], [14, 9], [19, 6]], C);
+  A.eye(15, 5, 2);
+  return bake(A, 10, 6);
+});
+const pufferArt = (p, a) => {
+  const R = Math.round(11 + p * 7), A = art(R * 2 + 16, R * 2 + 8), cx = R + 9, cy = R + 4, s = Math.sin(a) * 1.5, Y = ['#8a5c18', '#b88428', '#e0ac44', '#f5cf72', '#fff0c0'];
+  A.poly([[0, cy - 6 + s], [cx - R + 2, cy - 1], [cx - R + 2, cy + 2], [0, cy + 6 + s], [3, cy]], Y);
+  if (p > .25) for (let i = 0; i < 22; i++) { const an = i / 22 * Math.PI * 2; A.line(cx + Math.cos(an) * (R - 1), cy + Math.sin(an) * (R - 1), cx + Math.cos(an) * (R + 3 * p + 1), cy + Math.sin(an) * (R + 3 * p + 1), '#b88428'); }
+  A.body(cx, cy, R + (p < .5 ? 3 : 0), R * (p < .5 ? .78 : 1), Y);
+  A.body(cx + 1, cy + R * .45, R * .9, R * .55, ['#cbbf9c', '#ece2c4', '#fff9e8'], (x, y) => ((x - cx) / (R + 1)) ** 2 + ((y - cy) / (R * (p < .5 ? .78 : 1))) ** 2 < 1);
+  for (const [x, y] of [[-.5, -.5], [0, -.62], [-.7, -.1], [.25, -.35], [-.15, -.2]]) A.rect(cx + x * R, cy + y * R, 2, 2, '#7a4e1c');
+  A.eye(cx + R * .55, cy - R * .22, 3); A.rect(cx + R + (p < .5 ? 1 : -2), cy + 2, 2, 2, '#7a3a2a'); A.poly([[cx - 1, cy + 1], [cx + 5, cy + 3], [cx - 1, cy + 7]], Y.slice(1));
+  return bake(A, cx, cy);
+};
+const puffers = [0, .35, .7, 1].map(p => frames(4, (f, a) => pufferArt(p, a)));
+const angels = frames(4, (f, a) => {
+  const A = art(52, 62), s = Math.sin(a) * 1.5, B = ['#101c5a', '#1f3aa0', '#2f56d6', '#5f86f0', '#96b4ff'];
+  A.poly([[1, 24 + s], [6, 23 + s], [14, 29], [14, 33], [6, 39 + s], [1, 38 + s]], YELLOW);
+  A.poly([[34, 18], [24, 6], [4 + s, 1], [0 + s, 3], [14, 12], [18, 24]], B.slice(0, 4)); A.poly([[34, 44], [24, 56], [4 - s, 61], [0 - s, 59], [14, 50], [18, 38]], B.slice(0, 4));
+  hull(A, [[12, 28], [20, 16], [32, 11], [42, 18], [50, 30]], [[12, 34], [20, 46], [32, 51], [42, 44], [50, 33]], B, { paint: (x, y) => { const d = x + Math.round((y - 31) ** 2 / 80); if (d >= 26 && d < 30) return pick(YELLOW, .9 - y / 120, x, y); if (d >= 20 && d < 23) return '#fff6c8'; if (x > 41 && x < 45) return '#eef4ff'; } });
+  A.eye(41, 26, 3); A.poly([[30, 34], [37, 37], [28, 43]], YELLOW.slice(1));
+  return bake(A, 24, 31);
+});
+const lions = frames(4, (f, a) => {
+  const A = art(66, 62), w = Math.sin(a) * 2, R = ['#6a1c12', '#9a2c1c', '#d8452f', '#f27a5a', '#ffb49a'];
+  for (let i = 0; i < 9; i++) { const an = -.9 + i * .3, L = 24 + (i % 2) * 5; A.line(36, 36, 36 - Math.cos(an) * L * .55 + w, 36 + Math.sin(an) * L, i % 2 ? '#f27a5a' : '#ffd8c4'); A.line(35, 36, 35 - Math.cos(an) * L * .55 + w, 36 + Math.sin(an) * L, i % 2 ? '#9a2c1c' : '#f27a5a'); }
+  for (let i = 0; i < 9; i++) { const x = 18 + i * 4.4; A.line(x, 27, x - 7 + w, 3 + (i % 3) * 3, i % 2 ? '#8a2a1c' : '#f6d8c8'); }
+  A.poly([[1, 24 + w], [8, 26], [16, 31], [16, 35], [8, 40], [1, 42 + w], [4, 33]], R.slice(2));
+  hull(A, [[14, 30], [24, 24], [38, 22], [50, 25], [62, 34]], [[14, 36], [24, 43], [38, 46], [50, 42], [62, 36]], R.slice(1), { paint: (x, y) => { const d = (x + Math.round(Math.sin(y / 5) * 1.5)) % 8; if (d < 3) return pick(['#c9a48c', '#ecd6c4', '#fff4ea'], 1 - (y - 22) / 26, x, y); } });
+  A.eye(52, 30, 3); A.line(55, 38, 61, 36, '#4a140c'); A.line(52, 25, 56, 18, '#8a2a1c');
+  return bake(A, 34, 33);
+});
+// 정어리
+const sardineF = frames(4, (f, a) => {
+  const A = art(16, 8), s = Math.sin(a), C = ['#3c5c7c', '#6f93b4', '#9dbbd2', '#d8e8f4', '#ffffff'];
+  A.poly([[0, 1 + s], [4, 3], [4, 4], [0, 7 + s]], C.slice(1));
+  hull(A, [[3, 3], [7, 1], [12, 1], [15, 4]], [[3, 4], [7, 6], [12, 6], [15, 4]], C.slice(1), { paint: (x, y, v) => v < .3 ? '#3c5c7c' : null });
+  A.eye(12, 3, 1);
+  return bake(A, 8, 4, null);
+});
+// 오징어: 긴 외투막과 마름모 지느러미, 다리 10개
+const squids = frames(8, (f, a) => {
+  const A = art(118, 50), p = Math.max(0, Math.sin(a)), C = ['#8a2c50', '#b84870', '#e0708e', '#f49cb0', '#ffd4de'];
+  for (let i = 0; i < 8; i++) { const y0 = 25 + (i - 3.5) * 2, L = i === 3 || i === 4 ? 46 : 30, pts = []; for (let k = 0; k <= 6; k++) { const q = k / 6; pts.push([68 + q * L * (1 - p * .2), y0 + (i - 3.5) * q * 3 + Math.sin(a + i + q * 4) * 3 * q]); } A.tail(pts, 3.4, 1.2, C.slice(1)); }
+  A.poly([[24, 24], [12, 6 - p * 2], [1, 24], [12, 42 + p * 2]], C.slice(1, 4));
+  hull(A, [[1, 24], [16, 17], [40, 14], [58, 16], [72, 18]], [[1, 26], [16, 33], [40, 36], [58, 34], [72, 32]], C, { paint: (x, y) => (x * 7 + y * 13) % 29 === 0 ? '#a83c62' : null });
+  A.body(66, 25, 8, 9, C); A.eye(67, 22, 5); A.line(58, 17, 58, 33, '#a83c62');
+  return bake(A, 62, 25);
+});
+// 문어: 둥근 머리와 빨판 있는 다리 8개
+const octoArt = (a, swim) => {
+  const A = art(100, 100), cx = 50, V = ['#4e2a7a', '#6e44a0', '#8e62c4', '#a97cdc', '#d0b0f4'], baseY = 52;
+  for (let pass = 0; pass < 2; pass++) for (let i = pass; i < 8; i += 2) {
+    const dir = (i - 3.5) / 3.5, bx = cx + dir * 13, pts = [];
+    for (let k = 0; k <= 12; k++) { const s = k / 12, w = Math.sin(a + i * 1.3 + s * 5) * 4.5 * s; const sx = bx + dir * 33 * s + w, sy = baseY + 17 * Math.sin(Math.min(1, s * 1.7) * Math.PI / 2) - (s > .72 ? (s - .72) * 34 : 0), mx = cx + dir * 8 + dir * 9 * s + w * 1.4, my = baseY + 40 * s; pts.push([lerp(sx, mx, swim), lerp(sy, my, swim)]); }
+    A.tail(pts, 9, 2, pass ? V.slice(1) : V.slice(0, 3));
+    if (pass) for (let k = 3; k < 11; k += 2) A.rect(pts[k][0], pts[k][1] + 2, 2, 1, '#e8d4ff');
+  }
+  A.body(cx, 30, 21 - swim * 3, 25 + swim * 2, V);
+  for (const [x, y, r] of [[58, 15, 3.4], [64, 24, 2.4], [38, 22, 2.4], [55, 9, 1.6]]) A.body(x, y, r, r, V.slice(2));
+  for (const x of [41, 59]) { A.body(x, 41, 5.5, 4.5, V.slice(2)); A.rect(x - 2, 41, 5, 2, '#140a22'); A.line(x - 4, 38, x + 4, 38, '#4e2a7a'); }
+  return bake(A, cx, 50);
+};
+const octoSit = frames(8, (f, a) => octoArt(a, 0)), octoSwim = frames(8, (f, a) => octoArt(a, 1));
+// 꽃게: 넓은 등딱지, 집게, 다리
+const crabArt = (step, wave) => {
+  const A = art(66, 44), R = ['#6e1420', '#a82430', '#dc3c38', '#f8654a', '#ff9c78'];
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) { const up = ((i + (side > 0 ? 1 : 0) + step) & 1) * (step >= 0 ? 2 : 0), bx = 33 + side * (12 + i * 2), kx = 33 + side * (22 + i * 3), ky = 27 + i * 2 - up; A.line(bx, 31 + i, kx, ky, R[2]); A.line(bx, 32 + i, kx, ky + 1, R[1]); A.line(kx, ky, kx + side * 4, 43 - up, R[1]); A.line(kx - side, ky, kx + side * 3, 43 - up, R[0]); }
+  for (const side of [-1, 1]) { const cy = wave ? 9 + (wave === 2 ? (side > 0 ? 3 : 0) : (side > 0 ? 0 : 3)) : 19, cx = 33 + side * 24; A.tail([[33 + side * 14, 26], [33 + side * 22, 27], [cx, cy + 4]], 5, 5, R.slice(1)); A.body(cx, cy, 8, 6.5, R); A.poly([[cx - 1, cy - 5], [cx + side * 4, cy - 10], [cx + side * 6, cy - 3], [cx + side * 2, cy - 4]], R.slice(1)); A.line(cx + side * 1, cy - 4, cx + side * 7, cy - 1, R[0]); }
+  A.body(33, 30, 18, 10, R); A.line(22, 27, 44, 27, R[1], true);
+  for (const x of [28, 37]) { A.rect(x, 17, 2, 5, R[2]); A.eye(x + 1, 16, 3); }
+  return bake(A, 33, 43);
+};
+const crabStill = crabArt(-1, 0), crabWalk = [crabArt(0, 0), crabArt(1, 0)], crabWave = [crabArt(-1, 1), crabArt(-1, 2)];
+// 소라게: 나선 껍데기와 앞으로 나온 몸
+const hermitShell = (() => {
+  const A = art(40, 36), C = ['#8a4a34', '#b8705a', '#e09a78', '#f8c4a0', '#ffe6cc'];
+  A.body(19, 20, 17, 15, C); A.body(12, 11, 9, 8, C); A.body(8, 6, 5, 4.5, C);
+  for (let q = 0; q < 11; q += .1) { const r = 14 - q * 1.2; if (r > 0) A.put(17 + Math.cos(q) * r, 20 + Math.sin(q) * r * .86, '#8a4a34'); }
+  for (let i = 0; i < 9; i++) A.rect(8 + (i * 7) % 24, 10 + (i * 11) % 20, 2, 1, '#8a4a34');
+  return bake(A, 23, 33);
+})();
+const hermitBody = frames(4, (f, a) => {
+  const A = art(34, 30), R = ['#6e1420', '#a82430', '#dc3c38', '#f8654a', '#ff9c78'];
+  for (let i = 0; i < 3; i++) { const st = Math.sin(a + i * 2) * 2; A.line(4 + i * 5, 20, 8 + i * 7 + st, 29, R[1]); A.line(5 + i * 5, 20, 9 + i * 7 + st, 29, R[2]); }
+  A.body(9, 19, 9, 7, R); A.body(23, 22, 7, 5, R); A.line(22, 22, 30, 21, R[0]);
+  for (const x of [12, 17]) { A.line(x, 14, x + 2, 7, R[2]); A.eye(x + 2, 6, 3); }
+  A.line(17, 12, 29, 5, R[3]); A.line(14, 11, 25, 1, R[3]);
+  return bake(A, 4, 29);
+});
+// 해마: 말 머리, 긴 주둥이, 말린 꼬리
+const horseArt = (C, a) => {
+  const A = art(32, 62), f = Math.sin(a) * 1.5;
+  A.poly([[3, 20], [11, 25], [11, 35], [2, 34 + f], [6, 28]], [C[3], C[4]]);
+  A.tail([[14, 38], [13, 45], [14, 51], [19, 55], [24, 53], [24, 49], [21, 48]], 8, 2, C);
+  hull(A, [[9, 30], [12, 21], [17, 18], [22, 22], [25, 30]], [[9, 34], [12, 40], [17, 43], [22, 41], [25, 32]], C);
+  A.tail([[16, 26], [15, 18], [17, 12]], 10, 10, C);
+  A.body(17, 12, 7.5, 7, C); A.poly([[21, 10], [30, 13], [30, 16], [20, 16]], C.slice(1));
+  A.poly([[10, 7], [11, 1], [14, 5], [17, 0], [19, 6]], C.slice(1));
+  for (let y = 21; y < 44; y += 3) { A.line(17, y, 24, y + 1, C[1], true); A.put(10, y, C[4]); }
+  A.eye(19, 11, 2);
+  return bake(A, 14, 30);
+};
+const horseY = frames(4, (f, a) => horseArt(['#8a4a0c', '#c4761a', '#eda02a', '#ffc24a', '#ffe08c'], a));
+const horseP = frames(4, (f, a) => horseArt(['#8a2450', '#c4487a', '#f06a9c', '#ff94ba', '#ffccdd'], a));
+// 해파리
+const jellyArt = (C, a) => {
+  const A = art(42, 68), p = Math.max(0, Math.sin(a));
+  for (let i = 0; i < 6; i++) for (let y = 22; y < 62 - (i & 1) * 10; y++) A.put(8 + i * 5 + Math.sin(y / 5 + i + a) * 2.5 * Math.min(1, (y - 22) / 14), y - p * 2 * (y - 22) / 30, y % 3 ? C[1] : C[3]);
+  for (const s of [-1, 1]) { const pts = []; for (let k = 0; k <= 6; k++) pts.push([21 + s * 4 + Math.sin(a * 1.3 + k + s) * 3 * k / 6, 22 + k * 5]); A.tail(pts, 4, 2, C.slice(1, 4)); }
+  A.body(21, 20, 19 - p * 3, 17 + p * 3, C, (x, y) => y < 24); for (let x = 5 + p * 3; x < 40 - p * 3; x += 5) A.body(x, 24, 3, 2.6, C);
+  A.body(14, 11, 5, 3.5, [C[3], C[4], '#ffffff']);
+  for (let i = -1; i <= 1; i++) A.body(21 + i * 7, 18, 3, 4, [C[0], C[1], C[2]]);
+  return bake(A, 21, 24, null);
+};
+const jellyCache = {};
+const jellySet = col => jellyCache[col] ?? (jellyCache[col] = frames(8, (f, a) => jellyArt(col === '#ff9ccf' ? ['#8a2c68', '#c04c90', '#f07cbc', '#ffaeda', '#ffe0f2'] : ['#1c5c8a', '#2c8cbc', '#5cc0ec', '#a0e2ff', '#e0f8ff'], a)));
+// 곰치 머리
+const morayHead = [0, 1, 2].map(j => {
+  const A = art(40, 30), C = ['#4a4416', '#6e6622', '#99902e', '#c9bd4f', '#ece48c'];
+  hull(A, [[2, 14], [8, 9], [18, 5], [30, 5], [39, 7]], [[2, 15], [8, 17 - j], [18, 17], [30, 22], [39, 23]], C);
+  A.poly([[3, 17 + j], [18, 18], [30, 23], [20, 24 + j * 2], [7, 20 + j * 2]], C.slice(1, 4));
+  if (j) A.poly([[5, 16], [19, 18], [8, 17 + j * 2]], ['#3a0c14', '#6a1a22']);
+  if (j === 2) for (let x = 7; x < 18; x += 3) A.rect(x, 17, 1, 2, '#ffffff');
+  A.eye(14, 10, 3); A.rect(4, 11, 2, 1, C[0]); for (const [x, y] of [[24, 10], [31, 15], [26, 19], [35, 11]]) A.rect(x, y, 2, 2, C[1]);
+  return bake(A, 20, 15);
+});
+const dotBall = (r, pal, ol = OL) => { const A = art(r * 2 + 1, r * 2 + 1); A.body(r + .5, r + .5, r + .3, r + .3, pal); return bake(A, r, r, ol); };
+const morayPat = dotBall(2, ['#5a521c', '#7a6a2a'], null), morayBody = [dotBall(8, ['#4a4416', '#6e6622', '#99902e', '#c9bd4f', '#ece48c']), dotBall(8, ['#4a4416', '#6e6622', '#99902e', '#c9bd4f', '#ece48c'], null)];
+const eelSeg = [dotBall(3, ['#a8a492', '#d8d4c2', '#f8f4e6']), dotBall(3, ['#a8a492', '#d8d4c2', '#f8f4e6'], null)], eelSpot = dotBall(1, ['#3a3a3a', '#3a3a3a'], null);
+const eelHead = (() => { const A = art(11, 9); A.body(5.5, 4.5, 5, 4, ['#a8a492', '#d8d4c2', '#f8f4e6']); A.eye(7, 3, 2); A.line(7, 6, 10, 6, '#7a766a'); return bake(A, 3, 5); })();
+// 대왕조개
+const clamShell = up => {
+  const A = art(58, 26), C = ['#5a3c7a', '#7c5aa0', '#a684c8', '#c9a7e8', '#ecd8ff'];
+  for (let x = 1; x < 57; x++) { const u = (x - 29) / 28, wave = Math.abs(Math.sin((x - 1) / 56 * Math.PI * 6)) * 4, H2 = Math.sqrt(Math.max(0, 1 - u * u)) * 14 + wave; for (let k = 0; k <= H2; k++) { const y = up ? 22 - k : 3 + k * .62; A.put(x, y, (x - 1) % 9 === 0 ? C[1] : pick(C, up ? .35 + k / H2 * .55 : .7 - k / H2 * .55, x, y | 0)); } }
+  return bake(A, 29, up ? 22 : 3);
+};
+const clamTop = clamShell(true), clamBot = clamShell(false);
+const clamMeat = [0, 1, 2, 3].map(o => { const A = art(50, 24); const hh = 4 + o * 3; A.body(25, 13, 23, hh, ['#14507a', '#1f7cae', '#2fa3d6', '#6cd0f4']); for (const x of [8, 15, 24, 34, 42]) A.rect(x, 13 - hh * .45 + (x % 3), 2, 2, '#a8ecff'); if (o > 1) { A.body(25, 12, 6, 6, ['#b8b0c8', '#e8e0f0', '#ffffff', '#ffffff']); A.rect(22, 9, 2, 2, '#ffffff'); } return bake(A, 25, 13); });
+const starArt = col => { const A = art(26, 26), pts = []; for (let i = 0; i < 10; i++) { const r = i % 2 ? 4.5 : 12.5, a = i / 10 * Math.PI * 2 - Math.PI / 2; pts.push([13 + Math.cos(a) * r, 13 + Math.sin(a) * r]); } A.poly(pts, col === '#ff7f6e' ? ['#a83424', '#e05844', '#ff7f6e', '#ffb0a0'] : ['#b87810', '#e8a428', '#ffc94d', '#ffe498']); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 - Math.PI / 2; for (let r = 0; r < 9; r += 3) A.put(13 + Math.cos(a) * r, 13 + Math.sin(a) * r, '#fff4d8'); } return bake(A, 13, 13); };
+const starImg = { '#ff7f6e': starArt('#ff7f6e'), '#ffc94d': starArt('#ffc94d') };
+const pellet = (() => { const A = art(4, 4); A.body(2, 2, 2.2, 2.2, ['#8a4a1c', '#c07c34', '#f0b866']); return bake(A, 2, 2); })();
+const anemTip = dotBall(3, ['#b878d8', '#e0a8f4', '#fbdcff'], null), anemSeg = [dotBall(2, ['#7a2cb0', '#b066f0', '#d29cff'], null), dotBall(2, ['#8a3cc0', '#c77dff', '#e4bcff'], null)];
+const anemFoot = (() => { const A = art(50, 20); A.body(25, 10, 24, 9, ['#a8285c', '#d84880', '#ff6fa8', '#ffa8cc']); return bake(A, 25, 10); })();
+
+// ───── 기존 생물에 도트 그림 입히기 (움직임·터치·먹이 로직은 그대로) ─────
+const bySwim = (list, f) => fr(list, f.ph);
+drawClown = f => stamp(bySwim(clowns, f));
+drawBlueTang = f => stamp(bySwim(tangs, f));
+drawYellowTang = f => stamp(bySwim(yellows, f));
+drawChromis = f => stamp(bySwim(chromisF, f));
+drawPuffer = f => stamp(fr(puffers[Math.round(clamp(f.puff, 0, 1) * 3)], f.ph));
+drawAngel = f => stamp(bySwim(angels, f));
+drawLionfish = f => stamp(bySwim(lions, f));
+drawMola = f => stamp(bySwim(molas, f));
+Object.assign(FISH.clown, { draw: drawClown, sz: [1, 1], box: [0, 0, 60, 40] });
+Object.assign(FISH.blueTang, { draw: drawBlueTang, sz: [1, 1], box: [0, 0, 72, 50] });
+Object.assign(FISH.yellowTang, { draw: drawYellowTang, sz: [1, 1], box: [0, 0, 56, 56] });
+Object.assign(FISH.chromis, { draw: drawChromis, sz: [1, 1], box: [0, 0, 40, 24] });
+Object.assign(FISH.puffer, { draw: drawPuffer, sz: [1, 1], box: [0, 0, 64, 48] });
+Object.assign(FISH.angel, { draw: drawAngel, sz: [1, 1], box: [0, 0, 96, 108] });
+Object.assign(FISH.lionfish, { draw: drawLionfish, sz: [1, 1], box: [0, -6, 120, 108] });
+Object.assign(FISH.mola, { draw: drawMola, sz: [1, 1], box: [0, 0, 120, 170] });
+drawShark = s => { const open = s.mouth > .15; stamp(fr(s.hammer ? (open ? hammersOpen : hammers) : (open ? sharksOpen : sharks), s.ph)); };
+// 먼 곳의 큰 고래: 올 때마다 혹등고래와 고래상어가 번갈아 나온다
+let bigKind = 0;
+drawWhale = s => stamp(fr(s.kind2 ? whaleShark : humpback, s.ph));
+const whaleReset = Whale.prototype.reset;
+Whale.prototype.reset = function (w) { whaleReset.call(this, w); this.kind2 = bigKind++ % 2; this.x = this.dir > 0 ? -470 : W + 470; this.y = rand(190, 250); this.box = this.kind2 ? [0, 0, 660, 170] : [20, 0, 760, 220]; };
+drawDolphin = d => stamp(fr(dolphins, d.ph));
+drawOrca = d => stamp(fr(orcas, d.ph));
+drawTurtle = c => stamp(c.hide > .75 ? turtleHid : c.hide > .25 ? turtleMid : fr(turtles, c.ph));
+drawManta = m => stamp(fr(mantas, m.ph));
+drawSquid = s => stamp(fr(squids, s.ph));
+drawOcto = (o, t) => stamp(fr(o.swim > .5 ? octoSwim : octoSit, o.swim > .5 ? o.pulse : t * 2.2));
+drawCrab = (c, t) => stamp(c.wave > 0 ? crabWave[(t * 8 | 0) % 2] : c.walk ? crabWalk[(t * 9 | 0) % 2] : crabStill);
+drawHermit = (h, t) => {
+  if (h.out > .08) { ctx.save(); ctx.translate(lerp(-20, 14, h.out), 2); ctx.scale(h.out, h.out); stamp(fr(hermitBody, h.walk ? t * 12 : 0)); ctx.restore(); }
+  ctx.save(); ctx.rotate(h.shake > 0 ? Math.sin(t * 30) * .08 : 0); stamp(hermitShell, -10, 2); ctx.restore();
+};
+drawSeahorse = (h, t) => stamp(fr(h.col === '#f5a524' ? horseY : horseP, t * 9));
+drawJelly = (j, t) => stamp(fr(jellySet(j.col), j.ph));
+Sardines.prototype.render = function (t) {
+  if (!this.run) return;
+  const sp = 1 + this.scat * 1.6, ball = .8 + .2 * Math.sin(t * .9);
+  for (const f of this.fs) {
+    ctx.save(); ctx.translate(this.x + (f.ox * ball + Math.sin(t * 2 + f.ph) * 12) * sp, this.y + (f.oy * ball + Math.cos(t * 2.4 + f.ph) * 9) * sp); ctx.scale(this.dir, 1);
+    stamp(fr(sardineF, t * 14 + f.ph)); ctx.restore();
+  }
+};
+Moray.prototype.draw = function () {
+  if (this.ext < .03) return;
+  const h = this.hole, hp = this.headPos(), pts = [];
+  for (let k = 0; k <= 16; k++) { const s = k / 16; pts.push([lerp(h.x + 8, hp.x + 14, s), lerp(h.y, hp.y, s) + Math.sin(s * Math.PI) * 10]); }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, h.x + 16, H); ctx.clip();
+  for (const [x, y] of pts) stamp(morayBody[0], x, y);
+  for (const [x, y] of pts) stamp(morayBody[1], x, y);
+  for (let k = 1; k < 15; k += 2) stamp(morayPat, pts[k][0], pts[k][1] - 6 + (k % 4) * 2);
+  ctx.restore();
+  stamp(morayHead[this.snap > 0 ? (this.jaw > .5 ? 2 : 1) : (this.jaw > .3 ? 1 : 0)], hp.x, hp.y);
+};
+Eels.prototype.draw = function (t) {
+  const b = this.base;
+  for (const e of this.eels) {
+    const x = b.x + e.dx, y = b.y - Math.abs(e.dx) * .05;
+    ctx.fillStyle = '#4a3420'; ctx.fillRect(x - 8, y - 2, 16, 4);
+    if (e.h < 3) continue;
+    const pts = []; const n = Math.max(2, Math.round(e.h / 4));
+    for (let k = 0; k <= n; k++) { const s = k / n; pts.push([x + Math.sin(t * 1.4 + e.ph + s * 2) * 7 * s + (s > .8 ? (s - .8) * 30 : 0), y - e.h * s]); }
+    for (const p of pts) stamp(eelSeg[0], p[0], p[1]);
+    for (const p of pts) stamp(eelSeg[1], p[0], p[1]);
+    for (let k = 2; k < n; k += 3) stamp(eelSpot, pts[k][0], pts[k][1]);
+    stamp(eelHead, pts[n][0] + 2, pts[n][1]);
+  }
+};
+Clam.prototype.draw = function () {
+  const { x, y } = this.pos, o = this.open;
+  if (o > .05) stamp(clamMeat[Math.min(3, Math.round(o * 6))], x, y - 6 - o * 12);
+  stamp(clamBot, x, y - 2);
+  stamp(clamTop, x, y - 2 - o * 34);
+};
+Star.prototype.draw = function () {
+  const { x, y } = this.pos, hop = this.spinT > 0 ? Math.sin((1 - this.spinT) * Math.PI) * 40 : 0;
+  ctx.save(); ctx.translate(x, y - hop); ctx.scale(1, hop > 0 ? 1 : .65); ctx.rotate(this.a); stamp(starImg[this.c]); ctx.restore();
+};
+drawAnemone = (a, t) => {
+  const shy = anemoneShy;
+  for (let i = 0; i < 16; i++) {
+    const s = i / 15 - .5, len = (55 + Math.cos(i * 1.7) * 12) * (1 - shy * .55);
+    let ex, ey;
+    for (let k = 0; k <= 12; k++) { const f = k / 12; ex = a.x + s * 70 + s * 60 * f * (1 - shy * .6) + Math.sin(t * 1.6 + i + f * 3) * 8 * f; ey = a.y - 22 - f * len; stamp(anemSeg[i % 2], ex, ey); }
+    stamp(anemTip, ex, ey);
+  }
+  stamp(anemFoot, a.x, a.y - 12);
+};
+
+// ───── 배경 ─────
+const clumpCache = new Map();
+function weedArt(pal, h, w) {
+  const A = art(w + 14, h), mid = (w + 14) / 2;
+  for (let i = 0; i < h; i++) {
+    const y = h - 1 - i, half = Math.max(1, Math.round(w / 2 * (1 - i / h * .7))), x = mid + Math.sin(i / 11) * 2;
+    for (let j = -half; j <= half; j++) A.put(x + j, y, pick(pal, .7 - (j + half) / (half * 2 || 1) * .6, (x + j) | 0, y));
+    if (i % 11 === 5 && i < h - 8) { const side = (i / 11 | 0) % 2 ? 1 : -1; for (let q = 1; q < 10; q++) { const lw = Math.round(Math.sin(q / 10 * 3.14) * 3); for (let l = 0; l <= lw; l++) A.put(x + side * (half + q), y - q * .6 - lw / 2 + l, l === 0 ? pal[pal.length - 1] : pal[1]); } }
+  }
+  return A;
+}
+// 해초는 6점 높이씩 잘라서 흔들리게 붙인다
+drawBlade = (b, t) => {
+  let img = clumpCache.get(b);
+  if (!img) {
+    const warm = b.c2 === '#ffb196' || b.c2 === '#ffe08a', far = !b.c2;
+    const pal = far ? ['#0f3450', '#144260', '#1a5070', '#1f5c7c'] : warm ? (b.c2 === '#ffb196' ? ['#8a2c24', '#c04a38', '#f0705a', '#ffa890'] : ['#8a5c10', '#c08a1c', '#e8b030', '#ffdc78']) : ['#0e4434', '#18704a', '#2ea45c', '#7ad878'];
+    img = bake(weedArt(pal, Math.max(10, Math.round(b.h / 2)), Math.max(4, Math.round(b.w / 3))), 0, 0, far ? null : OL);
+    clumpCache.set(b, img);
+  }
+  const h = img.height, bx = b.x + b.lean * b.h * .5;
+  for (let y = 0; y < h; y += 6) {
+    const s = 1 - (y + 3) / h, dx = Math.sin(t * 1.1 + b.ph + s * 2.6) * b.amp * s * s, sh = Math.min(6, h - y);
+    ctx.drawImage(img, 0, y, img.width, sh, Math.round((bx + dx) / 2 - img.width / 2) * 2, Math.round(b.y / 2 - h + y) * 2, img.width * 2, sh * 2);
+  }
+};
+// 물·바위산·모래·바위·산호는 한 번만 그려 둔다
+buildLayers = () => {
+  layerNight = night; clumpCache.clear();
+  const w = cv.width, h = cv.height;
+  let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
+  const toCanvas = A => { const c = bake(A, 0, 0, null), o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d').drawImage(c, -1, -1); return o; };
+  // 뒤쪽
+  const B = art(w, h);
+  const water = night > .5 ? ['#040914', '#061024', '#0a1a34', '#0e2646', '#123456', '#184466', '#205676'] : ['#0a1830', '#0e2646', '#123a5e', '#184e74', '#20668a', '#2c84a2', '#48a6ba'];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) B.put(x, y, pick(water, Math.pow(Math.max(0, 1 - y / (h * .92)), 1.15) + Math.max(0, .2 - Math.hypot(x - w / 2, y * 1.6) / 1400), x, y));
+  for (const [col, lit, base, amp, f] of [['#123456', '#1a476e', .7, 34, 43], ['#0d2844', '#14385a', .79, 24, 27]]) for (let x = 0; x < w; x++) { const top = Math.round(h * base - Math.abs(Math.sin(x / f + f)) * amp - Math.sin(x / 9) * 3 - Math.sin(x / 4) * 1.5); for (let y = top; y < h; y++) B.put(x, y, y < top + 2 || (y < top + 7 && (x + y) % 3 === 0) ? lit : col); }
+  // 위에서 비스듬히 내려오는 빛줄기 (밤에는 없음)
+  if (night < .5) for (const [fx, rw] of [[.11, 26], [.34, 44], [.64, 22], [.82, 36]]) for (let y = 0; y < h * .77; y++) { const l = Math.round(w * fx + y * .34); for (let i = 0; i < rw + y / 9; i++) { const c = B.get(l + i, y), k = water.indexOf(c); if (k >= 0 && k < water.length - 1 && (i + y * 2) % 4 < 2) B.put(l + i, y, water[k + 1]); } }
+  // 먼 모래성
+  const cx = Math.round(w * .62);
+  for (const [x, y, cw, ch] of [[8, 196, 52, 62], [0, 180, 14, 78], [56, 186, 14, 72], [26, 162, 16, 40]]) { for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) B.put(cx + x + i, y + j, pick(['#173452', '#214770', '#2e5b86'], 1 - i / cw, cx + x + i, y + j)); for (let i = 0; i < cw; i += 5) B.rect(cx + x + i, y - 3, 3, 3, '#214770'); }
+  for (const [x, y] of [[30, 172], [6, 196], [61, 200], [32, 214]]) { B.rect(cx + x, y, 5, 8, '#071020'); B.rect(cx + x + 1, y - 1, 3, 1, '#071020'); }
+  B.rect(cx + 33, 146, 1, 14, '#8aa4c4'); B.rect(cx + 34, 146, 11, 4, '#e0504a'); B.rect(cx + 34, 150, 7, 2, '#e0504a');
+  // 모래
+  const sand = ['#4a3320', '#6d4e2c', '#92703c', '#b9964e', '#dcbc6c', '#f4dc94'];
+  for (let x = 0; x < w; x++) { const top = Math.round(sandY(x * 2) / 2); for (let y = top; y < h; y++) B.put(x, y, y === top ? '#ffeaa8' : pick(sand, .84 - (y - top) / 58 + (rnd() - .5) * .14 + Math.sin(x / 13 + y / 3) * .05, x, y)); }
+  for (let i = 0; i < w / 5; i++) { const x = rnd() * w, y = sandY(x * 2) / 2 + 5 + rnd() * 36, l = 2 + rnd() * 3 | 0; B.rect(x, y, l, 2, ['#4a3320', '#7a8aa0', '#e8d4b0', '#a4623c'][i % 4]); B.rect(x, y, l - 1, 1, '#f4e4c0'); }
+  layerBack = toCanvas(B);
+  // 앞쪽: 바위(곰치 구멍), 산호, 조개·성게
+  const F = art(w, h), rock = ['#141e30', '#26344a', '#3c4e68', '#566c88', '#7c94ac'];
+  const boulder = (x, y, rx, ry, floor) => { for (let j = -ry; j <= floor; j++) for (let i = -rx; i <= rx; i++) { const a = i / rx, b = j / ry, d = a * a + b * b + Math.sin((x + i) / 5) * .04 + Math.sin((y + j) / 4) * .04; if (d <= 1) F.put(x + i, y + j, d > .86 && b > -.3 ? rock[0] : pick(rock, (-a * .3 - b * .7 + Math.sqrt(Math.max(0, 1 - d)) * .55 + .5) / 1.5 + (rnd() - .5) * .18, x + i, y + j)); } };
+  for (const rk of scene.rocks) { const x = Math.round(rk.x / 2), y = Math.round(rk.y / 2), rx = Math.round(rk.w / 4), ry = Math.round(rk.h / 2); boulder(x, y, rx, ry, 8); boulder(x - rx * .72 | 0, y + 3, rx * .36 | 0, ry * .45 | 0, 6); boulder(x + rx * .7 | 0, y + 4, rx * .42 | 0, ry * .4 | 0, 5);
+    if (rk.hole) { const hx = rk.hole.x / 2, hy = rk.hole.y / 2; for (let j = -12; j <= 12; j++) for (let i = -15; i <= 15; i++) { const d = (i / 15) ** 2 + (j / 12) ** 2; if (d <= 1) F.put(hx + i, hy + j, d > .7 ? '#1c2840' : '#070c18'); } } }
+  const coral = (x, y, len, ang, cw, pal) => { const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len; for (let i = 0; i <= len; i++) { const px = x + (x2 - x) * i / len, py = y + (y2 - y) * i / len; for (let j = 0; j < cw; j++) F.put(px + j, py, pal[j === 0 ? 2 : j === cw - 1 ? 0 : 1]); } if (len > 8) { coral(x2, y2, len * .72, ang - .5 - rnd() * .2, Math.max(2, cw - 1), pal); coral(x2, y2, len * .72, ang + .5 + rnd() * .2, Math.max(2, cw - 1), pal); } else F.rect(x2, y2 - 1, cw, 2, pal[3]); };
+  for (const c of scene.corals) { const b = c.br[0]; coral(b.x0 / 2, b.y0 / 2, 21, -1.57, 5, c.col === '#ff8fab' ? ['#8e2452', '#d6487e', '#ff78a4', '#ffc0d4'] : ['#a84a10', '#e8781c', '#ffa63c', '#ffd890']); }
+  coral(w * .15, sandY(w * .3) / 2 + 6, 17, -1.7, 4, ['#4e2484', '#8a48c8', '#b878f0', '#e4c0ff']);
+  for (const d of scene.deco) {
+    const x = d.x / 2, y = d.y / 2;
+    if (d.t === 'shell') { for (let a = Math.PI; a <= Math.PI * 2; a += .04) for (let q = 0; q <= 10; q++) F.put(x + Math.cos(a) * q, y + 3 + Math.sin(a) * q * .85, Math.round(a * 5) % 3 === 0 ? '#d8907a' : q > 8 ? '#ffe8da' : '#ffc4ac'); }
+    else if (d.t === 'urchin') { for (let i = 0; i < 17; i++) { const a = Math.PI + i / 16 * Math.PI; F.line(x + Math.cos(a) * 5, y + Math.sin(a) * 5, x + Math.cos(a) * 15, y + Math.sin(a) * 13, i % 2 ? '#8a48b0' : '#5b2d7a'); } F.body(x, y - 1, 10, 8, ['#3c1a58', '#5b2d7a', '#7b3fa0', '#a86cc8']); }
+  }
+  layerFront = toCanvas(F);
+};
+// 생물 크기 기본값(1)과 누르는 범위를 새 그림에 맞춘다
+const initBase = init;
+init = function () {
+  initBase();
+  const set = (c, box) => { c.sc = 1; c.box = box; };
+  set(shark, [0, 0, 340, 100]); set(hammer, [0, 0, 340, 110]); set(dolphin, [0, 0, 230, 90]); set(orca, [0, 0, 390, 150]);
+  set(turtle, [0, 0, 170, 90]); set(manta, [0, 0, 160, 240]); set(squid, [-20, 0, 220, 80]); set(octo, [0, -26, 130, 130]);
+  set(crab, [0, -36, 130, 76]); set(hermit, [0, -34, 90, 70]); for (const s of seahorses) set(s, [6, 0, 60, 120]);
+  for (const j of jellies) set(j, [0, 14, 70, 120]);
+  set(whale, [20, 0, 760, 220]); whale.kind2 = 0; bigKind = 1; sardines.sc = 1;
+  moray.sc = eels.sc = clam.sc = 1;
+};
+
 // ───────── 시작 ─────────
 let ROT = false;
 function resize() {
-  DPR = Math.min(2, devicePixelRatio || 1);
-  ROT = innerHeight > innerWidth; document.documentElement.classList.toggle('rot', ROT);
+  ROT = innerHeight > innerWidth; DPR = 300 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
   cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
-  S = cv.height / H; W = cv.width / S;
+  S = cv.height / H; W = cv.width / S; ctx.imageSmoothingEnabled = false;
   const first = !scene; buildScene(); layerBack = null;
   if (first) init();
   else {
