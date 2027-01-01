@@ -831,12 +831,12 @@ const DK = {
   trice: { sp: 23, run: 170, d: [.3, .85], eat: 'leaf' }, stego: { sp: 18, run: 60, d: [.25, .8], eat: 'leaf' }, carno: { sp: 34, run: 250, d: [.25, .85], eat: 'meat' }, ankylo: { sp: 15, run: 50, d: [.45, .95], eat: 'leaf' }, pachy: { sp: 30, run: 170, d: [.5, 1], eat: 'leaf' }, raptor: { sp: 46, run: 240, d: [.45, 1], eat: 'meat' }, dimet: { sp: 15, run: 70, d: [.6, 1], eat: 'meat' },
 };
 const GROUPS = [['brachio', 3.2, [1, .42]], ['diplo', 3, [1]], ['trex', 2, [1]], ['spino', 2, [1]], ['theri', 1.5, [1]], ['para', 2, [1, .8]], ['trice', 1.8, [1, .5]], ['stego', 1.4, [1]], ['carno', 1.3, [1]], ['ankylo', 1, [1]], ['pachy', 1.2, [1, .94]], ['raptor', 1.3, [1, 1, .88]], ['dimet', .8, [1]]].map(([id, w, ks], i) => ({ id, w, ks, on: false, last: -i * 7 - Math.random() * 60, m: [] }));
-const GIANT = id => id === 'brachio' || id === 'diplo', HUNT = id => id === 'trex' || id === 'spino';
+const GIANT = id => id === 'brachio' || id === 'diplo';
 const STAGE_W = 6.6; let dinos = [], foods = [], stageT = 20;
 class Dino {
   constructor(id, k, x, d) { this.id = id; this.k = k; this.K = DK[id]; this.x = this.tx = x; this.d = this.td = d; this.dir = Math.random() < .5 ? 1 : -1; this.st = 'idle'; this.tm = rand(.5, 3); this.ph = rand(0, 9); this.nod = 0; this.mv = 0; this.dst = 0; this.hop = 0; this.act = null; this.at = 0; this.v = this.K.sp; const A = dino(id, k); this.half = (A.w / 2 - A.pad * .7) / S; this.hh = (A.top) / S; this.front = (A.x1 - 4) / S; }
   get y() { return groundY(this.d); }
-  get busy() { return this.out || this.st === 'enter' || this.act || this.st === 'dash' || this.st === 'butt'; }
+  get busy() { return this.out || this.st === 'enter' || this.act || this.st === 'dash' || this.st === 'butt' || this.st === 'hold'; }
   go(x, d, st, v) { this.tx = x; this.td = clamp(d, 0, 1); this.st = st; this.v = v ?? this.K.sp * (this.k < .7 ? 1.1 : 1); if (Math.abs(x - this.x) > 4) this.dir = x > this.x ? 1 : -1; }
   spot() {   // 다른 공룡과 겹치지 않는 빈자리
     let best = this.x, bs = -1e9; for (let i = 0; i < 10; i++) { const x = rand(GIANT(this.id) ? W * .46 : Math.min(W * .3, this.half * .7 + 20), W - Math.min(W * .3, this.half * .7 + 20)); let s = -Math.abs(x - this.x) * .1 + rand(0, 12); for (const b of dinos) if (b !== this && b.g !== this.g) s -= Math.max(0, 1 - Math.abs(b.tx - x) / (this.half + b.half + 20)) * 130; if (s > bs) { bs = s; best = x; } } return best;
@@ -854,6 +854,7 @@ class Dino {
       case 'idle': this.tm -= dt; if (GIANT(this.id)) nod = Math.max(0, Math.sin(t * .35 + this.ph)) * .3; if (this.tm <= 0) this.pick(); break;
       case 'graze': nod = this.K.eat === 'leaf' ? (this.id === 'brachio' ? .5 : 1) : .35; this.tm -= dt; if (this.tm <= 0) { this.st = 'idle'; this.tm = rand(1, 2.5); } break;
       case 'eat': { const f = this.food; if (!f || f.gone) { this.st = 'idle'; this.tm = rand(.8, 1.8); this.food = null; break; } nod = this.id === 'brachio' ? 1 : .78 + .22 * Math.sin(t * 8); if (f.landed) { this.ct -= dt; if (this.ct <= 0) { this.ct = .4; f.amt -= .08; burst('crumb', f.x, f.y - 8, 3, 80, { r: 3, max: .6, c: f.kind === 'meat' ? '#d8485c' : '#7cc04c' }); if (Math.random() < .5) SFX.chomp(); if (f.amt <= 0) { removeFood(f); spawn('heart', this.x + this.front * .6 * this.dir, this.y - this.hh * .8, { r: 8, vy: -20 }); } } } break; }
+      case 'hold': if (!this.bout) { this.st = 'idle'; this.tm = 1; } nod = this.bn ?? 0; break;
       default: mv = 1; this.step(dt);
     }
     if (this.startle > 0) { this.startle -= dt; }
@@ -867,7 +868,7 @@ class Dino {
   arrive() {
     if (this.out) { this.gone = true; return; }
     if (this.st === 'food') { const f = this.food; if (f && !f.gone) { this.st = 'eat'; this.ct = .3; this.dir = f.x > this.x ? 1 : -1; } else { this.st = 'idle'; this.tm = 1; } return; }
-    if (this.st === 'butt') { const o = this.foe; if (o && o.st === 'butt') return; }
+    if (this.st === 'butt') { this.st = 'hold'; this.bn = 0; return; }
     this.st = 'idle'; this.tm = rand(1, 3);
   }
   // 누르거나 혼자서 하는 행동. quiet 이면 소리를 내지 않는다
@@ -875,13 +876,14 @@ class Dino {
     const id = this.id, s = quiet ? null : SFX[id], y = this.y - this.hh * .7, fx = this.x + this.dir * this.front * .8; const A = (n, l) => { this.act = n; this.at = 0; this.al = l; this.st = 'act'; this.fired = 0; this.food = null; };
     const dash = (len, hop) => { const room = this.dir > 0 ? W - 50 - this.x : this.x - 50; if (room < len * .6) this.dir *= -1; this.go(clamp(this.x + this.dir * len, 50, W - 50), this.d, 'dash', this.K.run); if (hop) this.hopT = .6; };
     if (this.baby) { this.hopT = .6; burst('heart', this.x, y, 3, 50, { r: 7 }); if (s) SFX.baby(); return; }
+    if (!quiet) { const o = rival(this); if (o) { bouts.push(new Bout(this, o, 'fight', true)); return; } }
     switch (id) {
       case 'trex': case 'spino': A(id === 'trex' ? 'roar' : 'fish', id === 'trex' ? 2 : 2.6); break;
       case 'brachio': A('reach', 2.8); break; case 'diplo': A('whip', 2); break; case 'para': A('horn', 2.2); break; case 'stego': A('swing', 1.9); break; case 'ankylo': A('slam', 1.7); break; case 'theri': A('claw', 1.7); break; case 'dimet': A('bask', 2); break;
       case 'trice': if (quiet) { A('stomp', 1.2); break; } dash(300); quake = Math.max(quake, .3); burst('puff', this.x, this.y, 7, 80, { r: 8, max: .8, c: '#dcc494' }); break;
       case 'carno': dash(quiet ? 160 : 460); break;
-      case 'raptor': for (const b of this.g?.m ?? [this]) if (b.dir !== undefined && !b.out && b.st !== 'enter') { b.act = null; b.food = null; b.dir = this.dir; b.go(clamp(b.x + this.dir * (quiet ? 140 : 330) + rand(-20, 20), 40, W - 40), b.d, 'dash', b.K.run * rand(.85, 1)); b.hopT = .6; } break;
-      case 'pachy': { const o = this.g?.m.find(b => b !== this && !b.out && b.st !== 'enter' && !b.gone); if (!o) { dash(180, true); break; } const c = clamp((this.x + o.x) / 2, 120, W - 120), me = this.x <= o.x ? -1 : 1, gap = this.front * .96, td = (this.d + o.d) / 2; for (const [b, q] of [[this, me], [o, -me]]) { b.act = null; b.food = null; b.foe = b === this ? o : this; if (Math.abs(b.x - c) < 90) b.x0 = 1; b.go(c + q * gap, td, 'butt', b.K.run); b.dir = -q; } this.clash = { c, o }; this.loud = !quiet; break; }
+      case 'raptor': for (const b of this.g?.m ?? [this]) if (b === this || (b.dir !== undefined && !b.busy)) { b.act = null; b.food = null; b.dir = this.dir; b.go(clamp(b.x + this.dir * (quiet ? 140 : 330) + rand(-20, 20), 40, W - 40), b.d, 'dash', b.K.run * rand(.85, 1)); b.hopT = .6; } break;
+      case 'pachy': { const o = this.g?.m.find(b => b !== this && !b.busy && !b.gone); if (o) bouts.push(new Bout(this, o, 'bonk', !quiet)); else dash(180, true); break; }
     }
     if (s) s(); if (!quiet && !['trex', 'pachy'].includes(id)) burst(id === 'brachio' || id === 'dimet' ? 'heart' : 'star', this.x + this.dir * this.front * .4, y, 4, 60, { r: 7 });
   }
@@ -913,22 +915,66 @@ class Dino {
     if (this.act === 'fish' && this.at > .95) { const p = A.mp(64, 14), X = sx(this.x) + Math.round((p[0] - A.ax + 1) * this.dir), Y = sy(this.y) + Math.round(p[1] - A.ay) - 5, f = Math.round(Math.sin(t * 22)); onPix(() => { dot(X - 4, Y - 1, 9, 5, INK); dot(X - 3, Y, 7, 3, '#90c8e8'); dot(X - 3, Y, 7, 1, '#d8f0fc'); dot(X + (f > 0 ? 4 : -6), Y - 1, 2, 5, '#5c98c8'); }); }
   }
 }
-function clashUpd() {   // 박치기: 서로 달려와 머리를 부딪고 튕겨 나간다
-  for (const b of dinos) { if (!b.clash) continue; const o = b.clash.o; if (b.st !== 'butt' && o.st !== 'butt') { const X = b.clash.c, y = b.y - b.hh * .8; b.clash = null; if (b.out || o.out || b.act || o.act) continue; quake = Math.max(quake, .15); burst('star', X, y, 8, 120, { r: 7 }); spawn('ring', X, y, { r: 6, max: .4 }); if (b.loud) SFX.bonk(); for (const q of [b, o]) { q.hopT = .6; q.st = 'idle'; q.tm = rand(1, 2); } } }
+// ── 겨루기: 파키케팔로사우루스의 박치기(bonk), 육식 공룡끼리의 싸움(fight) ──
+let bouts = [], fightT = 14;
+const MIGHT = { trex: 10, spino: 9.5, carno: 6, raptor: 5, dimet: 3 };
+const rival = me => MIGHT[me.id] ? dinos.filter(b => b !== me && b.id !== me.id && MIGHT[b.id] && !b.baby && !b.busy && b.x > 20 && b.x < W - 20).sort((a, b) => Math.abs(a.x - me.x) - Math.abs(b.x - me.x))[0] : null;
+class Bout {
+  constructor(a, b, kind, loud) {
+    if (a.x > b.x) [a, b] = [b, a]; this.a = a; this.b = b; this.kind = kind; this.loud = loud; this.t = 0; this.all = 0; this.ph = 'come'; this.round = 0; this.win = Math.random() * (MIGHT[a.id] + MIGHT[b.id]) < MIGHT[a.id] ? a : b;
+    this.ga = a.front * (kind === 'bonk' ? .96 : .9); this.gb = b.front * (kind === 'bonk' ? .96 : .9); const far = kind === 'bonk' ? 130 : 0; this.c = clamp((a.x + b.x) / 2, this.ga * 1.7 + far + 20, W - this.gb * 1.7 - far - 20);
+    const d = clamp((a.d + b.d) / 2, Math.max(a.K.d[0], b.K.d[0]), Math.max(.3, Math.min(a.K.d[1], b.K.d[1]))); this.each((q, s, g) => { q.bout = this; q.act = null; q.food = null; q.bn = 0; q.go(this.c + s * (g + far), d, 'butt', kind === 'bonk' ? q.K.run * .5 : Math.min(q.K.run, 130)); });
+    if (kind === 'fight') for (const q of [a, b]) for (const m of q.g?.m ?? []) if (m !== q && !m.busy) { m.go(clamp(this.c + (q === a ? -1 : 1) * (q.half * 2 + rand(20, 70)), 40, W - 40), clamp(d + rand(.1, .3), 0, 1), 'walk', m.K.sp * 2); }
+  }
+  each(fn) { fn(this.a, -1, this.ga); fn(this.b, 1, this.gb); }
+  get there() { return this.a.st === 'hold' && this.b.st === 'hold'; }
+  next(p) { this.ph = p; this.t = 0; this.did = 0; }
+  face() { this.a.dir = 1; this.b.dir = -1; this.each(q => { q.bx = q.x; }); }
+  snd(k) { if (this.loud) SFX[k]?.(); }
+  end() { this.done = true; this.each(q => { q.bout = null; q.bn = 0; if (q.st === 'hold' || q.st === 'butt') { q.st = 'idle'; q.tm = rand(1, 2.5); } }); }
+  hitFx(x, y, big) { burst('star', x, y, big ? 9 : 6, 130, { r: 7 }); spawn('ring', x, y, { r: 7, max: .4 }); quake = Math.max(quake, big ? .35 : .15); }
+  update(dt) {
+    this.t += dt; this.all += dt; const { a, b, t } = this; if (a.gone || b.gone || a.out || b.out || this.all > 30) { this.end(); return; }
+    const hx = this.c, hy = Math.min(a.y, b.y) - Math.min(a.hh, b.hh) * .75;
+    if (this.ph === 'come') { if (t > 9) this.each(q => { if (q.st === 'butt') q.st = 'hold'; }); if (this.there) { this.face(); this.next(this.kind === 'bonk' ? 'ready' : 'glare'); } return; }
+    if (this.kind === 'bonk') {
+      if (this.ph === 'ready') { this.each(q => { q.bn = .6; if (Math.random() < dt * 9) spawn('puff', q.x - q.dir * 14, q.y, { r: 5, max: .5, c: '#dcc494' }); }); if (t > .6) { this.each((q, s, g) => { q.go(this.c + s * g, q.d, 'butt', q.K.run); }); this.next('rush'); } }
+      else if (this.ph === 'rush') { if (t > 4) this.each(q => { q.st = 'hold'; }); if (this.there) { this.face(); this.hitFx(hx, hy); this.snd('bonk'); this.round++; this.each(q => { q.hopT = .6; }); this.next('back'); } }
+      else if (this.ph === 'back') { const k = ease3(t / .5); this.each(q => { q.bn = -.5; q.x = q.bx - q.dir * (this.round < 2 ? 70 : 34) * k; }); if (t > .9) { if (this.round < 2) this.next('ready'); else { burst('heart', hx, hy - 20, 4, 50, { r: 7 }); this.end(); } } }
+      return;
+    }
+    if (this.ph === 'glare') {   // 마주 보고 포효
+      this.each((q, s) => { q.bn = t > .25 ? -1 : .4; }); if (t > .25 && !this.did) { this.did = 1; quake = .7; this.snd(a.hh > b.hh ? a.id : b.id); this.each(q => { for (let i = 0; i < 2; i++) spawn('ring', q.x + q.dir * q.front * .7, q.y - q.hh * .8, { r: 9 + i * 10, max: .7 + i * .2 }); }); for (const o of dinos) if (!o.busy && !MIGHT[o.id] && o.hh < 130 && Math.abs(o.x - this.c) < 260) { spawn('bang', o.x, o.y - o.hh - 8, { r: 8, max: .9, vy: -12 }); o.food = null; o.go(clamp(o.x + (o.x > this.c ? 1 : -1) * 200, 40, W - 40), o.d, 'dash', Math.min(140, o.K.run)); } } if (t > 1.3) this.next('round'); return;
+    }
+    if (this.ph === 'round') {   // 번갈아 달려들어 물고, 맞은 쪽은 밀려난다
+      const last = this.round === 3, at = last ? this.win : (this.round % 2 === 0) === (this.win === a) ? b : a, df = at === a ? b : a, k = t / .95, lunge = k < .25 ? -ease3(k / .25) * 16 : k < .42 ? lerp(-16, 34, ease3((k - .25) / .17)) : lerp(34, 0, ease3((k - .42) / .5)), push = k < .4 ? 0 : Math.sin(Math.min(1, (k - .4) / .6) * PI) * (last ? 46 : 26);
+      at.x = at.bx + at.dir * lunge; df.x = df.bx - df.dir * push; at.bn = k < .25 ? -.8 : k < .6 ? .7 : 0; df.bn = k < .4 ? 0 : -.7; if (k > .22 && !this.did && at.hh < df.hh * .8) { this.did = .5; at.hopT = .6; }
+      if (k > .4 && this.did !== 1) { this.did = 1; this.hitFx(this.c + at.dir * 14, hy, last); df.hopT = df.hh < 150 ? .6 : 0; this.snd('bite'); burst('puff', df.x, df.y, 5, 70, { r: 7, max: .6, c: '#e4cc98' }); }
+      if (k >= 1.05) { at.x = at.bx; df.x = df.bx; this.round++; this.next(last ? 'over' : 'round'); } return;
+    }
+    if (this.ph === 'over') {   // 진 쪽은 달아나고, 이긴 쪽은 포효한다
+      const w = this.win, l = w === a ? b : a; if (!this.did) { this.did = 1; this.snd(w.id); const s = l === a ? -1 : 1; for (let i = 0; i < 4; i++) spawn('drop', l.x, l.y - l.hh, { vx: rand(-60, 60), vy: rand(-120, -60), r: 4, max: .8 }); l.bout = null; const tx = clamp(l.x + s * 330, 40, W - 40), flee = Math.abs(tx - l.x) < 90 ? clamp(l.x - s * 420, 40, W - 40) : tx; l.go(flee, clamp(l.d + (Math.abs(tx - l.x) < 90 ? .25 : 0), 0, 1), 'dash', Math.min(l.K.run, 170)); } w.bn = -1; if (Math.random() < dt * 5) spawn('star', w.x + rand(-30, 30), w.y - w.hh - 6, { r: 6, vy: -24, c: '#ffe07a' }); if (t > 1.8) this.end();
+    }
+  }
+}
+function boutUpd(dt) {
+  for (const q of bouts) q.update(dt); bouts = bouts.filter(q => !q.done); fightT -= dt;
+  if (fightT <= 0) { fightT = 5; if (!bouts.length && !foods.length) { const L = dinos.filter(b => MIGHT[b.id] && !b.busy && !b.baby), me = L[Math.random() * L.length | 0], o = me && rival(me); if (o) { bouts.push(new Bout(me, o, 'fight', false)); fightT = rand(20, 35); } } }
 }
 
 // ── 무대: 무리가 번갈아 드나든다. 거대한 공룡은 한 번에 한 무리만 ──
 const used = () => GROUPS.reduce((s, g) => s + (g.on ? g.w : 0), 0);
-function fits(g) { const on = GROUPS.filter(q => q.on); return !g.on && !g.m.length && used() + g.w <= STAGE_W + .01 && !(GIANT(g.id) && on.some(q => GIANT(q.id))) && !(HUNT(g.id) && on.some(q => HUNT(q.id))); }
+function fits(g) { const on = GROUPS.filter(q => q.on); return !g.on && !g.m.length && used() + g.w <= STAGE_W + .01 && !(GIANT(g.id) && on.some(q => GIANT(q.id))); }
 function enter(g, quiet, fx) {
   g.on = true; g.until = T + rand(40, 75); const side = Math.random() < .5 ? -1 : 1, [a, b] = DK[g.id].d, d = rand(a, b); let x = fx;
   g.m = g.ks.map((k, i) => { const c = new Dino(g.id, k, 0, clamp(d + i * .12, a, 1)); c.g = g; c.lead = null; return c; }); const L = g.m[0]; for (const c of g.m) c.lead = L;
   if (x === undefined) x = L.spot(); g.m.forEach((c, i) => { const off = i ? (L.half * (c.k < .7 ? .6 : .95) + c.half * .9) * (i % 2 ? 1 : -1) * (i > 2 ? 2 : 1) : 0, tx = clamp(x + off, 40, W - 40); if (quiet) { c.x = c.tx = tx; } else { c.x = side < 0 ? -c.half - 40 - i * (c.half * 1.4 + 20) : W + c.half + 40 + i * (c.half * 1.4 + 20); c.go(tx, c.d, 'enter', c.K.sp * 1.3); } dinos.push(c); });
 }
-function addGroup(quiet, x) { const W8 = GROUPS.filter(g => !g.on && !g.m.length).sort((a, b) => a.last - b.last), on = GROUPS.filter(g => g.on), next = W8.find(g => !(GIANT(g.id) && on.some(q => GIANT(q.id))) && !(HUNT(g.id) && on.some(q => HUNT(q.id)))), g = next && fits(next) ? next : used() < 3.4 ? W8.find(fits) : null; if (!g) return false; enter(g, quiet, x); return true; }
+let pairT = 0;
+function addGroup(quiet, x) { const W8 = GROUPS.filter(g => !g.on && !g.m.length).sort((a, b) => a.last - b.last), on = GROUPS.filter(g => g.on), next = W8.find(g => !(GIANT(g.id) && on.some(q => GIANT(q.id)))), foe = T > pairT && on.filter(q => MIGHT[q.id]).length === 1 ? W8.find(q => MIGHT[q.id] && fits(q)) : null, g = foe ?? (next && fits(next) ? next : used() < 3.4 ? W8.find(fits) : null); if (!g) return false; if (foe) { pairT = T + 70; fightT = Math.min(fightT, 12); for (const q of on) if (MIGHT[q.id]) q.until = Math.max(q.until, T + 40); } enter(g, quiet, x); return true; }
 function init() { dinos = []; foods = []; const L = GROUPS.slice(); const first = ['brachio', 'trice', 'raptor']; first.forEach((id, i) => enter(L.find(g => g.id === id), true, W * [.6, .24, .42][i])); for (const g of GROUPS) if (g.id === 'trex') g.last = -999; stageT = 5; for (const [n, k] of GROUPS.flatMap(g => g.ks.map(k => [g.id, k])).concat(BABY.map(n => [n, .34]), [['plesio', 1], ['mosa', 1]])) dino(n, k); for (let v = -1; v <= 1.01; v += .2) pteraFrame(v); }
 function stageUpd(dt) {
-  for (const g of GROUPS) { if (g.on && T > g.until && (!foods.length || T > g.until + 20) && !g.m.some(c => c.act || c.st === 'butt' || c.st === 'dash')) { g.on = false; g.last = T; for (const c of g.m) c.leave(); } if (!g.on && g.m.length) { g.m = g.m.filter(c => !c.gone); } }
+  for (const g of GROUPS) { if (g.on && T > g.until && (!foods.length || T > g.until + 20) && !g.m.some(c => c.act || c.bout || c.st === 'dash')) { g.on = false; g.last = T; for (const c of g.m) c.leave(); } if (!g.on && g.m.length) { g.m = g.m.filter(c => !c.gone); } }
   dinos = dinos.filter(c => !c.gone); stageT -= dt; if (stageT <= 0) { stageT = rand(4, 9); addGroup(false); }
 }
 
@@ -1000,7 +1046,7 @@ function drawFlock(t) { const v = scene.volcano, c = night > .5 ? '#8c98c0' : '#
 // ── 매 순간 ──
 let update = function (dt, t) {
   ambTick(); ambMelody(); if (!sea.length) { sea = [new SeaDino('plesio', 3), new SeaDino('mosa', 12)]; pteras = [new Ptera(0), new Ptera(1)]; }
-  envUpd(dt, t); stageUpd(dt); foodUpd(dt); for (const b of dinos) b.update(dt, t); clashUpd(); for (const s of sea) s.update(dt, t); for (const p of pteras) p.update(dt, t); updParticles(dt);
+  envUpd(dt, t); stageUpd(dt); foodUpd(dt); for (const b of dinos) b.update(dt, t); boutUpd(dt); for (const s of sea) s.update(dt, t); for (const p of pteras) p.update(dt, t); updParticles(dt);
 }
 function tapDino(x, y) {
   for (const p of pteras) if (p.hit(x, y)) { p.tap(); return true; }
@@ -1098,6 +1144,7 @@ const SFX = {
   ptera: () => { for (const at of [0, .35]) { voice(1250, 820, .32, { at, vol: .22, growl: [60, .35], fm: [[1700, 5, 1], [3300, 5, .6]] }); } },
   plesio: () => { voice(300, 430, .5, { vol: .26, att: .1, vib: [6, 10], fm: [[600, 4, 1], [1200, 5, .4]] }); voice(430, 280, .7, { at: .5, vol: .24, vib: [6, 10], fm: [[600, 4, 1], [1200, 5, .4]] }); bubbles(5, .1, .7); },
   mosa: () => { voice(75, 120, .5, { vol: .46, growl: [20, .4], fm: [[240, 3, 1], [600, 4, .6]] }); noise(.9, { f0: 900, f1: 2200, q: .6, vol: .28, att: .1 }); },
+  bite: () => { noise(.09, { f0: 900, q: 1.5, vol: .4 }); tone(170, 70, .16, { vol: .4 }); voice(190, 120, .25, { at: .05, vol: .28, growl: [30, .4], fm: [[520, 3, 1], [1200, 4, .6]] }); },
   baby: () => { for (const at of [0, .14, .3]) voice(880, 1250, .1, { at, vol: .24, fm: [[1500, 5, 1], [2600, 6, .5]] }); }, crack: () => { for (const at of [0, .25, .55, .8]) noise(.04, { at, f0: 2600, q: 2, vol: .3 }); },
   volcano: () => { noise(3.4, { filter: 'lowpass', f0: 260, f1: 90, vol: .7, att: .1 }); tone(62, 30, 2.4, { vol: .5 }); for (let i = 0; i < 6; i++) noise(.2, { at: .3 + i * .4, f0: 400 + i * 60, q: .7, vol: .2 }); }, geyser: () => { noise(2, { f0: 900, f1: 3000, q: .5, vol: .3, att: .3 }); bubbles(8, 0, 1.6); },
   splash: () => { noise(.45, { f0: 1400, f1: 500, q: .8, vol: .24 }); bubbles(4, .05, .4); }, rustle: () => { noise(.5, { f0: 3200, f1: 1800, q: .6, vol: .14, att: .08 }); }, land: () => { tone(210, 70, .14, { vol: .2 }); }, chomp: () => { noise(.05, { f0: 750, q: 3, vol: .28 }); tone(190, 120, .06, { type: 'square', vol: .05 }); }, drop: () => { tone(900, 1200, .08, { vol: .1 }); }, bone: () => { arp([60, 64, 67, 72, 76], .07, { type: 'triangle', vol: .22 }); },
