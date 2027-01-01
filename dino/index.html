@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#7fb4a8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>공룡 시대</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7fb4a8; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
+  html.rot #stage { width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; image-rendering: pixelated; }
+  #clock { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); color: #111; font: 800 clamp(34px, 12.7vmin, 76px)/1 sans-serif; text-align: right; text-shadow: 0 0 10px rgba(255, 255, 255, .6), 0 0 3px rgba(255, 255, 255, .8); pointer-events: none; }
+  #clock small { display: block; font-size: clamp(13px, 4vmin, 24px); font-weight: 700; margin-top: 6px; }
+  #snd { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); padding: 12px 20px; min-height: 24px; border-radius: 22px; background: rgba(255, 255, 255, .75); color: #123; font: 700 18px sans-serif; z-index: 2; user-select: none; }
+  #hint { position: absolute; left: 18px; bottom: 12px; color: #fff; font: 14px sans-serif; text-shadow: 0 1px 3px rgba(60, 30, 0, .7); pointer-events: none; transition: opacity 2s; }
+  #pick { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); display: flex; gap: 6px; z-index: 3; }
+  #pick a { padding: 10px 18px; border-radius: 22px; background: rgba(255, 255, 255, .75); color: #123; font: 700 17px sans-serif; text-decoration: none; }
+  #pick a.on { background: #2a8bd8; color: #fff; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="c"></canvas>
+<div id="pick"><a href="../">바다</a><a href="../savanna/">초원</a><a href="../jungle/">정글</a><a href="./" class="on">공룡</a></div>
+<div id="clock"></div>
+<div id="snd"></div>
+<div id="hint">빈 곳을 누르면 먹이가 떨어져요 · 공룡·화산·둥지·온천·바다를 누르면 반응해요</div>
+</div>
+<script>
+'use strict';
+const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+let seed = 1; const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const TOP = -120, VH = 720;   // 세계는 위로 120 더 넓다
+let W = 1000, H = 600, S = 1, DPR = 1, T = 0, night = 0, ROT = false;
+function fillPath(color, fn) { ctx.beginPath(); fn(); ctx.fillStyle = color; ctx.fill(); }
+function ell(x, y, rx, ry, rot = 0) { ctx.ellipse(x, y, Math.abs(rx) + 0.01, Math.abs(ry) + 0.01, rot, 0, TAU); }
+function taper(pts, w0, w1, color) {   // 점을 따라 굵기가 줄어드는 띠
+  const n = pts.length, L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    const w = lerp(w0, w1, i / (n - 1)) / 2;
+    L.push([pts[i][0] - dy * w, pts[i][1] + dx * w]); R.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
+  }
+  ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+  for (const q of L) ctx.lineTo(q[0], q[1]);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  const e = pts[n - 1]; ctx.beginPath(); ctx.arc(e[0], e[1], w1 / 2, 0, TAU); ctx.fill();
+}
+function blob(pts) {   // 점 사이를 곡선으로 이은 닫힌 모양
+  const n = pts.length, m = i => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2];
+  ctx.beginPath(); const s = m(0); ctx.moveTo(s[0], s[1]);
+  for (let i = 1; i <= n; i++) { const p = pts[i % n], q = m(i); ctx.quadraticCurveTo(p[0], p[1], q[0], q[1]); }
+  ctx.closePath();
+}
+function eye(x, y, r, blink = 0, lx = 0.25, ly = 0.05) {
+  ctx.save(); ctx.translate(x, y);
+  if (blink > 0.6) {
+    ctx.beginPath(); ctx.arc(0, -r * 0.2, r * 0.8, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.strokeStyle = '#2a1a22'; ctx.lineWidth = Math.max(1.5, r * 0.28); ctx.lineCap = 'round'; ctx.stroke();
+  } else {
+    ctx.scale(1, 1 - blink);
+    fillPath('#ffffff', () => ell(0, 0, r, r));
+    fillPath('#1d1a24', () => ell(r * lx, r * ly, r * 0.64, r * 0.68));
+    fillPath('#ffffff', () => ell(r * (lx + 0.22), r * (ly - 0.3), r * 0.25, r * 0.25));
+    fillPath('rgba(255,255,255,.8)', () => ell(r * (lx - 0.12), r * (ly + 0.3), r * 0.1, r * 0.1));
+  }
+  ctx.restore();
+}
+function happyEye(x, y, r) {   // ^ 모양 웃는 눈
+  ctx.beginPath(); ctx.arc(x, y + r * 0.3, r * 0.75, 1.15 * Math.PI, 1.85 * Math.PI);
+  ctx.strokeStyle = '#2a1a22'; ctx.lineWidth = Math.max(1.5, r * 0.3); ctx.lineCap = 'round'; ctx.stroke();
+}
+function smile(x, y, r, open = 0, color = '#3a1620') {
+  if (open > 0.1) { fillPath(color, () => ell(x, y + r * 0.2, r * 0.6, r * 0.55 * open + r * 0.15)); return; }
+  ctx.beginPath(); ctx.arc(x, y, r, 0.18 * Math.PI, 0.82 * Math.PI);
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.6, r * 0.32); ctx.lineCap = 'round'; ctx.stroke();
+}
+const cheek = (x, y, r) => fillPath('rgba(255,110,140,.45)', () => ell(x, y, r, r * 0.6));
+
+let AC = null, master = null, noiseBuf = null, muted = false;
+function audio() {
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    AC = new C(); master = AC.createGain(); master.gain.value = 0.6; loadClips();
+    const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination); ambInit();
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+// f0 → f1 로 미끄러지는 음 하나
+function tone(f0, f1, dur, o = {}) {
+  const a = audio(); if (!a || muted) return; sfxN++;
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), g = a.createGain();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * (o.bend ?? 1));
+  if (o.vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t0); l.stop(t0 + dur + 0.05); }
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.01, dur * 0.5);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g); g.connect(master); osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+// 쉬익, 퓨슉 같은 바람/물 소리
+function noise(dur, o = {}) {
+  const a = audio(); if (!a || muted) return; sfxN++;
+  if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = noiseBuf; src.loop = true; f.type = o.filter ?? 'bandpass'; f.Q.value = o.q ?? 1;
+  f.frequency.setValueAtTime(o.f0 ?? 1000, t0); if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t0 + dur);
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.005, dur * 0.5);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.05);
+}
+// 목소리: 톱니파를 입·목 모양(포먼트) 필터로 걸러 울음소리처럼 만든다
+// fm: [[중심 주파수, Q, 세기, 끝 주파수]...]  growl: [떨림 속도, 깊이(0.5 이하)]
+function voice(f0, f1, dur, o = {}) {
+  const a = audio(); if (!a || muted) return; sfxN++;
+  const t0 = a.currentTime + 0.01 + (o.at ?? 0), osc = a.createOscillator(), env = a.createGain();
+  osc.type = o.type ?? 'sawtooth';
+  osc.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * (o.bend ?? 1));
+  if (o.vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t0); l.stop(t0 + dur + 0.1); }
+  for (const [fq, q, gn, fq2] of (o.fm ?? [[800, 4, 1]])) {
+    const bp = a.createBiquadFilter(), bg = a.createGain(); bp.type = 'bandpass'; bp.Q.value = q;
+    bp.frequency.setValueAtTime(fq, t0); if (fq2) bp.frequency.exponentialRampToValueAtTime(fq2, t0 + dur);
+    bg.gain.value = gn * 4; osc.connect(bp); bp.connect(bg); bg.connect(env);
+  }
+  let node = env;
+  if (o.growl) { const am = a.createGain(), l = a.createOscillator(), lg = a.createGain(); am.gain.value = 1 - o.growl[1]; l.frequency.value = o.growl[0]; lg.gain.value = o.growl[1]; l.connect(lg); lg.connect(am.gain); l.start(t0); l.stop(t0 + dur + 0.1); env.connect(am); node = am; }
+  const v = o.vol ?? 0.3, at = Math.min(o.att ?? 0.02, dur * 0.5);
+  env.gain.setValueAtTime(0.0001, t0); env.gain.exponentialRampToValueAtTime(v, t0 + at); env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  node.connect(master); osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+// ───────── 진짜 동물 녹음 (sounds 폴더). 파일이 없거나 아직 못 불러왔으면 합성음으로 대신한다 ─────────
+// 실제 녹음 파일을 쓰고 싶으면 sounds/ 폴더(저장소 맨 위)에 wav 를 넣고 아래에 이름을 적는다.
+// 예: { lion: ['lion1'], elephant: ['elephant'], rhino: ['rhino'], hippo: ['hippo'], giraffe: ['giraffe1', 'giraffe3'], zebra: ['zebra'], cheetah: ['cheetah'], vulture: ['vulture'], warthog: ['warthog'] }
+// 지금은 저장소에 파일이 없으므로 비워 둔다 (비어 있으면 직접 만든 소리를 쓰고, 없는 파일을 요청하는 404 도 나지 않는다).
+const CLIPS = {};
+const clipBuf = {}; let clipsLoading = false;
+function loadClips() {
+  if (clipsLoading || !AC) return; clipsLoading = true;
+  for (const names of Object.values(CLIPS)) for (const n of names) fetch('../sounds/' + n + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => AC.decodeAudioData(b)).then(buf => { clipBuf[n] = buf; }).catch(() => { });
+}
+function playClip(key, o = {}) {
+  const names = (CLIPS[key] || []).filter(n => clipBuf[n]); if (!names.length) return false;
+  const a = audio(); if (!a || muted) return true; sfxN++;
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = clipBuf[names[Math.floor(Math.random() * names.length)]]; src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08); g.gain.value = o.vol ?? 0.9;
+  src.connect(g); g.connect(master); src.start(); return true;
+}const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+function arp(notes, step, o = {}) { notes.forEach((n, i) => tone(midi(n), midi(n), o.dur ?? 0.25, Object.assign({ type: 'triangle', vol: 0.2 }, o, { at: (o.at ?? 0) + i * step }))); }
+function bubbles(n, at = 0, spread = 0.5) { for (let i = 0; i < n; i++) { const f = rand(350, 750); tone(f, f * 2.6, 0.08, { at: at + Math.random() * spread, vol: 0.16 }); } }
+function sparkle(n, at = 0) { for (let i = 0; i < n; i++) { const f = midi(84 + [0, 4, 7, 12, 16][i % 5]); tone(f, f, 0.2, { at: at + i * 0.06, vol: 0.07 }); } }
+
+const AMB = {
+  scale: [57,60,62,64,67,69,72,74], melV: 0.09, melType: 'triangle',
+  windF: 900, windQ: 0.7, windV: 0.11, padV: 0.015, padF: 800, gap: [3, 7],
+  chords: [[50, 57, 62, 66], [47, 54, 59, 62], [43, 50, 55, 59], [45, 52, 57, 61]],
+  event() {
+    if (night < 0.5) {
+      if (Math.random() < 0.7) { const f = rand(2200, 3200), n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) tone(f, f * rand(1.15, 1.4), 0.07, { at: i * 0.11, vol: 0.035 }); }
+      else { tone(rand(900, 1100), 700, 0.5, { vol: 0.03, att: 0.08, vib: [6, 20] }); }
+    } else {
+      if (Math.random() < 0.7) { for (let i = 0; i < 8; i++) tone(4300, 4300, 0.035, { at: i * 0.07, vol: 0.02 }); }
+      else { for (const at of [0, 0.55]) tone(380, 320, 0.4, { at, vol: 0.05, att: 0.1 }); }
+    }
+  },
+  tap() { tone(190, 85, 0.14, { vol: 0.2 }); noise(0.08, { f0: 500, q: 1, vol: 0.12 }); }
+};
+// ───────── 배경음: 파일 없이 만드는 잔잔한 배경 (바람·물 바탕 + 느린 화음 + 가끔 자연 소리). '소리 켜짐/꺼짐' 버튼으로 같이 끄고 켠다 ─────────
+let sfxN = 0, ambG = null, ambNext = 0;
+function ambInit() {
+  if (ambG || !AC) return;
+  const a = AC; ambG = a.createGain(); ambG.gain.value = 0; ambG.connect(master);
+
+  if (AMB.init) AMB.init(a, ambG);
+  ambSync(); ambNext = a.currentTime + 3;
+}
+function ambSync() { if (ambG) ambG.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.5); }
+// 잔잔한 멜로디: 오르골/칼림바 같은 음 몇 개가 드문드문 (작은 스피커에서도 들리도록 중고음)
+let melI = 3, melNext = 0;
+function ambMelody() {
+  if (!AC || muted || document.hidden || AC.currentTime < melNext || !AMB.scale) return;
+  const n = 2 + Math.floor(Math.random() * 3), sc = AMB.scale, keep = sfxN;
+  for (let i = 0; i < n; i++) {
+    melI = Math.max(0, Math.min(sc.length - 1, melI + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+    const f = midi(sc[melI]), at = i * rand(0.55, 0.9), v = AMB.melV ?? 0.07;
+    tone(f, f, 2.2, { at, vol: v, att: 0.012, type: AMB.melType ?? 'sine' });
+    tone(f * 2, f * 2, 0.9, { at, vol: v * 0.25, att: 0.01 });
+  }
+  sfxN = keep; melNext = AC.currentTime + rand(5, 10);
+}
+function ambTick() {
+  if (!AC || muted || document.hidden || AC.currentTime < ambNext) return;
+  try { AMB.event(AC); } catch (e) { }
+  ambNext = AC.currentTime + rand(AMB.gap[0], AMB.gap[1]);
+}
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else if (!muted) AC.resume(); });
+// 터치했는데 아무 소리도 안 났다면 작은 소리를 하나 낸다 (모든 터치에 소리가 나도록)
+let sfxMark = 0;
+cv.addEventListener('pointerdown', () => { sfxMark = sfxN; }, true);
+cv.addEventListener('pointerdown', () => { setTimeout(() => { if (sfxN === sfxMark) AMB.tap(); }, 0); });
+
+
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+muted = store.get('dnMute') === '1';
+const K = '#2a1a22';
+const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixc = (a, b, t) => { const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const bez = (p0, c, p2, s) => [(1 - s) * (1 - s) * p0[0] + 2 * s * (1 - s) * c[0] + s * s * p2[0], (1 - s) * (1 - s) * p0[1] + 2 * s * (1 - s) * c[1] + s * s * p2[1]];
+const curve = (p0, c, p2, n = 8) => Array.from({ length: n + 1 }, (_, i) => bez(p0, c, p2, i / n));
+function rr(x, y, w, h, r, col) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); }
+function leg(x, top, len, w, ang, col, hoof) { ctx.save(); ctx.translate(x, top); ctx.rotate(ang); rr(-w / 2, 0, w, len, w * 0.45, col); if (hoof) rr(-w / 2, len - w * 0.5, w, w * 0.5, w * 0.25, hoof); ctx.restore(); }
+const sw = (b, off) => Math.sin(b.walk + off) * 0.5 * b.mv;
+function clipFill(drawBody, fn) { drawBody(); ctx.save(); ctx.clip(); fn(); ctx.restore(); }
+
+// ───────── 반짝이·먼지·고기 부스러기 ─────────
+const P = [];
+function spawn(type, x, y, o = {}) { P.push(Object.assign({ type, x, y, vx: 0, vy: 0, life: 0, max: 1.2, r: 8, rot: 0, vr: 0, drag: 0.92 }, o)); }
+function burst(type, x, y, n, sp, o = {}) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(sp * 0.4, sp); spawn(type, x, y, Object.assign({}, o, { vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: (o.r ?? 8) * rand(0.7, 1.25), rot: rand(0, TAU), vr: rand(-3, 3), max: (o.max ?? 1.2) * rand(0.8, 1.2) })); } }
+function updParticles(dt) {
+  for (let i = P.length - 1; i >= 0; i--) {
+    const p = P[i]; p.life += dt; const k = Math.pow(p.drag, dt * 60); p.vx *= k; p.vy *= k;
+    if (p.type === 'heart' || p.type === 'note') p.vy -= 25 * dt;
+    if (p.type === 'leaf' || p.type === 'feather') { p.vy += 55 * dt; p.vx += Math.sin(p.life * 6 + p.rot) * 140 * dt; }
+    if (p.type === 'puff') { p.r += dt * 16; p.vy -= 6 * dt; }
+    if (p.type === 'ring') p.r += dt * 110;
+    if (p.type === 'crumb' || p.type === 'drop') p.vy += 420 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    if (p.life >= p.max) P.splice(i, 1);
+  }
+}
+function drawParticle(p) {
+  const a = clamp(1 - p.life / p.max, 0, 1) * Math.min(1, p.life * 8);
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(p.x, p.y); ctx.rotate(p.rot); const r = p.r;
+  switch (p.type) {
+    case 'heart': ctx.beginPath(); ctx.moveTo(0, r * 0.9); ctx.bezierCurveTo(-r * 1.4, -r * 0.1, -r * 0.7, -r * 1.2, 0, -r * 0.45); ctx.bezierCurveTo(r * 0.7, -r * 1.2, r * 1.4, -r * 0.1, 0, r * 0.9); ctx.fillStyle = p.c ?? '#ff6f9a'; ctx.fill(); break;
+    case 'star': ctx.beginPath(); for (let i = 0; i < 4; i++) { const an = i / 4 * TAU; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); ctx.quadraticCurveTo(0, 0, Math.cos(an + TAU / 4) * r, Math.sin(an + TAU / 4) * r); } ctx.fillStyle = p.c ?? '#fff59a'; ctx.fill(); break;
+    case 'ring': ctx.beginPath(); ell(0, 0, r, r * 0.55); ctx.strokeStyle = p.c ?? '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); break;
+    case 'puff': fillPath(p.c ?? 'rgba(225,190,130,.75)', () => ell(0, 0, r, r * 0.8)); break;
+    case 'crumb': fillPath(p.c ?? '#c4343f', () => ell(0, 0, r, r * 0.8)); break;
+    case 'leaf': fillPath(p.c ?? '#7db043', () => ell(0, 0, r, r * 0.45)); break;
+    case 'feather': fillPath(p.c ?? '#ff9bb3', () => ell(0, 0, r * 1.3, r * 0.4)); break;
+    case 'drop': fillPath('#8fdcff', () => ell(0, 0, r * 0.7, r)); break;
+    case 'bang': ctx.rotate(-p.rot); fillPath('#ffffff', () => { ctx.rect(-3, -r * 1.4, 6, r * 1.1); }); fillPath('#ffffff', () => ell(0, 0, 3.5, 3.5)); ctx.strokeStyle = '#7a4a10'; ctx.lineWidth = 1; break;
+  }
+  ctx.restore();
+}
+
+const BAY = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const rgbOf = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+const mixC = (a, b, t) => { const x = rgbOf(a), y = rgbOf(b); return hex(x.reduce((s, v, i) => s * 256 + Math.round(v + (y[i] - v) * clamp(t, 0, 1)), 0)); };
+// 색 띠: cols 는 어두운 색 → 밝은 색. v(0~1)에 맞는 색을 점무늬로 섞어 고른다
+const ramp = (cols, v) => cols[clamp(Math.floor(v * cols.length), 0, cols.length - 1)];   // 섞지 않고 단색 면으로
+const grain = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295; };
+// 부드럽게 번지는 얼룩 무늬 (0~1)
+const mott = (x, y, s) => { const u = x / s, v = y / s, i = Math.floor(u), j = Math.floor(v), f = (u - i) ** 2 * (3 - 2 * (u - i)), g = (v - j) ** 2 * (3 - 2 * (v - j)); return lerp(lerp(grain(i, j), grain(i + 1, j), f), lerp(grain(i, j + 1), grain(i + 1, j + 1), f), g); };
+const hexC = {};
+const rgb32 = col => hexC[col] ?? (hexC[col] = (() => { const n = parseInt(col.slice(1), 16); return (0xff000000 | (n & 255) << 16 | (n & 0xff00) | n >> 16) >>> 0; })());
+
+// 점 도화지
+function art(w, h) {
+  w = Math.ceil(w); h = Math.ceil(h);
+  const g = new Array(w * h).fill(null);
+  const A = {
+    w, h, g, eyes: [],
+    put(x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) A.g[y * w + x] = c; },
+    get(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h ? A.g[y * w + x] : null; },
+    rect(x, y, rw, rh, c) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) A.put(x + i, y + j, c); },
+    // 다각형 채우기. col 은 색 또는 (x, y, 위에서부터 0~1) → 색
+    poly(pts, col) {
+      let y0 = 1e9, y1 = -1e9; for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(h - 1, Math.ceil(y1)); y++) {
+        const py = y + .5, xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[i], [bx, by] = pts[j]; if ((ay > py) !== (by > py)) xs.push(ax + (py - ay) / (by - ay) * (bx - ax)); }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(w, Math.round(xs[k + 1])); x++) A.g[y * w + x] = typeof col === 'string' ? col : col(x, y, (py - y0) / (y1 - y0 || 1));
+      }
+    },
+    line(x0, y0, x1, y1, c, only) { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!only || A.get(x, y)) A.put(x, y, c); } },
+    path(pts, c, only) { for (let i = 0; i + 1 < pts.length; i++) A.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], c, only); },
+    // 뿌리에서 끝으로 가늘어지는 띠(다리·촉수·꼬리). 위쪽이 밝다
+    band(pts, w0, w1, cols, deco) {
+      const L = [], R = [], n = pts.length;
+      for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d; if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; } const r = (w0 + (w1 - w0) * i / (n - 1)) / 2; L.push([pts[i][0] + dy * r, pts[i][1] - dx * r]); R.push([pts[i][0] - dy * r, pts[i][1] + dx * r]); }
+      for (let i = 0; i + 1 < n; i++) {
+        const q = [L[i], L[i + 1], R[i + 1], R[i]];
+        A.poly(q, (x, y) => ramp(cols, .72 - ((x - (L[i][0] + R[i][0]) / 2) * (R[i][0] - L[i][0]) + (y - (L[i][1] + R[i][1]) / 2) * (R[i][1] - L[i][1])) / (((R[i][0] - L[i][0]) ** 2 + (R[i][1] - L[i][1]) ** 2) || 1) * 1.1 + 0 * .16, x, y));
+        A.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], ramp(cols, .7, i, 0), true);
+      }
+      if (deco) for (let i = 1; i + 1 < n; i++) A.put((pts[i][0] + R[i][0]) / 2, (pts[i][1] + R[i][1]) / 2, deco);
+    },
+    // 실제 동물의 작은 눈: 어두운 눈동자, 홍채 테두리, 반짝임 한 점
+    eye(x, y, n = 2, iris = '#6a5430') {
+      x = Math.round(x); y = Math.round(y); A.eyes.push([x, y, n]);
+      if (n <= 2) { A.rect(x, y, n, n, '#04070c'); return; }
+      const m = n - 1;
+      for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) { const corner = (i === -1 || i === n) && (j === -1 || j === n); if (!corner) A.put(x + i, y + j, i < 0 || j < 0 || i > m || j > m ? iris : '#04070c'); }
+      A.put(x + m, y + (n > 4 ? 1 : 0), '#cfe2f2');
+    },
+  };
+  return A;
+}
+// 닫힌 점들을 둥글게 이어 준다 (지느러미·머리 윤곽)
+function smooth(pts, n = 6) {
+  const out = [], m = pts.length;
+  for (let i = 0; i < m; i++) { const p0 = pts[(i - 1 + m) % m], p1 = pts[i], p2 = pts[(i + 1) % m], p3 = pts[(i + 2) % m];
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(j => .5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t3))); } }
+  return out;
+}
+// 바위 모양: x 는 폭(-.5~.5), y 는 높이(0~1)
+const STONES = {
+  slabs: [[-.5, 0], [-.52, .2], [-.4, .27], [-.42, .46], [-.3, .52], [-.32, .74], [-.2, .8], [-.16, .98], [.2, 1], [.24, .82], [.36, .78], [.34, .58], [.47, .52], [.44, .3], [.54, .22], [.5, 0]],
+  arch: [[-.5, 0], [-.49, .4], [-.4, .7], [-.22, .92], [.02, 1], [.26, .95], [.42, .72], [.5, .36], [.48, 0], [.24, 0], [.25, .28], [.16, .5], [0, .6], [-.16, .52], [-.24, .3], [-.22, 0]],
+  spire: [[-.5, 0], [-.4, .22], [-.26, .3], [-.22, .56], [-.1, .7], [-.04, 1], [.06, .94], [.12, .66], [.22, .56], [.24, .34], [.4, .24], [.5, 0]],
+  columns: [[-.5, 0], [-.5, .5], [-.3, .54], [-.3, .8], [-.08, .84], [-.08, 1], [.14, .97], [.14, .66], [.32, .62], [.32, .34], [.5, .3], [.5, 0]],
+  mushroom: [[-.26, 0], [-.18, .3], [-.24, .5], [-.5, .62], [-.46, .84], [-.2, 1], [.18, .98], [.46, .86], [.5, .66], [.2, .5], [.14, .28], [.24, 0]],
+  lean: [[-.5, 0], [-.42, .3], [-.14, .5], [.06, .86], [.26, 1], [.4, .84], [.34, .56], [.42, .3], [.5, 0]],
+  boulders: [[-.5, 0], [-.48, .34], [-.34, .52], [-.16, .44], [-.08, .82], [.1, 1], [.28, .84], [.32, .4], [.44, .36], [.5, 0]],
+};
+const STONE_C = { blue: ['#182438', '#2a3c56', '#405876', '#5e7a98', '#8aa6c0'], brown: ['#2c1e1c', '#4a342c', '#6c4e3e', '#927058', '#bc9a7a'], violet: ['#221c38', '#382e56', '#524678', '#74669c', '#a094c4'] };
+// 모난 면마다 밝기가 다른 바위를 그린다
+function stone(F, rk, rnd) {
+  const x = rk.x / 2, y = rk.y / 2 + 4, w = rk.w / 2, h = rk.h / 2, pal = STONE_C[rk.tone ?? 'blue'], f = rk.flip ? -1 : 1;
+  const pts = STONES[rk.shape ?? 'boulders'].map(([u, v]) => [x + f * u * w + (rnd() - .5) * 4, y - v * h + (v > .02 && v < .98 ? (rnd() - .5) * 5 : 0)]);
+  const n = Math.max(8, Math.round(w * h / 260)), seeds = Array.from({ length: n }, () => { const u = rnd() - .5, v = rnd(); return [x + u * w, y - v * h, .22 + v * .5 - u * .32 + (rnd() - .5) * .26]; });
+  const inside = new Set();
+  F.poly(pts, (X, Y) => { let m = 1e9, q = 0, m2 = 1e9; for (const s of seeds) { const d = (X - s[0]) ** 2 + ((Y - s[1]) * 1.25) ** 2; if (d < m) { m2 = m; m = d; q = s[2]; } else if (d < m2) m2 = d; } inside.add(Y * F.w + X); return ramp(pal, q - (Math.sqrt(m2) - Math.sqrt(m) < 1.3 ? .16 : 0)); });
+  for (const k of inside) { const X = k % F.w, Y = (k - X) / F.w; if (!inside.has(k - F.w)) { const moss = rk.moss && grain(X >> 2, 9) > .35; F.rect(X, Y, 1, moss ? 3 + (grain(X, 3) * 4 | 0) : 2, moss ? (grain(X, 5) > .5 ? '#5cb46c' : '#3a8c54') : pal[4]); } else if (!inside.has(k + 1) || !inside.has(k - 1)) F.put(X, Y, pal[0]); }
+}
+const lazyOne = fn => { let v; return () => v ?? (v = fn()); };
+// ───────── 땅 화면(초원·정글) 공용 도트 도구 (build-land.py 가 끼워 넣는다) ─────────
+// 세계는 위로 120 더 넓다: y = TOP(-120) ~ 600. 화면은 세로 300점.
+const sx = x => Math.round(x * S), sy = y => Math.round((y - TOP) * S);
+const INK = '#120e18';
+function newCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function toImg(A, map) {
+  const c = newCanvas(A.w, A.h), k = c.getContext('2d'), im = k.createImageData(A.w, A.h), u = new Uint32Array(im.data.buffer), m = {};
+  for (let i = 0; i < u.length; i++) { const q = A.g[i]; if (q) u[i] = rgb32(map ? m[q] ?? (m[q] = map(q)) : q); }
+  k.putImageData(im, 0, 0); return c;
+}
+function outlineArt(A, c = INK) {
+  const o = A.g.slice();
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (!A.g[y * A.w + x] && (A.get(x - 1, y) || A.get(x + 1, y) || A.get(x, y - 1) || A.get(x, y + 1))) o[y * A.w + x] = c;
+  A.g = o; return A;
+}
+// 세계 좌표 (x, y) 에 그림을 점 단위로 맞춰 붙인다
+function blit(img, x, y, ax, ay) {
+  const m = ctx.getTransform(), X = Math.round(m.a * x + m.e) - ax, Y = Math.round(m.d * y + m.f) - ay;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(img, X, Y); ctx.restore();
+}
+// 점(화면 좌표) 사각형
+function dot(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+const onPix = fn => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); fn(); ctx.restore(); };
+
+// ── 동물: 작은 도화지에 그린 뒤, 쓴 색만 남기고 명암·검은 테두리를 입혀 도트로 굳힌다 (1초에 약 12장) ──
+const BW = 150, BH = 122, offCv = newCanvas(BW, BH), octx = offCv.getContext('2d', { willReadFrequently: true });
+let pal = null, marks = null;
+for (const p of ['fillStyle', 'strokeStyle']) {
+  const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, p);
+  Object.defineProperty(octx, p, { get() { return d.get.call(this); }, set(v) { if (pal && typeof v === 'string' && v[0] === '#') pal.add(v.length === 4 ? '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v); d.set.call(this, v); } });
+}
+const eyeV = eye, happyV = happyEye, smileV = smile;
+const mark = (x, y, r, k) => { const m = ctx.getTransform(); marks.push([m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, r * Math.hypot(m.a, m.b), k]); };
+eye = function (x, y, r, blink = 0, a, b) { if (ctx === octx) mark(x, y, r, blink > .6 ? 'shut' : 'eye'); else eyeV(x, y, r, blink, a, b); };
+happyEye = function (x, y, r) { if (ctx === octx) mark(x, y, r, 'happy'); else happyV(x, y, r); };
+smile = function (x, y, r, open = 0, c) { if (ctx === octx && !(open > .1)) mark(x, y + r * .8, r, 'smile'); else smileV(x, y, r, open, c); };
+// 머리·귀·몸이 겹치는 곳에 안쪽 윤곽선을 넣어 한 덩어리로 뭉쳐 보이지 않게 한다
+let ellR = 0; const ellV = ell, fillV = fillPath;
+ell = function (x, y, rx, ry, rot) { ellR = Math.min(Math.abs(rx), Math.abs(ry)); ellV(x, y, rx, ry, rot); };
+fillPath = function (color, fn) {
+  ellR = 0; fillV(color, fn); if (ctx !== octx || !ellR || typeof color !== 'string' || color[0] !== '#') return;
+  const m = ctx.getTransform(), k = Math.hypot(m.a, m.b) || 1; if (ellR * k < 3.6) return;
+  const full = color.length === 4 ? '#' + [1, 2, 3].map(i => color[i] + color[i]).join('') : color;
+  ctx.save(); ctx.clip(); ctx.strokeStyle = mixK(full, '#1c1034', .42); ctx.lineWidth = 2.1 / k; ctx.stroke(); ctx.restore();
+};
+const tones = {};
+const toneOf = c => tones[c] ?? (tones[c] = [c, mixC(c, '#fff6d8', .3), mixC(c, '#1c1034', .3)].map(rgb32));
+const lab = new Uint8Array(BW * BH);
+// box: 그림이 있는 네모만 읽고 다룬다 (전체를 다루면 느리다)
+function harden(water, [X0, Y0, X1, Y1]) {
+  const w = X1 - X0, h = Y1 - Y0, im = octx.getImageData(X0, Y0, w, h), d = new Uint32Array(im.data.buffer), cols = [...pal].map(c => [...rgbOf(c), toneOf(c)]), memo = new Map();
+  let a0 = w, a1 = -1, b0 = h, b1 = -1, lastC = -1, lastB = 0;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const c = d[i]; if (c >>> 24 < 115) { lab[i] = 0; continue; }
+    if (c !== lastC) {
+      lastC = c; const key = c & 0xf8f8f8; lastB = memo.get(key);
+      if (!lastB) { let q = 1e9; for (let n = 0; n < cols.length; n++) { const k = cols[n], e = (k[0] - (c & 255)) ** 2 * 2 + (k[1] - (c >> 8 & 255)) ** 2 * 3 + (k[2] - (c >> 16 & 255)) ** 2; if (e < q) { q = e; lastB = n + 1; } } memo.set(key, lastB); }
+    }
+    lab[i] = lastB; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y;
+  }
+  d.fill(0); const ink = rgb32(INK);
+  for (let x = a0; x <= a1; x++) for (let y = b0; y <= b1; y++) {
+    if (!lab[y * w + x]) continue;
+    let e = y; while (e <= b1 && lab[e * w + x]) e++;
+    const n = e - y, up = n > 4 ? Math.max(1, Math.min(4, n * .14)) : 0, lo = n > 5 ? Math.max(1, Math.min(6, n * .2)) : 0;
+    for (let k = 0; k < n; k++) { const i = (y + k) * w + x; d[i] = cols[lab[i] - 1][3][k < up ? 1 : k >= n - lo ? 2 : 0]; }
+    if (y > 0) d[(y - 1) * w + x] = ink; if (e < h && e + Y0 < water) d[e * w + x] = ink;
+    y = e;
+  }
+  for (let y = b0; y <= b1; y++) if (y + Y0 < water) for (let x = Math.max(1, a0); x <= a1 && x < w - 1; x++) { const i = y * w + x; if (lab[i]) { if (!lab[i - 1]) d[i - 1] = ink; if (!lab[i + 1]) d[i + 1] = ink; } }
+  const P1 = (x, y, c) => { x -= X0; y -= Y0; if (x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x]) d[y * w + x] = c; }, white = rgb32('#ffffff'), dark = rgb32('#17111c');
+  for (const [mx, my, r, k] of marks) {
+    const x = Math.round(mx - .5), y = Math.round(my - .5);
+    if (k === 'eye') { const n = r > 2.3 ? 3 : r > 1.05 ? 2 : 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P1(x + i - (n >> 1), y + j - (n >> 1), dark); if (n > 1) P1(x - (n >> 1) + (n > 2 ? 1 : 0), y - (n >> 1), white); }
+    else if (k === 'shut') { P1(x - 1, y, dark); P1(x, y, dark); }
+    else if (k === 'happy') { P1(x - 1, y, dark); P1(x, y - 1, dark); P1(x + 1, y, dark); }
+    else if (r > 1.4) { P1(x - 1, y, dark); P1(x, y, dark); }
+  }
+  const M = 10, full = a1 < 0 || (a0 < 2 && X0 > 0) || (b0 < 2 && Y0 > 0) || (a1 > w - 3 && X1 < BW) || (b1 > h - 3 && Y1 < BH);
+  return [im, full ? null : [Math.max(0, X0 + a0 - M), Math.max(0, Y0 + b0 - M), Math.min(BW, X0 + a1 + M + 1), Math.min(BH, Y0 + b1 + M + 1)]];
+}
+// 한 장면에 새로 그리는 동물은 셋까지, 나머지는 바로 앞 그림을 쓴다. key 가 같으면 다시 그리지 않는다
+let budget = 3, budgetT = -1;
+function sprite(o, draw, x = o.x, y = o.y, ay = 72, water = 999, key = null) {
+  let s = o._sp; if (!s) s = o._sp = { c: newCanvas(BW, BH), at: -9, box: null, key: null };
+  if (budgetT !== T) { budgetT = T; budget = 3; }
+  const fresh = s.at < 0, stale = key !== null ? key !== s.key : T - s.at > .095 || s.dir !== o.dir;
+  if (fresh || (stale && (budget > 0 || T - s.at > .25 || s.dir !== o.dir))) {
+    budget--; s.at = T; s.key = key; const keep = ctx, k = s.c.getContext('2d'); ctx = octx;
+    for (let pass = 0; pass < 2; pass++) {
+      if (s.dir !== o.dir) { s.box = null; s.dir = o.dir; }
+      const box = s.box ?? [0, 0, BW, BH]; pal = new Set(); marks = [];
+      octx.save(); octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, BW, BH); octx.setTransform(S, 0, 0, S, BW / 2 - x * S, ay - y * S);
+      try { draw(); } finally { octx.restore(); }
+      const [im, next] = harden(water, box); pal = null; s.box = next;
+      if (!next && box[2] - box[0] < BW) continue;   // 자세가 커져 네모를 벗어나면 전체로 한 번 더
+      k.clearRect(0, 0, BW, BH); k.putImageData(im, box[0], box[1]); break;
+    }
+    ctx = keep;
+  }
+  blit(s.c, x, y, BW / 2, ay);
+}
+function shadow(x, y, r) { const m = ctx.getTransform(), X = m.a * x + m.e, Y = Math.round(m.d * y + m.f), n = Math.round(r * S); onPix(() => { ctx.globalAlpha *= .24; dot(X - n, Y, n * 2, 1, '#1a1020'); dot(X - n * .85, Y - 1, Math.round(n * 1.7), 1, '#1a1020'); dot(X - n * .8, Y + 1, Math.round(n * 1.6), 1, '#1a1020'); }); }
+function ripple(x, y, r, t) { const X = sx(x), Y = sy(y), n = Math.round(r * S + Math.sin(t * 2 + x) * 1.5); onPix(() => { ctx.globalAlpha *= .75; dot(X - n - 4, Y, 7, 1, '#e8f8ff'); dot(X + n - 3, Y, 7, 1, '#e8f8ff'); dot(X - n + 6, Y + 2, 5, 1, '#bfe6f6'); dot(X + n - 12, Y + 2, 6, 1, '#bfe6f6'); }); }
+
+// ── 작은 효과들 ──
+const PAT = {
+  heart: ['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..'], star: ['..X..', '..X..', 'XXXXX', '..X..', '..X..'], leaf: ['.XX', 'XXX', 'XX.'], feather: ['..XX', 'XXX.', 'X...'],
+  puff: ['.XXX.', 'XXXXX', 'XXXXX', '.XXX.'], drop: ['X', 'X'], crumb: ['XX', 'XX'], bang: ['XX', 'XX', 'XX', '..', 'XX'],
+};
+const PCOL = { heart: '#ff6f9a', star: '#fff59a', ring: '#ffffff', puff: '#e1be82', crumb: '#c4343f', leaf: '#7db043', feather: '#ff9bb3', drop: '#8fdcff', bang: '#ffffff' };
+drawParticle = function (p) {
+  const a = clamp(1 - p.life / p.max, 0, 1), X = sx(p.x), Y = sy(p.y), c = p.c ?? PCOL[p.type] ?? '#ffffff';
+  onPix(() => {
+    ctx.globalAlpha = a > .45 ? 1 : a > .2 ? .6 : .3;
+    if (p.type === 'ring') { const r = Math.max(2, p.r * S), n = Math.max(8, Math.round(r * 3)); for (let i = 0; i < n; i++) dot(X + Math.cos(i / n * TAU) * r, Y + Math.sin(i / n * TAU) * r * .5, 1, 1, c); return; }
+    const g = PAT[p.type] ?? PAT.crumb, w = g[0].length;
+    if (p.type === 'heart' || p.type === 'bang') g.forEach((row, j) => { for (let i = 0; i < w; i++) if (row[i] === 'X') dot(X + i - (w >> 1) - 1, Y + j - 3, 3, 3, INK); });
+    g.forEach((row, j) => { for (let i = 0; i < w; i++) if (row[i] === 'X') dot(X + i - (w >> 1), Y + j - 2, 1, 1, c); });
+  });
+};
+function fireflies(list, pos, col) { for (const f of list) { const [x, y, a] = pos(f); if (a < .25) continue; const X = sx(x), Y = sy(y); onPix(() => { ctx.globalAlpha = a * .35; dot(X - 1, Y, 3, 1, col); dot(X, Y - 1, 1, 3, col); ctx.globalAlpha = Math.min(1, a * 1.2); dot(X, Y, 1, 1, '#fffbd0'); }); } }
+
+// ── 배경 붓 ──
+// 가지·줄기: 왼쪽이 밝고 나무껍질 결이 있는 띠
+function limb(A, pts, w0, w1, cols, moss) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0) || 1, n = Math.ceil(L * 2), dx = (x1 - x0) / L, dy = (y1 - y0) / L;
+    for (let s = 0; s <= n; s++) {
+      const u = (i + s / n) / (pts.length - 1), cx = x0 + (x1 - x0) * s / n, cy = y0 + (y1 - y0) * s / n, hw = (w0 + (w1 - w0) * u) / 2;
+      for (let k = -hw; k <= hw; k += .5) {
+        const x = Math.round(cx - dy * k), y = Math.round(cy + dx * k), lit = Math.abs(dx) > Math.abs(dy) ? (y - cy) / hw : (x - cx) / hw;
+        const bark = Math.abs(dy) > Math.abs(dx) ? grain(x, (y + (x * 5)) >> 3) : grain((x + y * 5) >> 3, y);
+        A.put(x, y, moss && lit < -.55 && grain(x >> 2, 7) > .35 ? (grain(x, y) > .5 ? moss[1] : moss[0]) : ramp(cols, .62 - lit * .34 + (bark - .5) * .34));
+      }
+    }
+  }
+}
+// 잎 덩어리: 작은 잎 뭉치를 뒤에서 앞으로 쌓는다. 위·왼쪽이 밝다
+function leaves(A, cx, cy, rx, ry, cols, rnd, big = 1) {
+  const n = Math.max(5, Math.round(rx * ry / 14 / big)), L = [];
+  for (let i = 0; i < n; i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()); L.push([cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, (2.6 + rnd() * 2.6) * Math.sqrt(big)]); }
+  L.sort((a, b) => b[1] - a[1]);
+  for (const [x, y, r] of L) for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r * 1.3); i <= r * 1.3; i++) {
+    const X = Math.round(x + i), Y = Math.round(y + j), q = Math.hypot(i / 1.3, j) / r; if (q > .82 + grain(X, Y) * .3) continue;
+    A.put(X, Y, ramp(cols, .56 - (y - cy) / (ry + 3) * .24 - (i * .3 + j) / r * .26 + (grain(X >> 1, Y) - .5) * .22));
+  }
+}
+// 길쭉한 잎 한 장
+function blade(A, x, y, len, ang, cols, wid = .2) {
+  const c = Math.cos(ang), s = Math.sin(ang), N = 7, up = [], dn = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, w = Math.sin(Math.PI * Math.pow(u, .8)) * len * wid; up.push([x + c * u * len + s * w, y + s * u * len - c * w + u * u * len * .12]); dn.unshift([x + c * u * len - s * w, y + s * u * len + c * w + u * u * len * .12]); }
+  A.poly([...up, ...dn], (X, Y) => { const v = -(X - x) * s + (Y - y) * c, u = ((X - x) * c + (Y - y) * s) / len; return ramp(cols, (v < u * u * len * .12 * Math.abs(c) ? .74 : .4) + ((X + Y * 2) % 5 === 0 ? -.16 : 0)); });
+  A.line(x, y, x + c * len * .9, y + s * len * .9 + len * .1, cols[0], true);
+}
+function rowsky(A, h, top, bot, n = 11) { for (let y = 0; y < h; y++) for (let x = 0; x < A.w; x++) { const b = clamp(Math.floor(y / h * n + Math.sin(x * .021 + Math.floor(y / h * n) * 2.1) * .16), 0, n - 1); A.g[y * A.w + x] = mixK(top, bot, b / (n - 1)); } }
+const mk = {}; const mixK = (a, b, t) => { const k = a + b + t; return mk[k] ?? (mk[k] = mixC(a, b, t)); };
+const seedR = n => () => (n = n * 16807 % 2147483647) / 2147483647;
+Object.assign(STONES, { cliff: [[-.5, 0], [-.48, .4], [-.42, .62], [-.43, .8], [-.33, .9], [-.3, 1], [-.1, .97], [.1, 1], [.3, .98], [.36, .86], [.44, .78], [.45, .5], [.5, .3], [.5, 0]] });
+const rockAt = (A, x, y, w, h, shape, tone, moss, flip, rnd) => stone(A, { x: x * 2, y: y * 2 - 8, w: w * 2, h: h * 2, shape, tone, moss, flip }, rnd);
+// 풀: 앞쪽에서 살랑이는 풀을 12장 미리 그려 돌려 쓴다
+const swayFrames = (n, h, paint) => { const L = []; return t => { const i = Math.floor(t * 1.2 / TAU * n) % n; let o = L[i]; if (!o || o.width !== cv.width) { const A = art(cv.width, h); paint(A, i / n * TAU); o = L[i] = toImg(A); } return o; }; };
+const S0 = 300 / VH;
+// 사용자가 준 공룡 그림에서 뽑은 도트 (sheet-dino.mjs 가 만든다)
+const SHEET = {
+trex: { p: 'b3b5ab 30351d 8a6a48 f1e8c7 96b761 f2dc87 515f41 58432a d2b06c 9b9587 709454 b5ce71 3b4b31 d8cda8 ba9a62 5e794f 898367 c7ae94', r: '.......................................0c66c0000.01119........../......................................fab44bffff6caa4a9........./....................................61ab4444bf444baaa469......../...................................1acb4a6644ba44444a44g......../..................................1b444afaf644bb4444ba1g......../.................................c44444aa4g664444444bb54c9....../................................9a4a444a4d116fa4bb4444bbb4cc..../................................1b4a444a316h1fffabb444444bb4c.../................................6b44444f31111fa444a4444444b4bc../...............................caa44444f311114444444444444b4bbf./...............................14fa444e44d11a444444444b4b4444aa./...............................1baa44888b44444444444444114444140/...............................1b4444488b444444444444444644444bc/...............................c44444af44444444444444444444444bc/...............................ca44b55144444444444444444444444bc/...............................ca44555514444444444444444444444bc/...............................ca445555511111444444444444444444c/...............................c44485555588511a44444444444aaa4a6/...............................6444255555555570c4444444ffcff66f./...............................6f447855555555572c1111c7631d66g../...............................cfa47e5555555555797d97377710.9f../...............................1aa447885555555552722h772e76f..../...........................cc6caaa44a7885555555555g7g2d2eg76..../........................6cc44aaa44444a77e888885555555eee8556..../.....................91aa4a4aaaa444444ae2777772285555555557...../66..................cab4aaa4aa44444444ae8eeeeee277288888279...../f46...............0cab4aaa444a444444444888eeeee70..66666g......./6446..............c4a44aaa444444444444455888eee1................/6444c............cbaa444a444a4444444b44555888881................/64444cg.......36cb4aa444aa4444444444444555588881................/fa4aabb116cc116f444aa44444444444444444b5555555516.............../fa4444aabdaadbaa4444444444444444aa444f55555555516.............../.6a444a44aa444aa4444444444444444cf444655555555511.............../.6ga44444aa444a444444444444f44444644c16255555551fcc9............/..2aa44444444444444444444446444446a444bf755555ecaa4ag.........../..6eaa4444444444f4444a444bbb64444cfa444bb755557c6f446.........../...1egaa444444446444aa444bbb6a4444c1cc4f4c55557..cacc.........../....18eaa444a4aac4444444444baf444b888266f7555gg..2dcg.........../.....188eaaaaaaac444444a44444c4455555572875557...9g.g.........../......7e88egafaaca44444a444b41a8555555e85555ec................../.......628888egg1a44444444b4b18585555555558816g................./........97e88888gfa444444444418858555555888766c................./..........672888eca4444444444188888588888876f6c................./............g12882fa4444444441888888888887cffac................./...............9116aa4444aa4a1888888888g1fffaac................./.................96aaa4a4aa4cg8888888276fffaa1................../.................c6aaaaa444ac888888211ffffaa6f................../.................caaaaaaffac17777ff1fffffff6..................../................caaaaaaaafc6.......cfffff6c...................../................caaaaaff6c........96ffffaa6...................../................caaaaaffc..........1ffffaafc66................../................ffa44aaa6f.........g6ffa6faa6ccg................/................fa44a4464fcf........cffaa1cf99gh9.............../................fa446444c446f.......cfff6hhchhgg7.............../................6ffgca4gh6fd9g.......fcccghg7669................/................66hd7a1d39chd6...........ccc..................../.................c9hcccgh9f6ff................................../..................c7...c11......................................' },
+raptor: { p: '48454c f2eee9 deb16d 81909a 786c67 2c272e b3bcba c8b89e 744d25 6d7987 988a7d b4a390 e2d5b6 393640 96a7ab 595458 5a6170 dec49c', r: '..............................................d0d9..000......../...........................................d0966c9g93660......./.........................................ed6369936e3333eg....../.........................................0e3e9g509663336f6...../........................................f79e3gd20f96633e69e..../........................................47333028159gge6ee630.../.......................................de7e9egh8d5gg3g9e6ee60../.......................................d363ee9a45de3eee9e6eec9./.......................................f9e9ee69a09e3eeee3e666e./.......................................f39eec666eeeeeeeeee9ge6f/.......................................4h3ecc77cc66eeeeeeeefe6f/.......................................db7ecccafff4cceeeeeeee6f/.......................................d9ee7ccccccc4a66eeee666f/.......................................f33e07cccccccc04bbeegdd./..ddddddd..............................fa3eb47cccccccccccccc75./09eeeeeebf09............................f7eea0a7777b7777hhha0../4fgg3333e7eaf...........................d3ee7baff00500000000.../....g5geeeecee0e........................59ee6bbbbb0............/......e0geeee3740.......................5a3eecbbb43............/........4fb3eehb309............fdd000g3907eeechbb0............./.........30b3e7337a0f.......00bbb3hh3aaf936eecc7b5............./...........0b3e3eha390099g0aaahb9bha9hag733e6ccc75............./............db3eeb337hb9ag7h97h39hh3ehe3eeeeeccccd............./.............db9eeeehe3hb97e3b7eeh7eeheeeeeeeccccd............./..............479ee6hee7ee7eee7ee7eeeeeeeeee6ccccd............./..............fa73eeeee6eebeee7eebeeeeeeeeeeccccc5............./...............0b73eeeeeeeeeeeeeeeeeeeeeee3ecccch5............./................0b793e3eeeeebe39eeeee9eee6g6cccc75............./.................fbb99geee3b7h79eeee09eeee4cccc7af............./.................34bba0ee9333e6feee99geee0hccccb0f............./..................ffaadeeeeeeeef9eg739eega77hhba00............./...................4fbdeeeehhhh493g4g3egda77bbbd9gg90........../....................4f09e3333eha94b7g3ee63d04bd9999ee0........./.....................4dgee993339abde39eeeeee9dgddd533g........./.......................feeebhh7fa4cc3300999ee94aaaf3999......../.......................fgeee3hhfbb0dc633990ee9f0b4fg99d......../........................f3e33eefbb4h6373635e39g.4f.999f......../.......................303eeeee0bbaf4cfcgd69933f..90d0d......../.......................03ee33390aafdf0db0f.99e9f..00gfd......../......................fgee3e9953390gggd00.ge9ef0.453f0........./......................fg93999d3...dggggg9.fd055.....0........../......................dg9999d.....d99gf0.0fd.00................/.....................fg9990d.....9f99gf.....4f................./.....................0e99d.......9f99g6......................../.....................0e33d........d999d.05d..................../.....................g333d..05g....d999d4f45.................../......................9e3939fa4f...0g9fdfd34.................../......................9ee3fd000d...f09f9dddd00................./......................9egef300.0....g9999f95df0................/......................9ef6eg9g.......099d9gf4dfg.............../......................99gge0f.........00d555dd6................/......................gfad9d4d...............6................./......................fdaagd0d................................./........................d....d.................................' },
+trice: { p: 'c4af94 3c2c1f 786b4e f7e9c4 cf9773 eac796 98a06d 5d4c35 b7c27b 7d805b cfd28e e9daaf a68565 d7be84 a8ad76 685c45 879166 4c3f28', r: '............................................770................./....................................6e.....703g................./...................................20ef...9c0b3f................/...................................2b3b7ffgeeeeeh76ce0........../...................................f0e2aaaa88aaaa6g0b7........../...................................hf6b8888888888abec7........../.................................g7a88888e6888a588aaa70........./.............................g9922e88dddd8668ad59addabh........./.............................7b3caa88dd5dd8685d23cddda8c0f....90/.............................7006aa88ddddd8688d73755d8a6b7...607/.............................9c2888b8ddddddee8203fd5d6aa2f...937/..............................f88eeaa8ddddd868f337dddga892..f3b7/.............................2288eeeaa8dddd887b3b788dg8ee7.fb35f/............................gf88ddd8eaa8ddd89e333h88d9e661233b02/...........................702aadddd86aaee8gebb532g22ggghb33b02./..........................h332aaddddde8aba2f3055328aa6e133bb042./..........................fc5788dddddd6886gbd50b9e8888ah55b047../.......................0292h4g88dddddd688620000b2888888acd002g../.....................f7faa86h68888d8ee888e9200db2688858ae94c9.../...................76aaa8e6ghg8e6e88888888g97227e8888888ae9hf.../.................fhab8a5586g768886ggee8888eggg6ee888885a8889f.../................98aa88bb5a667g88888866e8888e66888888a8888882g7f./...............2eb88885b58efb9888dddd8e888888888888888888882fbbf/..............96aa5588888882b59885dddd888888eg228888888888e703b2/.............gga85558888a8822098dddde8888888601128888888877b33b2/.............7b885588885588g2hf68868e8888888312018888888bf333b0f/............98a8a8888a88888ggg798888888888883111188888888255b0c./............7a88a88855888888ggg7g88888888888b111188888888605d02./...........7d8888888888888888g99cge86ggg88888011688888888899cc2g/...........288888888888888888g9ebfgg9hhg88d5d88888888888988e66af/..........7a88888888688888888e97e9h1f9f68ad5d888888888881e889c69/.........6688888888889888888889g999ggg7a8888888888888888888c44d7/.........f88688588888988888888eggggggg7b66e88ege888e8888889444bf/........7a8e9888888588e88888888eggee6g722ff6ge555d2g88886c4444bf/he79..79a88e288888858a788888888888888gg974c4d555555hf89cc44444bf/h88gggaa888g288888a88ah888888888888888ggf244555555552hf7f944445f/f688888888eg288888588agg888888888888888g97c4455555554cccch744dh./.h688888e6ggfe88888aa8eg888888888888888e9c2744444444dc44dc724c2./.2c6eee6ggggh688888888e9e88886e888888868e44c277777724cccc2h72f../..fc4e6gggc47g88888888ef6688eg9888888888854444444c7hgg111g....../...g74444444cge8888888e24deee99888888889d5554444ch9h............/.....9fc44444hg8888888ec445542e88888588955554444h99h............/......gfhhhhhfge888668ec444447e88888a882555444ch999h............/.............fgge686e8f4444447688888886c44444f79999f............/............0fgggg6e8677c4444768888888h4444f79999ggg............/............7gggggggg7..fhfcch6888e668h777f79999g999............/............7ggggggg7...gf9ffhg8888668h....h999g666f............/............7gggggggh...6f999h98888888h....f999e88ee............/............7gg88888h....7999f2e8888889.....f9g888881.........../............fgg88888e2...729fghg88888899....fgg888e8h.........../............fgggeee907....fhhhhg88888887....hg62990fb7........../.............f93eeb6b0........fge888ee876...97ge59bcch........../..............9777777.........f2666e05237....0711111............/...............................72bb7b3f0h......................./................................7771hhhg........................' },
+stego: { p: '704938 fefdf8 e2935f 609985 9fd1ad a76247 273a34 4f7c6d b5ac82 efbc83 8a8a7e e1d9ba 7fba99 533528 65685d c57853 cebb96 3b544a', r: '...........................e20..................................../...........................5290....800............................/..........................d2229d..a5ff0.........................../.......................00.0222290.5ff20.........................../......................dffd2222229dffff2dfd......................../................ddd...5f502222222f5fffdf28a......................./................529f50550f22222f29d55d22290......................./................522229f50f2f2f2f29050222290......................./................52f2229d5d2f2f2f2f50f22f22fa....................../................522f2f20555ffffffd50ff2f229e..edd................./................522fff2500df555f2h7hff22229ea0f22................./................52f2f25fe77ddddd033h5552f29d5ff298................/................df2ff50633333333cc37055ff205ffff9................./.................d5ffd73ccc33333ccc37d5520e00dff9................./...........0999901a0d73ccc333333ccccc370d370995f2................./...........0222f5be73333cc333333cc333cc33302990fd................./...........e52fffd73333ccc3333cccc33333c370f29d0..h666666e......../............5ff50hc3333cccc333cccc33333cc30ff9ehahc444444c7e....../.8e.aa...0..0f55h3cc333ccccccccccc3333cccc305hch7cccccc44c44h...../.agae8..ea...e0d33cccccc33cccc333c33cccc33cce3h3ccccc4ccc4c44h..../.ageebe.0a....h333c33ccc33cccc333ccccccc333cc77ccccccc4ccccc447.../ea5geb888a...63c3cccccccccccccc3cccc3ccc33cc3hccccc3ccccccccc4h.../6chgagb08a.ahc3ccccccccccccccccccccc3ccccccc3cccccce67ccccccc4h.../h34h6ebgd663cc3cccccccccccccccccccccccccccccccccc3b616ccccccccce../.h3cchgbhcc33ccccccccc4cccccccccccccccccccccccccc3b666cccccccc4ch./..h3cc663cc3ccc3ccccc4c7ccccccccccccccccccccccccccb666ccccccccccca/...h33ccccccccc7ccccc4c43cccccccccccccccccccccccgg8eh3cccccccccc4h/...aea33ccccc337cccc4ccc7cccccccccccccccccccccccg9gccccccccchccc3h/....ah8a33333337cccc4ccc3cccccccccccccccccccccccc8ccccccccccccccch/......he88a333ahcccccc4c33cccccccccccccccccccc3ccccccch7ccccccccch/.......e6e88888hcccccc4c373cccccccccccccccccc3373cccccc77ccccccch./..........e6a88h3ccccccc3733cccc3ccccccc3cccc88e733cccccc7777h3ha./............eh667ccccccc3e433333hccccccc77cbgg888hhhhh73333337h.../................73cccccc788gbbg8hccccc4c7ggg8888866...a66666h...../................73ccc3c36888888a7ccccc4c68888886h76.............../...............63333ccc76888888h3cccccc3e8888h67776.............../...............63333333h.c6ea88h3cccccch8ee6h777776.............../...............63333337...h7hhh63ccc33c6e7.h777733h.............../...............673c3337...h7777h3ccc33c6...h77733374............../...............673cccc34...h77767cccccch...a77733336............../...............6733c337h...hhhhe7cccccc7a...h337373ea............./...............a77b7gg8a........63cccccc7...h778eba8e............./................ahh66h6e........67c7c777e....e66666e............../................................ah7babba8........................./..................................hhh66h..........................' },
+ankylo: { p: '7e6c62 f3e0b7 43271d cca47b 674634 bfb5b0 96867c b48764 e3c69b 865e46 765441 e2dad8 553628 bf916a a37b5e b99b7e dbb487 986d53', r: '....000.........................................................../..0a388a6........................................................./.ae8g8834he4....................................................../.a3g3g339g874...................................................../4h33333eh3g84...................................................../ahd3333973384...................................................../aee337h9733d4...................................................../.9eeh9h4edd7c...................................................../.0999h9a9e7a0...............cf.....0a............................./..ahhe49h9a4..............5h130...0g16............................/..ch7d4c4c................23gg7c227811a....0....................../.5ced3c.............a86a4aeee3deggh99eac4048f...................../.09ded4............5f74hhddddhhh77d3g887943810..................../.ahdeda............0c4311hddh711h77d37d3gg9d330.................../.9addd90.......00a2934dgfe3hhf3814d34h7dddgh99aaaa........5e0...../.9a93ed9.......08gcdhdaa73hd7ahh9h7af1e7d9aad33a78c.......411a..../.947fhd4ea..c0.4h9d9dd77d9dddd77d7hc788ee011aae74a22ccccccd814..../.9477d3344f48ac9ddhde7dde7d777ddehd99f3ghh11110cch33e3gg37h4gf6.../.9aed9hdd744aa4ddde81fhdh9aae777hdddha4ad2311111ch7d3h7ggdd3aa6.../.9fa7989ddddhcffee4g18e79f118h7hddddddddeae381184e7dd7ddd3gd3f4.../.43ahh9ehf7794g8ahheehh9h7d3gh7eh66hddddh9c33g1fh7dd33dddeh7h7a0../..hfae77a3gh49aa7hdhhhdh7aaa4hh7h111hddh79a9337ceh7dddeehdd38hg76./..9f99h77hh997ed77d77dh37hhhe7h7473gcdhee99244aee9a4hhd33edddd7g0./..07gh4977799hheh777ddh3777777h77a4a77heaa94ee7779a4aa7739777h996./...27gd49hha98fa99449h97dddddh7ddddd7hea1g9h73g39g2c299ee97ehd3g4./...b9dgfeace11g44f11e99e999h7hd7777779e4h443ggg3d92b29h4a7dg7ddg7./....6hf8gdhh7e4ce11gfa9a818ah974aa999h99hhce3ggg30222h7e4edd3hh99./.....ahd3ddehhec8gdeccc1111fhhh111ea9a139441edg818c223gge4e94hhf9c/......6hd77eh7dec44heh311gg9a48118344g39c9111eg8g8g3gggggd4eeeefd2/........4e7eadgg777dd488de4a9e183dcac4a9a111g3e8gggggggggeheceedd2/.........44eh3dggggg37a44e774g3eaaddddda88333eh777gggggg79ee9ee772/...........c977g3gggg3d77333d4aaddggggdd44cc229dggggg3ac9eeeeeeee2/............27gdgg3ggg9dggggg37dggggggg333eeea773gggggg4ccaaheee9./............c7g3ggdg83a7ggggg3degd3ggggg3g377e4e7d3gggg7aa4424e94./.............73ggggg88477dgg37h337ggggggdgg7777a4a77d333hahehc20../............ae3ggggg88a777777d4ggg7ggggg7d7777ddde2ccccc49aa4a..../...........5a7dgggd33gch77777eagdg3gggg3ad7ddddac9hhhc..66666...../...........c733g33g884.ac9eed9hg3ggggg14e7eea4c9hhhhh4............/...........cdggggd33c....caa4cd3ggg33372cc00.4hhhhhe74............/...........cdgg377h2.....ceeh473ggg333c.......9hhhh778a.........../...........cdggg3d72.....6ehh493ggg33ga.......chhh733gh.........../...........c7gg8ggg4......4hhhc7gggggg10.......cee733384........../...........c7geg3h8ea.....ac442hgggggg84.......4eedh39he0........./...........4eh1he191a..........43gggddgd6......0ae989gfe2........./............09e99ee40..........a7ggggg33h.......faca4cca........../...............................6eda9ge8a1c......................../................................ch81a81eaa......................../.................................6aa0000..........................' },
+spino: { p: '82a59f 1f323b e6eee3 3f6f7c 93d1c3 51929b 5d7276 67b3b2 334b52 a3c5b8 b3dac5 506568 263f48 78beb7 738888 48838d 3a5a62 5ea2a5', r: '.............................................0888b...bb6............/...........................................685ddddgcg5d0b.........../..........................................ghdh7hh5de355hge........../.........................................845h73cb5540g5h56........../.........................................0h575ea11f54df5hc........../..........................116...........c7h575acec3554457dc........./......................8cc144d81g.......bfff775ac113555d4d778b......./.....................gdd44d744a0b......c7f5777de115hh55hdd7d0bb66.../....................ged7df47d544g......cf7h7777dfh77777557777444a6e./..................6f4dd77f47d5d7436....cf77740dd7777777777f777f774g./..................8d774ddf7775d77d6....857h4a96hh77777777777773f7d41/..................8777hdddf77f775dde...8573aaaa00bhd77777777777777dc/.................8dd7d5777f77f775d4g...857f9aaaaaagb6c8ccf777777777c/................bhh77d7d77f77fh7fdd4b..1fhhe9aaaaaaaaaa92c8f77dd773b/................8d7f777f77f77fh7fdh75..1ff7809aaaaaaaaaa9ae8ccccbb8./................8d7hf77f77f57fhhf7f75..1f7758009999999999aaa0bab0b../................cd77f77h5755hfhhf7f7hg.cf77h0b8bbbbbggggg60909a9b0../...............bh5d75f7h355553333f35fecff777d00eee6g......bbbbbge.../...............87h5d735f33g3f555f3gggc3f577740000eb................./...............g77fh5ff3gf55575555ffffff7777aa000c................../...............8h7735fg55555775575fff5h577774a90ee................../..............035f533g557555d55745hh577h7777aaa0e.................../..............877ffg355h4557555755757777777daaaa0.................../..............85h53f5d47ff77557557777777777daaaa0.................../..............833gf55577h577577h77777777777aaaaae.................../.............c5hg3f7577777775777h77777777ddaaaaab.................../18...........gfg3f5777777777777777777777h7aaaaae8.................../3580........c58f5577h77777777777777377748daaaa0b8.................../g7dfc6....gcc3fh7777777773777777775f777414aaaa018.................../gf777hfff5f5hhf77777777777f7777777fh777hcaaaa06g8.................../.gf7h7557ff57f77h77777777737777777g7777c0999001380................../..8f57h77hh77577fh77f577475577777hg77fcg00000c33hfe................./...gf5h7777777773h775hh77dd37777d9g777dc6000c83f5h3e................/...0g0fff777755f33777577747ch44aa985777d4c68..8gf5hd1.............../.....ce05fffffffg3h7777h777c009900ecfh777466....8f3hf.............../......eg00000000ecf777777778000000006g35777h8....gffg8............../........g86b000006fh7777777c0000000000cc777fd8...g3gc3............../............888gb6857777777c00000006gc0.gh7hb6...8ccbc............../..................g3h777557c0000bb8g330.chg718..bbe88.............../..................gf577h55h888c13333339.c3cbb8.....c0.............../..................8ffhhfdd1...eg3333gg..81.08......................./.................13ffffffc....b3333g6...1..8......................../.................8ffffffc.....c33336................................/.................gffff8b......833ff8................................/.................gfhh5c.......e8355fc.............................../.................b5777g........b3fh358c86.........................../.................6577758.......63fffcgf1b6........................../.................657f7fhg3g.....c3ffg0g80b........................../.................c57chdh15ec.....ecc1bc99.........................../.................cfh0g569cee......................................../..................g6a1189899......................................../...................e1...1c..........................................' },
+carno: { p: '673c35 f9f6f6 d28669 8f7e7b e9ba97 41201d 985046 bcaea8 b66c58 745a54 d7a385 f3e8cb 572f29 83473e c48c74 e7d0ae a75f4f c6745a', r: '...........................................0..................../..........................................cb0..............95.../..........................................cfb0...........93f5.../..........................................cefb09000....3c7ba5.../..........................................0effb9gh2dc559bf4ec.../......................................9c090eaffb0g6gh28c3aee..../......................................98c8ceeaff08dddg8hg9ec..../......................................9586ceeee0g826d6gge859..../.....................................3586060c0cd6dh2dgggg8a0..../...................................98c86d8666dddd0682806gg8a0.../...................................30dg68hhgdc0cddd02h866d6869../....................................5gghhhh8cgc5566ddd2hh68820../...................................7cgg8dhh8de515d66g66hhgg8h29./..................................906g88dhh86e555d8hhh6ghhh2h26./..................................cdg8hgdh2h6a555ghhhhhghhhhhh89/..................................75d6h0hh2288g5dhhhhhhgh5ghhh6c/...................................56g8ghh2h288hhhhhhhhhh8dhhhh5/..................................956hhhhhhhhhhhhhhhhhhhhhhhhh25/.................................3gc68hh8cc8hhhhhhhhhhhhhhhhhh25/..................................9c68h8244edhh8hhhhhh2hhhhhhh25/...................................0ghh04444eddd02hhah2hhhhgg825/..............................0..9566hhca4444444acghah2hd5096c09/..........................09.96d9c06g6hd8a44444444600000g4aaag3./.........................0g95ccc0066hgh80eaa44444444aaaa444440../.....................0800c68h8g8g666hhhh60eea44444444444444ag3../.9...................c00888g66866gh68hhh6g06eeeeeeeeaaaeeaa99.../920................c0cg8ggg668hg68hhhghh868e60ccc555cccccc5...../d8h0..............0d08666hh66hh88hhhhghhh8aeeh88885............./08hhc.............cd86668hhhhhh6hhhhhhghh24eeeee85............../fdhh209.9......d0c8ggh66h86hhhhhhhhhhh882444eeee69............../.cghhhhc0c.9999cdhggghhhhhghgghhhhhhhhhhe44444ae0.............../.0ghhhg8hd000d6hgghghhhhhhhhhhhhhhhhhhhha4a4444ed.............../..0ghh88668gd6h668hhhhhhhhhhhhhhhhhhhh8h444444ea9.............../..9gghhh8hhg68hg8hhhhhhhhh86hhhhh6hhhhde4444444493............../...08ghhhhh88hg8hhhhh66hhhhgghhhhddhhhda44444444d0............../....0868hhhhhhhhh6hh8668hhhachhhh80hhgc44444444acd9............./....39h6ghhhhhhh60hhh8ghhhh26ghhhhchhhed444444485663............/.....39e8gg88h886dhh68hhhhh220hhhhc68hh2d44444ecc660............/.......0ee8ggg6660hhgg8ghh2a2c8hhh860ghhed444ag33g66............/........0eeee886dc8hhh88g8hh20ghh244e0g8cc44aec.3d05............/.........9deeeeeec6hhhhh8hhh2ddha4444cc0984aec....c............./...........50eeee9d8hhhhhhhhhdge44444g8eaeeec7................../.............556e8cghhhhhhhh2dgeea4aaaaaeeec5.................../...............390d6ghhhhhhhhdgeeeeeeeeeee5c5.................../..................90g8hhhh8hh5geeeeeeeeed5dd5.................../..................3d66h8hhh88ceeeeeeee0cdddgc.................../..................c666668g6608eeee6d55dd668g0.................../.................3d666666d665555557cddd66665..................../.................06666666609......90dd666c9...................../.................066666d059.......0dd666d3....................../.................06886d65.........0dd6ggg5....................../.................c6hhh865..........cd6gggg503.................../.................c6hhhh880.........306g60g6dd59................./.................5ghdhh6g6c0........066g05d6g0e3................/.................080d8hc5dgd9.......9cd6da00e305................/.................09f960a7c04e3.......355c995557................./.................0ga0ccea955c3................................../..................9c3..555......................................' },
+para: { p: '6e5c3f efde8d e89a51 a9998e 4e351a a1974b dfce75 b5653c ccc05a 877868 dbc9af cdb375 5f482b 8c502e b6a659 f2bb6f 8a7a3f d18c4b', r: '................................3c000ccc0....................../..............................3c7fffffffbdg0.................../.............................972222222222ff1e49................/.............................d222h7772222222f154a............../.............................4h777777ddhh2222fffd3............./.............................cd77d444d77d722222ffec............/..............................9cc9....cd77dh22222ffc3........../.......................................c777dh22222ffd3........./........................................4777d722222ffg9......../........................................ac777dh22222f1g3......./.........................................4777d7h22222ffd......./.........................................45555c7h22222ffc....../........................................455e8eeg7222222ff9...../.......................................005e888885d222222f4...../.......................................c5e8888888ed222f2ff0..../......................................0g58888bgg888d22222f4..../......................................0558886a44988e72222fc3.../......................................c5e88810c348885h22221c.../......................................c5888810444888872222fg.../......................................c58861194446888522222f0../......................................ce8111110c61688872222259./......................................0h861fff11111188h22222fg./......................................9h881fff11111116h27h222b0/......................................9de8611111111116227422hhd/.......................................4h8g11111111107222h2222c/.......................................ch8g5661111111422222222d/.......................................9h88gcebb6b6615dh222hfh3/..............................33333....9h88eb5444440e684444440./...........................acceeeeg40..9hh88bbbbee50005eeeec3../.........................9c5ff22222fhc04hh8816eeeec...90cc9..../........................4fff222222hh2f7hh88861beeb0............/......................c7ff22fh2hff2hhhhhe888616b6b0............/.....................c2f222f122f662h88hee8886111660............/....................cf2222f682h688h888h888886111110............/...................cf2hf22f882288828888888886111110............/..................cf2h668h8882h88888888888881111110............/.................ch2hh888e8888h88888888888881111110............/................3d22hh88888888888888888888881111110............/................cf288h88888888888888888888861111114............/...............422h88888888ee88888888888681111111b4............/..............4fh88888888886g888888e588886111111144............/.............ch2h88888e888886g88888eg888851111111cc............/.3.........94fhh88e88ee888686g888880e8886c111116gg4............/cec9.....9c5fh8h88g888e888668g5888e0e888ec11116b4gc............/ce65g4cc0bf2h8888ege888e88888gg88e80e88840bbbbbcgg54.........../9g888888f22828888505888886888e45e1105888855bbb00558e0........../.c5e888882888888550588888886864b111g0e88865gb09c5588g3........./..ce5ee8888885e555e0e8888888864bbbbb0ge88865c3..c58860........./...cbee55555555eebb058888888864bbbbbb5cg88814....g8880........./....00bbbeeeeebbbbbege888888864bbbbbbbb00888e0...g8880........./......0g5bbbbbbbbbbbc5888888884bbbbbbe0c4e888c...5g800........./........900gggggg000cc5e888e8g0eee0cccgg4e58gc...0cg0........../....................9555eeee80ccc4gggggg4e48c0................./....................c555555509...4ggggg4a44c3................../...................9g555555g9....0ggggg0......................./...................055555509.....cggg554......................./...................0555555c......cgg55509....................../...................05588884.......4g55e5c0...................../...................9g58888c.......0g550eggc..................../....................0e8888ec3.....9g55gcb5b0.................../....................ge8g88ce03.....c00b9ee4c.................../....................0ea95bbga0.......000009..................../....................9caa4aac4c................................./.....................94494c0...................................' },
+brachio: { p: '729d93 2c4541 e2eee1 b6ccac 4c6863 8ebba6 e3d7b7 618d85 c0c9ca 3b5653 72857f 96aa92 9bc0ab c4d8b4 7fad9e 597874 add0b7 d4e7c9', r: '......................................................ffff0......./....................................................a4gggd59....../...................................................a7c555cg54...../.................................................89e55e0555gfc..../.................................................155cccc005cea..../................................................1e5550e550e5c1..../...............................................9055eg4955e0ec1..../...............................................f5555aaf05ceecfa.../..............................................975555a1175555cg5a../..............................................905555a117555cccgg45/.............................................afe5555ca75555cccc5ga/.............................................afe55cc555555555455e7/.............................................ffe555cccce5555555557/.............................................97e5fccccf4055555c557/.............................................97057fccccc79f5555ce9/.............................................9ee50475cccc579999918/.............................................9e5550a4777005555e4a./.............................................9e5550b0aa4fa99999.../.............................................90555bbbb0a........../.............................................970553bbbf.........../.............................................9705533bb1.........../.............................................905553dcb1.........../.............................................90555dd3b1.........../.............................................90555ddd31.........../.............................................a7555gddd9.........../.............................................f70e5gddda.........../.............................................f7ee5gdddb.........../.............................................ff055gddd3.........../.............................................ff055cdddha........../.............................................ff755cdddh9........../.............................................ff7555dddh4........../.............................................ff7555ddd24........../.............................................ff7555ddd24........../.............................................ff70553ddh0a........./.............................................4fe5553dddd1........./.............................................97e5553dddh1........./............................................ff055553dddh1........./............................................f7055553dddh1........./...........................................c40e5555ddddh1........./.....................................11111197055555ddddh1........./................................ba94fe5007970e55555ddddh1........./..............................a40ec5e005e777e55555cddddh1........./............................04egce00000557ee5e5555gddddh1........./..........................a9egce0000ee55555e555555dddddh1........./.........................975c500000055555555555555ddddd3a........./.......................c4c50055500055550555555555dddddd4a........./......................g9ge000555ee505555555555555dddddd4........../.....................aag5000e50555e0555555555555cdddddd9........../....................47ce500e500555555555555555e5ddddddb.........../...................0f5055555505555555555555555e3ddddd3f.........../...................4e05555ee55555555555555555553dcc3db1.........../..................450e55e555555555555555555e55c33dddc009........../.................15e5555555555555555555555505cdd33ddbee1........../................45555555555555555555555555g50cdddddccce1........../...............9ce5555555e55555555555555555c73dddddddce1........../.............81geec55555557555555555555555gge3ddddddd5e1........../f0a.........04c555755555gc7555555555555555cge3ddddddd0e1........../f5c4ab...aa4ee05557555555g0755555505555555550bdddddd5fe1........../.45ce499905c5ee550455555g5ef5555550e55555555fb3ddd3bf04.........../.f7e55555c5e555577955555cg5f05555e775555555cfbb33bba479.........../..9a0e5555555ee0f79055555c5400ee0077555555cefbbbbbb97f4.........../...40e0eeee00000fb9055555g54bd07000f555555cfbbbbbb1f7f0.........../....c4bbbbbbbbbbbb905555555fbbccbb0f55555554bbbbb17774b.........../......faabbbbbbbbbaf55555554bbbbbbbf555555efbbb4977779............/.......229111111999f05555509bbbbbbaf5555557ab194777709............/...................4055eee74bbbbbba75555557f4.97777e09............/..................a7e5eeee4f91a000a75555557...97770e04............/..................f055e0004..14444475550ee7...9777e0779.........../..................f0555557b..1fff7f4e55e70f....970ee0e1.........../..................fe5555ef...177fff9e55555f4...970eee59.........../.................0fe55550f...1fffff9755555e9...170eeee1.........../.................0fe550e0f...1fffff9755555e9...170eeee0.........../..................fe55cc54...1fffb4afe5555e9...170ee55ea........../.................bfe00eae4f...999f94fe555554a..970007fa9........../..................f03bbd934.........fe555e50f..af0cbb3b9........../..................b4aafa14..........400a0baba....444994.........../....................................4ff696bbf...................../......................................111114......................' },
+diplo: { p: '867d55 eee8e1 3d311f b6b380 5c5034 989082 c7c2b5 c6be8f 969063 b1a579 d9ce9f 675c41 51452c ded7c9 817968 a29c6d 756b4f b0aa9b', r: '....................................................................e4444e......./..................................................................gf7aaaa305...../................................................................5477333337ag...../...............................................................bf733f8333377b..../..............................................................c7f33392b3333ab..../.............................................................b7f33374d23333735.../............................................................509333374223333378g../............................................................b7933337b247333337ab./...........................................................gf3333377793333333373g/...........................................................4ff33377777733333g3394/..........................................................h7f3333faaaab0333333334/..........................................................4383339g7aaaa84877733f4/.........................................................g9933339g077aaaa8444444./.........................................................b7f333799840000f37333b../.........................................................933337a99f4....e44c4g.../........................................................c38333a99f4............../........................................................4ff337a99b.............../.......................................................gf9933aa395.............../.......................................................c38333aa3b................/.......................................................438337aa7b................/......................................................g73f33aaa0h................/......................................................43f333aaac................./.....................................................g09f33aaa7g................./.....................................................c78333aaa9e................./.....................................................838333aaa85................./....................................................4733337aaa4................../...................................................gff3333aaaa4................../.................................444ccccc4d.......e0ff3333aaa9d................../.............................54g033aaa773f00bbb5hg0f893337aaa4.................../...........................gg97a7ff973ffff37a9fbbff983333aaaa4.................../.........................hcfaa3888833988888f3f89f83333333aaa7g.................../........................eb3399888f333f8888f398938f3333337aaafg.................../.......................gf7f8998889f89988f333333399333333aaaac..................../......................b97f8893393f8893333333733333333337aaa3b..................../.....................c33888f33f93ff339333333f3333333333aaaab...................../....................b3f33ff33ff93333f89333333333333333aaaa34...................../...................438f3f3333333333333333333333333333aaaaa0....................../..................g7883ff3333333333333333333333333337aaaa3c....................../.................b3989333333333333333333333333333f37aaaa30......................./................b733333333333f333333333333333933339aaaa38g......................./..............eg7f3333333339903333333333333339f3373aaa99e......................../.............4f3893333333337033333333333333337833aa7a73c........................./...........5g7f883339333333399333333333333333a303aa7998g........................./..........473889933ff33333a33b333333393333333770aaaaa98b........................./........5g7f933333f883333337a43333333f9933333370aaaa790b........................./......5c793f93333900g333333734f33333380833333330aaa79b02........................./.....543893333339800g33333333c8f333390gf33333390aa7984g2........................./....e039f33333ff8ff8c9333333349a3fff80cf333333b3333940g........................../...e03333333ff379999gf33333334997779ffcf33333f09998400g........................../...0333339f8779999998b933333fc9999999fg9333334999g4000b........................../..ga93339f73f9908bcccc833333f89999999g833333948bcb0008b........................../..g3333937998c2hh....c83398308999999948333338c41400088b........................../.e9833393fg4b........4833339cbcc4000048333334...40088fb........................../6b3833f90g..........e893388bg.c0gggbeg8339ff4...4008ffg........................../cf389ff0e...........b093333b..c0000b.g8333884...408fff0........................../cf3898b5............409333f5..40000c..c93333g....g8ffff2........................./cf3f88c.............409939b...40000gg.c83333fb...g8ffffc........................./cf9788e.............483333b...4000ggg.g033333b...48ffffc........................./4f3738e.............4833398d..c0048b0..g333334...c8ffff0........................./5b93784.............b890008b...ccc444..g33333b...c8f0883g......................../.b89378g............egg67dhg1..........0399800b..5cgb840e......................../..g83377be...........eeeeee6...........gf9f933c................................../..g083337f0bb...........................gb444ch................................../...e888933377bb4ccc4............................................................./....bc88883733333333g4b........................................................../......5g448888888ffff33946......................................................./.........6ccccc44444c0833gh....................................................../.....................b4bf306...................................................../........................44f4...................................................../..........................ce.....................................................' },
+pachy: { p: 'c9a989 371c14 f7edd6 9b6242 c88e5e e9cea1 96745e 65483c dca56a 7e6457 ecd9b7 b57852 bf9772 dcbd93 533123 643e2b 9f8777 7d523b', r: '............................................geefef0.........../..........................................976a2222g66........./.........................................g65aaaaaa2209......../........................................6gddaaaaa222229......./....................................99g66c0aaaaaaa2222a9....../....................................9dcfc005daaaaaaaaa200...../....................................66fhc00d555aaaaaaaaa9...../.................................7gg6faa9ccc0da5aaaaaaaag...../.................................90a2d605eecccdd5aaaaaaa0e0.../..................................9g00f66dafb888c00daa5d0ce.../...................................6h605hh63444b885ad505c99.../....................................f70a6b44b3hhh485cd53bb9.../..................................g9c6fh3488bbh1fbb3d4b448f97./...................................96ge3b488bd121bbb388449027./.....................................e3b48884d111b48bb884hd5f./.....................................ebbh8884d71148884b48b96e./.....................................7bfa58888bh4888888348884g/.....................................9bf6688888888888884hgbc8e/......................................ebb4db84888888888b6egcde/......................................ebf4500d5555f488c666bcdf/......................................eb3345555555dffb66666cdf/.....................................73bbfb8d55555550ef7f96cgg/....................................gfb44bfh3ccgggcc59669fe67./...............................977fffbb484bb6ch669e9fe966h9g../............................ff7484b4bb4b88b0ccccch....999g..../..........................fhb48bbb48b44888800c4bhg............/.........................hc4bb4bbb88b84888850cc07g............/........................784bb484b488888b88d550007............./......................7h84bbb888b4448888880555557............./.....................644484bb888888888888805555d7............./....................9bbb4884b8b88b888888885055507............./...................ghbbbb448888888888888885555d5bg............/...................7bbbb8888888888888888bd5555554h............/..................9b44b48884488888848888355555504f............/.................7b488488888b488888b4888f55555594e............/................7bb88888888d8388888h4884g555550eb7............/fh9...........99bb488884b48ddb48888f4883g5555d6hbb6.........../78bega.....2ef3b4b83884bb888d0b8888f48884e5500e34430........../g388437777h4bbb8888h88888884ddh88886h48888f60h9fb88h........../.9c884b48bb44b48888f8888888858hb85507h3b888e6g..h483........../..fb48888b888b8888bfb88b8888d8465555c5dfb8889...hhbh........../...7g444888888888bbf3488bb888d46cd555ccc64469...fe37........../....9hcc4444444bbbb6h48888888846ccc0cccc373eg.....9.........../.....07600cccccdcbccfb88888888c6cccccccceeh7................../.......g79900ccccbbg6hb888888846ccccccheh3hg................../...........997ffff99hf388888d8h3cccc6fh333h6................../.....................7fb888444f3667eh3333bh.................../.....................fbb48488b7...f3333bbbg.................../.....................fbbbbbbbe....f333bbb9..................../....................2hbbbbbbf.....e3bbbb7...................../....................fbbbbbbf.....933bbbh....................../....................fbbbbbf......633bbb9....................../....................fbbbb37.......fb444h....................../....................934888h.......93b488hg..................../....................638844h.......gfb43b43hh9................./....................g388844g.......e444333ffc9................/....................648b84bbh......93b4b6hddh9................/....................f88f48h4be......7eehdfffe................./....................f6dfbc0fca7.............................../....................70ceeg5eee7.............................../.....................e9..6eg..................................' },
+theri: { p: '875145 e9e0e1 c89571 462823 8f7b72 af7155 bdb0ab dcb48b 52322d a99385 79635c b58565 dbccb9 996550 d2a881 c5795c 623e37 6e4b43', r: '.............................................agh............../.........................................a3888de299a........../........................................ah52f27ff7d20........./........................................80d2f5fffffffg8a....../......................................4dfff555502d05ff0fa...../......................................gg05f550d7777d5555g...../......................................40ff5dh2200027bf55h6..../......................................0f5f50b2098302222fed9.../.....................................h00ff5hb20b843b25b22ed6../.....................................hdff505225b333b22252e794./.....................................h0d55d5beb2330e2222bb9644/.....................................08555h77772bbee22222444ch/.....................................gg55dde7777e2e777ee24g494/.....................................4005bd77777e7g9eee2b44494/.....................................a00fd0hd777e77bag84444444/.....................................ag0ff50dbb2eee22bbhhhhg4h/......................................a0ff505dhdddddddbb94a88./.......................................0df50bbd000g...h833a.../.......................................00d5d2bb5da4.........../.......................................h0555b2b55ac.........../.......................................805f52eb55d6.........../.......................................805f55eebbd6.........../.......................................8df555eeebbh.........../......................................300555527772ba........../...............................988f50h00d5555e7eeeea........../.............................aa835f555dd5d555b7eee72........../............................hf2222f555d505552beee7eea........./..........................ag0d2f555555555555beee7e7dh........./........................9gffffff2f55555555555eee7e788........./.......................hdfff5ffff5f5555555555bee7e78........../.......................3hff5ffff5f5555555f5bb2277eb8........../......................hdff5555f5555dd5555bdbeebeeeh0g........./.....................h22f55b5555555g05555bd2ee2e22bg8........./....................gd552525555555d8d555550eeeee5ee88........./....................35d555555555550d555520b7eeee7e28g........./...................a0d5555555555503g5555egbbeeeeeedh4........./..................4hd55555555d5550h555dg3d5b2ebebd80ddd8a...../..................8d555555555dd5dg5d5555bgggh2bbb80000d55a..../.................g555d55555555dd0gh5555555bbbh0bhg00000bdb9.../...............9h555d55555555f5gd350dd55555552hh8g0hhggb0bh.../..............h0f55d055d55555f5gd0fg0d5d55555bbhghhhh08bbgbg../............ag5fd55dgd5d5555f55h0gg0fh0d5d5b520ba8h0008gg3aa../.......444a05ff5d50h8ddd55f5b55dg08ff050d5g2b52853ghh0hg43441./hhhghgh05fbff5d5ddhg300555bb55fd308f855hf08db0bdae8ag8.g93473./a5ffffffffff5f5ddggggh0d5555b55d303885ghf38d28hhh7h.h..g93ae3./..8000d05f50fddd0ddd0800555555553dddg8h03dh848ac34ea...g9h893./.4hddd0000h00g000ddddg00d5555550355dddd3a38h73a7g89a...g94g93./.a3388000080000ddd3888800555555gdb5555d8ghgh7h8ea4h4..9g4.g93./...ag55d0800gh0gh8....hg05dd5d08d55d0g8hhhha7ag9a.h4..49h.396./....aaa40dhgg0h8g.....80000000h3h8a8ghhhh0ga9489a.g3..hh..3h../.......433648a........g0000000g....ghhh0086a4.89a.g6..a...g.../......................300000hh....agh00hh.49a.h9h............./.....................hg0000ga.....3g00hh..8a..a4............../.....................ggg0g8a......8000da..4...ha............../.....................gddd0h.......h00ddh6...................../.....................905bb0........80dbb8...................../......................0222ba.......ha55dbg9999................/......................0eeebg.......88d5dadd5b39.............../......................d222h2h8......addb23gb2g4h............../.....................h22d22g2b3......8gd34gddh33............../.....................8a5g2ga8g48......4a38ha44................/.....................898ahg4g888............................../.....................ahh..hgg................................./......................9.....4.................................' },
+ptera: { p: '6d7488 f7e19f 332f3d d9a462 909eae 7a5231 4e5060 dbdfe8 ab7c4b 9e8d80 f0c476 828a9b c7bdaa 5d6276 b5bec6 3d3e4e 836a62 c9b18a', r: '..........................0......................................../.........................f06......................................./.........................6bedb...................................../.........................f04ebf..................................../..........................6b44e66d................................./..........................6db4b4ed2................................/...........................fdb444ee4df............................./............................fd0b4444ee06.........................../............................b600b444e4eeff........................./.............................06d0b44bb44ed6......................../..............................ddd00444444eb0......................./...............................fdd0b444444ee2....................../...............................efd00b4444444e0fe.................../................................6dd00444b0b44ee06................../................................fddd4444eeee444ee6................./.................................ffb4444bb44e444ee6................/.................................f0444400bd0b4444ed................/.................................fb444bd722fd44444b0.............../................................204444be6642d04444e2.............../................................f04444b46222d0444hh56............../................................204444bbd22200049a1a5............../................................2044444b0d2b44049aa115............./................................200444444444444b93aa115c.........../................................d604444ee4hhh99h3338aa189........../.................................f0b44eec355aaaaaaa38aa199........./.................................6d0b4eeec3853aaaaaaaaaa1cg......../d6e............66e................f0044eeec3353aaaaaaaaaa115......./24d............6bf................d00bb4eeec33858aaaaaaaaa118g...../24f............004d...............0040bdb4eec3338858aaaaaaaa11g..../f4e2...........b0bb0..............0044bbd64449833aa555aaaaaaa1hg.../f4e0............f0b40.............f044e44bd6222g5833a3558aaaaa1h5../f4be0...........f0b44b..........bfd044e44bb6...99g5883333553aaa1hg./604ee6...........dbb44d.....e222600b44ee4bf.........5558333353aa18./.0beeef..........dbb04b2e.000444004444ee4bf...........g55583335811g/.64beee6.........00000b4f644b4e4bb444eeee4f...............g555555hg/.64beeee6.........f000024eb04e444444eeeeebf......................g9/.6bbeeee4f........d00dfe40b644e44444eeeeedf6......................./.bfbbeeee46..6.....fdf4bb0f644444b4eeeee40f6b....................../..f4b4eeeeef64d....d2006d06444444d4eeeee4e60f....................../..fbbbeeeeeee0edf7ef6f244f4444440f4eeeeeee60ff...................../..06b4eeeeeee0e44dd00b44f444440df4eeeeeeee6dbf...................../...fb04eeeeee444444444b64444b60f04eeeeeeeefd000..................../...00b44eeeee4b4444444d444b0fb42b4eeeeeeee6ddb6..................../....6404eeeee4de444446e44b06bebbb4eeeeeee66dd046.................../....db4b4eeee4b444444644e0db4edbb4eeeeee42d6dd04d6................./.....d4044eeee4be44446b44464ee2bb44eee44d60df6d04bfd.............../.....64bb44eee4de44440d4b4bbeb0bbb4e444dd000d6f000bed............../.....fd40444eee4b4444060b446eb0bbbbbbbd6000000dfd0040............../......fb4b444ee4be444406bb40bb0bbbbb0f6000000000d6000............../......064d4444e44b44440ddb44bb0bbbbdfdd00000bbb00600d............../.......d0404444440e444b0d044db0bbb0fddd000bbbbb00d20bf............./........644b444444be44b00644460bb66dfd0000bbbbbb0dfdbf............./........bd4bb44444bb444b0d044b2df6dd6f000bbbbbbbb0d606b............/.........fb400444440e44400fb442f66dddfffffbbbbbbbb0f0b0............/..........f04b0444440e4400dbb42f66dd0f....0d0bbbbb0fd4d............/...........ddb4db44440444006442.dfdddf.......f0bbbb0dbd............/............d6b464444b44400f442..fddf.........b6bbb06b06.........../.............4f04bb44404400f44f..fd6e...........f0bb604f.........../...............fd4b0444d400f442.6dgf0............60bdd0b6........../................6db4db4b000fb42bdggg66gg6.........f0b6d0066d......./.................26040040006b42b22fgg2fg9d.........0d6d022996....../..................f6040d0006442...66gggff2...........fddggfgg....../.................dggfdb4b60b442......f6f..............666gf.f....../.................gg6gf60444444de.........................02......../.................g6fg602d0444b400................................../.................60.6f..660446b4g0................................./.....................6....d64bfdh6................................./...........................d6h2b6f................................./............................0g2.ef................................./.............................fb....................................' },
+plesio: { p: '72828c d7e9e4 253a49 8bc1c6 395d6f 70aab5 508497 c2dbcf 8eaba7 5e707c 324a5a 475b66 9cb7b3 76aeb9 5e94a5 a5cdcb 446e81 809399', r: '...............................................b444gg400........./.............................................a6df3ffff3da......../...........................................fa5dddddf3dd3f9h....../...........................................a55ddddddddd5dfg8...../..........................................addddde6g5dddd55db...../.........................................06dddd5cb2a5dddddfa...../.........................................45ddd55c21255dddddfb..../.........................................a5dd55dc2225dddddd3fa1../........................................96ed5d3ffb265ddddddddfe0./........................................96555777fd55ddddddd555fgh/........................................a665d7777fddddddddd4556d0/........................................a6e56c7777006dddddddddd50/........................................265de9877777f9ggdddddddah/........................................26dde890cf7fff7faaaabba0./........................................26555ccc92222228fcccc2h../........................................a655dfcc884....999999..../........................................hg5dd788889............../........................................hg5dd778880............../........................................hg6ddf77c8b............../.........................................a6dd3777c2............../.........................................a6553777fbh............./.........................................a45537777cb............./..........................................a655f7777b............./..........................................a655f7777h............./..........................................8ge5577771a............/..........................................8ge5577771b............/..........................................f2655377777a.........../...........................................265dd77771a.........../...........................................b6555f7771f9........../............................................g555f77711b........../............................................g555f777719........../...........................bbb4444444a99....g5555777710........../.........................aad333333ff3e664aaag555d777717a........./......................9ge333eeee6ed53355e64g65555777717b........./.....................adff3ee66666edddddee4g6e5555777771b........./...................9435e35ee66ee55e65ddddeeed5555777771b........./..................a356eedeeee5555666ededde55d5d53777777b........./.................a3666edd5eed555566e55555555555df777777b........./................g3eee555edd56655555555555555555d7777777b........./..............8bde55ee5eeddee5d5555555555555555d7777777b........./.............945e5d56555555ddd555555555555555dd3777777fb........./............96ee5ddd5d55555555555555555555555dd7777777h9........./..........045ee5555d5555555555555555555555555d77777777hh........./.9990..hag5d5e555555555555555555555d555555555f7777777f9h........./be55e5555dd5556555555555555555555dd5d5555555f77777777ca........../.4665dd55555555e555555555555555555eddd5555e777777777caa........../.c28e66666e56666ge55555d555555555e64dd5ddeg7777777fch45a........./...a9806666664444555566ddddd555664455d5d66a77777fc88age3a......../.....bah8880g6ddddd5g666eeeeeeega555555e4988ccc88882ggg6d48....../.......9bbb6dddd553ea988ffccc89g555555d6488888888h24g6666dg....../.........9g5ddddd3eah888888884ddd5d555d4h88888880agg666666d9...../........ae5555ddfdga8888888hadd5ddddd3628888889b9.bg666666e68..../......b4ddd553d3eg9.bab8888ad55ddddd33gh8888ba9....b666666g54..../....04edddd533564b.....999ag55d555ddfea9bbb90.......9466666660.../....0g666666662b7........1a55d55d35fegc...............9agg665a.../......22aaaabh...........ae55555553egb...................72a20.../........................aed555553d6gb............................/......................0g555553356ga0............................./.....................b655555eeega9.............................../.....................94ggggggbb0................................./......................h999000....................................' },
+mosa: { p: '455569 dfe0e1 cf857f 8db2c2 232b3d 9f6765 5f8097 c1d5db 5f3e42 314054 838d98 b2b0b1 749aaf 697380 a7c4ce 76575b 506c85 90a5b0', r: '......................0........................................./d0...................dc0......................................../469h................d639......................................../4639ae.............a0c39......................................../90cccc9009a......d9g3c39......................................../.9cccc333300d..a9cchccc9......................................../.agcccccccc3c0.9ccccccch......................................../..966cccccccch9cccccc30........................................./...9g6cccccccccccccc3gd........................................./...e9666cccccccccccc6d........................................../.....9g6666cccc36ccgd.........................................../......d40g66cccccgc9............................................/........d9066ccc3ggb............................................/..........d9g6ccc39............................................./...........h9gcccc0............................................./............dgcccc3............................................./.............06cc6c9............................................/.............96ccgc6d.........................................../.............96cccgc0.........................................../.............96cccg639e........................................./.............96cccc66690......................................../.............9acc33666c600....................................../.............9a6ccccggg6c69999999999990........................./.............9h6ccc3cggg6c66666c3333666000g666gd................/.............9h6cccc336gc66666cch6666ggg66c3ee7c99990.........../.............0h6cccccc66c6666c6666666g6cccccc3h3ecc360........../..............ahcccccccc33h66666666c6ccc6c33egcccc3c330........./..............dhgccccc3ce3h6663e66cc6ccceccc3eccccccc36a......../.....9999gggg9066ccccchccc6c633c6cc6cccccg0gg63ecccccce6d......./....9ccccccccc00gcccccccccc3cccc6cccccccg0144ggccccccccec47...../....0gccccccccccc6cccccccc3ccccc3ccccccc614146gggcc3cccc3eg4..../.....d6e3cc3ccccc66ccccccccccccccccccccc6744466666666ccccc3ea9../......g0c3333ccg00gcccccccccccccccc6cccc670946cccccccgccccccee9./........90666g9g9h6gccccccccccccccc6ceeec6h0gcccccccccccc63cce3h/.........adddd..0hh66cccccccccccccgceeeccccccccccccccccccg0ccce9/................a0hec6ccccccccccccgce64499ccccccccccccccccccccc9/.................9hh7c66ccccccccccg37777dff406ccccccccccccccccg0/..................9hh7e6gcccccccccge77777a55899999900gg6666g090./..................dahhe73660ccccccgh777777affff88f8b8ad0h0fbfb../...................dahhhbea0gccc6cc6e777777df555f8f88fa.a.fa.h../....................96hhhha9ccccc67dhe77777745f22255880........./.....................0gh090ccccc667eg37777777015222558d........./......................00ccccccc69c3hadhe777777a81522558ba......./....................h96cccccccc9ahhhh60he777777e95552258fd....../....................0cccccccce0ghhhhhha0g6hhe7777db555258ba...../...................06ccccccc369hhhhhhhhhh496ah3777a4ba25ff9...../...................9ccc3ccc33g.dd99999999000009d3e77d9d1551d..../..................9cccccccce60..........9ggggg0790he77d000ed..../.................d6cccccc3369...........0ggggg60.d0ghe777e0...../................d6ccccch3369.............00gggc9....0gddgg....../...............9ccccccec6g4...............d0ggc9................/...............0cccccc6g49.................0ggc4................/...............d0000000a....................9g60................/.............................................99.................' },
+dimet: { p: '683e33 eaded4 d29062 8e7974 411f1a a65d49 c0afad e2b883 b58161 582e25 945844 e6ceb9 e0a66d 854737 cd7b55 a5928d 735a54 b96c4f', r: '............................90......................................./.......................g...fdha....................................../......................070008e5c83.fd6................................/......................0hcccce52c2885a................................/......................857e22e52ecc2579.............................../.....................92ehceeehheeee57a.............................../..................9dd7ce57eeehhceee5770............................../..................02ee2e5h2eee5ceee572203g.........................../..................0heeeeeac2e2e7eceh7ecc581........................../..................d5ceeeeacccc2ccceeceee52b........................../.................g5hdceeee8ccc287cc2ceee5c9........................../................ga2e5hccc25ccc2hccceccee579........................../...............92ee2eaccc2h2ccchcccecc2e578........................../...............05eeeehh77ch822ehccceccc2a2c3........................./...............05heec25cc2e52eea2e2hccc2aced03......................./...............0hdcecchh2ee5cee55hh5ccc28ce2dd......................./...............dhhaccc25cee5ceehdhh5ce22hceh5d......................./..............g5hhhhcc25cee5dhehdh8a2eee8cchha......................./.............3hehhhac2e5dhe8d285de8a288a22caecg....................../.............3d2hh2hd2h8d2e8de8ade8a288deeed2hdg..9999....999f......./..............0aeec255hhaae8de8ade5a285dh8h52he095cccca9dddhc53....../..............0e52c2hdeh5dh5d5hadeaa2hadha0hhd998ceaaec5heeh57a....../..............0ee52eh55h5dh5da5dddddddda5da500a525900dhc5ee22553...../.............ghece52hhdh5ddd00d5588888add499955eed8a405hcceeh2c9...../.............0hccchaehdad9d5e555eeh5555hh55dh5ae5514b4h55hhehh2cag.../..............a52eh5dhd9a55h555eee5555eh55ede5eee51444hhh55h2ee27a3../..............aha2hhdd5555ee55hccc55ccc55h5heheee5b944heeeeeh2eeecc0./..............5ehaha05555ccc5h222h5eeehhhe5eeeeeeehad5eeeeeeheeeeec8./.............0heh5dahhhh82eh5eeeh5heeeheee5eee277c2eeeeeeeeeeeeaeee29/.............9aa595hhce5eee55heh5heeeeeee5eeee777aah22eeeeeeeee5aee59/.............950055522hheee5eee55eee55eeeheee2777778d22eeeeeeeeeeeee9/............300a5e5heeeeeeeheeehheeeeeeeeeeeh87777772d82eeeeeeeeeeee9/...........g0555heeeeeeeeeeee2eeeeeeeeeeeeee2dc7777777a90d0aeeehaae50/.........30d5hheeeeeeaeeeeeeeeeeeeeeeeeeeeee20227777777c27ca08098899./.......g9a55eeeeeeeeee9eeeeeeeeeeee52eee2ee2ehd8c7777777777778bc77a../......g9e555eeeheeee2e55heeeeeeeee5eheee22h8e25022ccccc2ccc77777770../....60a5ee55eeeaeeeec2c95eeeeeeeeed0eeeee2ehc888ddaaa099999a8222a0.../...f9555eeeheh50eeeeee7adhheeeeeh50eeee2eh22cc888888888a93..g00g3..../..g0eh55eeehha59heeee2280555hhhh50heeeeee52h7cc888888503............./..9heeeheehh2h895eeeeee24h8h5555d5eeeeceea2577c8hd9990.............../.0a5eeee52c2888d05eeee224882cc8a9eeeeeeea9dcc8888a9dd9.............../1055hee2c8885900955eeee598888880heeeeeea9888888800dd593............../9555ee22aa0gg..0d555he5d388888895eeehadd88888d000ddaah4............../9h55e28ag......d555555a0fg082220aheeee9aaaa0g0..9aaaahag............./9h2ee50.......055aaaa90....9999905eeeea3.........4aa5hh0............./95eeea0.......055a0043.....gdddd45heee50..........d5a55a999........../95ee20g.......05ahhehgf.....9d00095eeee0..........9a55a5d9a4........./0d5eea0.......9a5dea8c8f.....3ggggdheh5agg.........0dad05d903......../.9a5eeag.......055dcf333..........gheee5e59.........3g09094........../.g0a5heha9......00.ggf............ghedhh0280..........f3............./..30ahhh2hag3......................0a59a2900........................./....00d555heag......................g9..09.........................../.......999ddh5g....................................................../..........gggg3......................................................' },
+};
+// ───────── 동물 캐릭터: SHEET(사용자가 준 그림에서 뽑은 도트)의 비율을 고치고 움직이게 한다 ─────────
+// spec 좌표는 원래 그림의 점 좌표(오른쪽을 봄).
+//  h 화면에서의 키(점) · sx 몸 길이 · leg [배 높이, 다리 늘리기] · head [가운데 x,y, 반지름 x,y, 줄이기]
+//  legs [x0, x1, 시작 y, 걸음 순서, 앞쪽인지] · neck [축 x,y, 머리 x,y, r0, r1, 각도 폭] · eyes [x,y,w,h] · tail [끝 x, y0, y1]
+const CH = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ', INK32 = rgb32(INK);
+const lum32 = c => (c & 255) * .3 + (c >> 8 & 255) * .6 + (c >> 16 & 255) * .1;
+const plane = (w, h) => ({ w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)), d: new Uint32Array(Math.max(1, Math.round(w)) * Math.max(1, Math.round(h))) });
+const at = (P, x, y) => x < 0 || y < 0 || x >= P.w || y >= P.h ? 0 : P.d[y * P.w + x];
+function native(name, map) {
+  const s = SHEET[name], pal = s.p.split(' ').map(c => rgb32(map ? map('#' + c) : '#' + c)), R = s.r.split('/'), P = plane(R[0].length, R.length);
+  R.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') P.d[y * P.w + x] = pal[CH.indexOf(r[x])]; }); return P;
+}
+const like32 = (a, b) => a === b || (a && b && Math.abs((a & 255) - (b & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a >> 16 & 255) - (b >> 16 & 255)) < 36);
+function grow2(A) {   // 도트 전용 2배 확대: 모서리를 매끈하게 잇는다
+  const B = plane(A.w * 2, A.h * 2);
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) {
+    const E = at(A, x, y), b = at(A, x, y - 1), d = at(A, x - 1, y), f = at(A, x + 1, y), h = at(A, x, y + 1); if (!E && !b && !d && !f && !h) continue;
+    const i = y * 2 * B.w + x * 2, db = like32(d, b), bf = like32(b, f), dh = like32(d, h), hf = like32(h, f);
+    B.d[i] = db && !bf && !dh ? d : E; B.d[i + 1] = bf && !db && !hf ? f : E; B.d[i + B.w] = dh && !db && !hf ? d : E; B.d[i + B.w + 1] = hf && !dh && !bf ? f : E;
+  }
+  return B;
+}
+function thin32(A, n, lim = 62) {   // 바깥 검은 테두리를 벗긴다 (나중에 한 점 두께로 다시 두른다)
+  for (; n > 0; n--) { const g = A.d.slice(); for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = A.d[y * A.w + x]; if (c && lum32(c) < lim && !(at(A, x - 1, y) && at(A, x + 1, y) && at(A, x, y - 1) && at(A, x, y + 1))) g[y * A.w + x] = 0; } A.d = g; }
+  return A;
+}
+function ink32(A) {
+  const g = A.d.slice(), w = A.w;
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!A.d[i] && ((x && A.d[i - 1]) || (x < w - 1 && A.d[i + 1]) || (y && A.d[i - w]) || (y < A.h - 1 && A.d[i + w]))) g[i] = INK32; }
+  A.d = g; return A;
+}
+function toCv(P) { const c = newCanvas(P.w, P.h), k = c.getContext('2d'), im = k.createImageData(P.w, P.h); new Uint32Array(im.data.buffer).set(P.d); k.putImageData(im, 0, 0); return c; }
+const R2 = 1.8;
+// 비율 고치기: 머리는 가운데로 오므리고, 다리와 몸길이는 늘린다. 이음매 없이 부드럽게 이어진다
+function body(name, k = 1, map = null) {
+  const s = SPEC[name], N = s.make ? s.make(native(s.from ?? name, map)) : native(s.from ?? name, map), G = thin32(grow2(grow2(N)), s.thin ?? 4, s.lim), hd = s.head, sX = s.sx ?? 1, [by, lf] = s.leg ?? [N.h, 1];
+  const nh = by + (N.h - by) * lf, K = s.h * k / nh, PAD = Math.ceil(s.pad ?? s.h * k * .22);
+  const fwd = (x, y) => {
+    if (hd) { const dx = (x - hd[0]) / hd[2], dy = (y - hd[1]) / hd[3], r = Math.hypot(dx, dy); if (r > 0 && r < R2) { const q = (r < 1 ? r * hd[4] : hd[4] + (r - 1) * (R2 - hd[4]) / (R2 - 1)) / r; x = hd[0] + dx * q * hd[2]; y = hd[1] + dy * q * hd[3]; } }
+    return [PAD + x * sX * K, PAD + (y > by ? by + (y - by) * lf : y) * K];
+  };
+  const A = plane(N.w * sX * K + PAD * 2, nh * K + PAD + 3 + (s.fly ? PAD : 0)), cnt = new Map(); let bot = 0;
+  for (let Y = 0; Y < A.h; Y++) for (let X = 0; X < A.w; X++) {
+    cnt.clear(); let n = 0;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+      let x = (X + (i + .5) / 3 - PAD) / K / sX, y = (Y + (j + .5) / 3 - PAD) / K; if (y > by) y = by + (y - by) / lf;
+      if (hd) { const dx = (x - hd[0]) / hd[2], dy = (y - hd[1]) / hd[3], r = Math.hypot(dx, dy); if (r > 0 && r < R2) { const q = (r < hd[4] ? r / hd[4] : 1 + (r - hd[4]) * (R2 - 1) / (R2 - hd[4])) / r; x = hd[0] + dx * q * hd[2]; y = hd[1] + dy * q * hd[3]; } }
+      const c = at(G, Math.floor(x * 4), Math.floor(y * 4)); if (c) { n++; cnt.set(c, (cnt.get(c) ?? 0) + (lum32(c) < 50 ? 1.5 : 1)); }
+    }
+    if (n < 5) continue; let b = 0, m = 0; for (const [c, v] of cnt) if (v > m) { m = v; b = c; }
+    A.d[Y * A.w + X] = b; bot = Math.max(bot, Y);
+  }
+  const mp = (x, y) => fwd(x, y), box = (x0, y0, x1, y1) => { const a = mp(x0, y0), b = mp(x1, y1); return [Math.round(a[0]), Math.round(a[1]), Math.round(b[0]), Math.round(b[1])]; };
+  A.legs = (s.legs ?? []).map(([x0, x1, y0, ph, near]) => { const m = (y0 + N.h) / 2, a = mp(x0, m)[0], b = mp(x1, m)[0], x = Math.round(a), e = Math.round(b), y = Math.round(mp((x0 + x1) / 2, y0)[1]); let f = y; for (let Y = y; Y < A.h; Y++) for (let X = x; X < e; X++) if (at(A, X, Y)) f = Y; return { x0: x, x1: e, y, f, ph, near }; });
+  A.eyes = (s.eyes ?? []).map(([x, y, w, h]) => { const c = mp(x + w / 2, y + h / 2), q = K * (hd ? hd[4] : 1); return [Math.round(c[0] - w * q * sX / 2), Math.round(c[1] - h * q / 2), Math.max(1, Math.round(w * q * sX)), Math.max(1, Math.round(h * q))]; });
+  if (s.neck) { const [px, py, hx, hy, r0, r1, g] = s.neck, p = mp(px, py), h = mp(hx, hy); A.neck = { hx: h[0], hy: h[1], rh: 9 * K, x: p[0], y: p[1], a: Math.atan2(h[1] - p[1], h[0] - p[0]), r0: r0 * K, r1: r1 * K, g: g ?? 1.1 }; }
+  if (s.tail) A.tail = box(-2, s.tail[1], s.tail[0], s.tail[2]);
+  A.K = K; A.mp = mp; A.ax = Math.round(mp(s.cx ?? N.w * .45, by)[0]); A.ay = bot + 1; A.pad = PAD; A.s = s; A.fr = new Map(); A.len = A.legs.length ? A.legs[0].f - A.legs[0].y : 10;
+  A.x0 = A.ax - PAD; A.x1 = A.w - PAD - A.ax; A.top = A.ay - PAD; return A;
+}
+const bodies = {}; const getBody = (name, k = 1, map, tag = '') => bodies[name + k + tag] ?? (bodies[name + k + tag] = body(name, k, map));
+// 자세 한 장: 걸음(ph 0~7), 걸음 폭(amp), 고개(nod), 눈 감기, 꼬리(-1~1), 다리 접기(tuck), 입 벌리기(jaw)
+function pose(A, { ph = -1, amp = 1, nod = 0, blink = 0, tail = 0, tuck = 0, hide = 0, nolegs = 0 }) {
+  const w = A.w, h = A.h, O = plane(w, h), src = A.d.slice(), n = A.neck, a = ph / 8 * TAU;
+  if (blink) for (const [x, y, ew, eh] of A.eyes) { const c = at(A, x + (ew >> 1), y - 1) || at(A, x - 1, y); for (let j = 0; j < eh; j++) for (let i = 0; i < ew; i++) if (src[(y + j) * w + x + i]) src[(y + j) * w + x + i] = j === eh >> 1 ? INK32 : c; }
+  const isLeg = new Uint8Array(w * h); A.legs.forEach((L, i) => { for (let y = L.y; y <= L.f; y++) for (let x = L.x0; x < L.x1; x++) isLeg[y * w + x] = i + 1; });
+  const leg = (L, i) => {
+    const swing = ph < 0 ? 0 : Math.sin(a + L.ph) * amp, up = Math.max(tuck, ph < 0 ? 0 : Math.max(0, Math.cos(a + L.ph)) * .24 * amp), len = L.f - L.y, end = Math.round(len * (1 - up));
+    for (let v = 0; v <= end; v++) {
+      const sy = L.y + Math.round(v / Math.max(1, end) * len), q = v / Math.max(1, end), dx = Math.round(swing * len * .34 * q), y = L.y + v; let l = -1, r = -1;
+      for (let x = L.x0; x < L.x1; x++) { const c = src[sy * w + x], X = x + dx; if (!c || X < 0 || X >= w || isLeg[sy * w + x] !== i + 1) continue; O.d[y * w + X] = c; if (l < 0) l = X; r = X; }
+      if (l > 0 && q > .2 && (ph >= 0 || tuck)) { if (O.d[y * w + l - 1]) O.d[y * w + l - 1] = INK32; if (r < w - 1 && O.d[y * w + r + 1]) O.d[y * w + r + 1] = INK32; }
+    }
+  };
+  if (!nolegs) A.legs.forEach((L, i) => { if (!L.near) leg(L, i); });
+  if (n && !A.nk) {   // 목·머리로 볼 점을 한 번만 가려 둔다
+    const nk = A.nk = new Uint8Array(w * h); A.reach = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = x - n.x, dy = y - n.y; let g = Math.atan2(dy, dx) - n.a; g = Math.atan2(Math.sin(g), Math.cos(g)); if (Math.abs(g) < n.g && g < (A.s.gd ?? .8)) { nk[y * w + x] = 1; if (at(A, x, y)) A.reach = Math.max(A.reach, Math.hypot(dx, dy)); } }
+  }
+  const inNeck = (x, y) => x >= 0 && y >= 0 && x < w && y < h && A.nk[y * w + x];
+  const T = A.tail, hb = hide ? A.hide : null;
+  if (hb) { const s = Math.round(hide * hb[2]); for (let y = 0; y < hb[1]; y++) for (let x = hb[0]; x < w; x++) { const c = src[y * w + x]; if (c && x - s >= 0) O.d[(y + Math.round(hide * 2)) * w + x - s] = c; } }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let yy = y; if (tail && T && x < T[2] && y >= T[1] - 6 && y <= T[3] + 6) { yy = y - Math.round(tail * 3 * (T[2] - x) / Math.max(1, T[2] - T[0])); if (yy < 0 || yy >= h) continue; }
+    const j = yy * w + x, c = src[j]; if (!c || (isLeg[j] && !(nod && n && y < A.legs[isLeg[j] - 1].y))) continue;
+    if (hb && x >= hb[0] && y < hb[1]) continue; if (nod && n && inNeck(x, y) && Math.hypot(x - n.x, y - n.y) > n.r0) continue; O.d[i] = c;
+  }
+  if (!nolegs) A.legs.forEach((L, i) => { if (L.near) leg(L, i); });
+  if (nod && n) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = x - n.x, dy = y - n.y, r = Math.hypot(dx, dy); if (r < n.r0 || r > A.reach + 12) continue; const q = clamp((r - n.r0) / (n.r1 - n.r0), 0, 1), b = -nod * q * q * (3 - 2 * q); let fx = n.x + dx * Math.cos(b) - dy * Math.sin(b), fy = n.y + dx * Math.sin(b) + dy * Math.cos(b);
+    if (A.s.face && nod > 0) { const ux = fx - n.hx, uy = fy - n.hy, d = Math.hypot(ux, uy), k = clamp((2.4 - d / n.rh) / 1.4, 0, 1) * A.s.face * nod / A.s.nod; fx = n.hx + ux * Math.cos(k) - uy * Math.sin(k); fy = n.hy + ux * Math.sin(k) + uy * Math.cos(k); }   // 목은 숙여도 얼굴은 앞을 본다
+    const X = Math.round(fx), Y = Math.round(fy);
+    if (!inNeck(X, Y)) { if (A.s.maw && nod < 0 && r < A.s.maw * A.K) { let g = Math.atan2(dy, dx); if (g > nod && g < .12 && !O.d[y * w + x]) O.d[y * w + x] = MAW; } continue; }
+    const c = at(A, X, Y); if (c && !isLeg[Y * w + X]) O.d[y * w + x] = src[Y * w + X];
+  }
+  return ink32(O);
+}
+const MAW = rgb32('#b8324a');
+function turn(P, ang, ax, ay) {   // 그림 전체 돌리기
+  const O = plane(P.w, P.h), c = Math.cos(-ang), s = Math.sin(-ang); for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const dx = x - ax, dy = y - ay; O.d[y * P.w + x] = at(P, Math.round(ax + dx * c - dy * s), Math.round(ay + dx * s + dy * c)); } return O;
+}
+const frame = (A, key, fn) => { let f = A.fr.get(key); if (!f) { if (A.fr.size > 90) A.fr.clear(); A.fr.set(key, f = toCv(fn())); } return f; };
+// 화면에 그리기. cut: 물 밖으로 나온 점 수 (물에 잠긴 부분은 그리지 않는다)
+function put(o, A, img, x, y, dir, ax = A.ax, ay = A.ay, cut = 0) {
+  const m = ctx.getTransform(), X = Math.round(m.a * x + m.e), Y = Math.round(m.d * y + m.f), hh = cut ? Math.min(img.height, Math.max(0, cut)) : img.height;
+  if (hh > 0) { ctx.save(); ctx.setTransform(dir < 0 ? -1 : 1, 0, 0, 1, X, Y); ctx.drawImage(img, 0, 0, img.width, hh, -ax, -ay, img.width, hh); ctx.restore(); }
+  const pd = Math.max(0, 22 - A.top * .5) / S; o._box = [x - (dir < 0 ? A.x1 : A.x0) / S - pd * .6, y - (ay - A.pad) / S - pd * .6, x + (dir < 0 ? A.x0 : A.x1) / S + pd * .6, y + (cut ? 8 : Math.max(0, A.ay - ay) / S + 8)];
+}
+const inBox = (o, px, py) => !!o._box && px > o._box[0] && px < o._box[2] && py > o._box[1] && py < o._box[3];
+const step5 = v => Math.round(clamp(v, 0, 1) * 5);
+// 땅을 걷는 동물. walk: 걸은 거리(세계 단위) → 발이 미끄러지지 않게 다리 길이에 맞춘다
+function walker(o, A, { x, y, dir, dist = 0, mv = 0, run = 0, nod = 0, maxNod = A.s.nod ?? .4, blink = 0, tail = 0, tuck = 0, hide = 0 }) {
+  const go = mv > .35 && A.legs.length, amp = run ? 1.35 : 1, ph = go ? ((Math.floor(dist * S / (A.len * 1.36 * amp) * 8) % 8) + 8) % 8 : -1, nd = nod < 0 ? -step5(-nod) : step5(nod), tl = go || !A.tail ? 0 : Math.round(tail), hi = step5(hide), tk = tuck > .5 ? 1 : 0;
+  const img = frame(A, [ph, amp, nd, blink ? 1 : 0, tl, tk, hi].join(), () => pose(A, { ph, amp, nod: nd < 0 ? nd / 5 * (A.s.up ?? .25) : nd / 5 * maxNod, blink, tail: tl, tuck: tk ? .35 : hi / 5 * .7, hide: hi / 5 }));
+  put(o, A, img, x, y - (go && ph % 4 === 1 ? 1 / S : 0), dir);
+}
+// 날개: 어깨에서 위아래로 치는 깃털. cols 는 몸쪽 → 끝
+function wing(W0, H0, x, y, flap, len, chord, cols, dark) {
+  const A = art(W0, H0), tipY = y - len * flap, tx = x - len * .42, C = dark ? cols.map(c => mixC(c, '#14101c', .34)) : cols, up = flap > 0 ? 1 : -1, P = [[x + chord * .5, y], [x + chord * .3 - len * .1, y - len * flap * .55], [tx + chord * .1, tipY]];
+  for (let i = 0; i < 4; i++) { const u = i / 4; P.push([lerp(tx - chord * .34, x - chord * .75, u) - 1, lerp(tipY, y, u) + up * 2]); P.push([lerp(tx - chord * .1, x - chord * .55, u + .12), lerp(tipY, y, u + .16)]); }
+  P.push([x - chord * .5, y + 1]);
+  A.poly(P, (px, py) => { const u = clamp(Math.hypot((px - x) * .8, py - y) / len, 0, .999); return C[Math.floor(u * C.length)]; });
+  return A;
+}
+const overArt = (P, A) => { for (let i = 0; i < A.g.length && i < P.d.length; i++) if (A.g[i]) P.d[i] = rgb32(A.g[i]); return P; };
+// 나는 새: 몸을 눕히고 고개는 앞을 보게 한 뒤 날개 6장
+function flyer(A, f) {
+  return frame(A, 'fly' + f, () => {
+    const F = A.s.fly, c = A.mp(F.x, F.y), n = pose(A, { nod: -F.head, nolegs: 1 }), feet = A.mp(0, F.feet)[1]; for (let i = Math.round(feet) * A.w; i < n.d.length; i++) if (F.feet && i % A.w > A.mp(F.fx ?? 0, 0)[0]) n.d[i] = 0;
+    const B = turn(n, F.tilt, c[0], c[1]), fl = Math.sin(f / 6 * TAU), sh = [c[0] + F.sh * A.K, c[1] - 1], O = plane(A.w, A.h), L = F.len * A.K, Q = F.chord * A.K;
+    overArt(O, wing(A.w, A.h, sh[0] + 3, sh[1] - 1, fl * .8 + .12, L * .9, Q, F.cols, 1)); for (let i = 0; i < B.d.length; i++) if (B.d[i]) O.d[i] = B.d[i];
+    if (F.trail) { const a = art(A.w, A.h); for (const q of [0, 3]) a.line(c[0] - 6, c[1] + 4 + q, c[0] - 26, c[1] + 6 + q, F.trail); overArt(O, a); }
+    const W = overArt(plane(A.w, A.h), wing(A.w, A.h, sh[0], sh[1], fl * .9 + .1, L, Q, F.cols, 0)); ink32(W); for (let i = 0; i < W.d.length; i++) if (W.d[i]) O.d[i] = W.d[i];
+    return ink32(O);
+  });
+}
+function flyPut(o, A, x, y, dir, rate, t) { const c = A.mp(A.s.fly.x, A.s.fly.y), f = ((Math.floor(t * rate + (o.ph ?? 0)) % 6) + 6) % 6; put(o, A, flyer(A, f), x, y, dir, Math.round(c[0]), Math.round(c[1])); }
+const SPEC = {};
+// ── 공룡 캐릭터: 키(h)는 실제 크기 비율에 맞춘다 (브라키오사우루스는 아주 크게, 랩터는 작게) ──
+const PI = Math.PI;
+// 디플로도쿠스: 말린 꼬리를 지우고 뒤로 길게 뻗은 채찍 꼬리를 붙인다
+const TL = 40;
+const diploTail = N => {
+  const O = plane(N.w + TL, N.h), cols = ['#6c6a3c', '#8a8850', '#a4a268', '#b4b27a', '#c0bc88'].map(rgb32);
+  const P0 = [TL + 25, 42], P1 = [TL - 6, 60], P2 = [1, 40];
+  for (let i = 0; i <= 400; i++) { const u = i / 400, a = (1 - u) ** 2, b = 2 * u * (1 - u), c = u * u, x = a * P0[0] + b * P1[0] + c * P2[0], y = a * P0[1] + b * P1[1] + c * P2[1], r = 8.5 * Math.pow(1 - u, 1.15) + .8; for (let j = -r; j <= r; j++) { const X = Math.round(x), Y = Math.round(y + j); if (X >= 0 && X < O.w && Y >= 0 && Y < O.h) O.d[Y * O.w + X] = cols[clamp(Math.floor((.9 - (j / r + 1) * .36 + (Math.abs(j) < r - 2 ? (grain(X >> 1, Y >> 1) - .5) * .25 : 0)) * 5), 0, 4)]; } }
+  for (let y = 0; y < N.h; y++) for (let x = 0; x < N.w; x++) { const c = at(N, x, y); if (c && !(x < 21 && y > 42) && y < 64) O.d[y * O.w + x + TL] = c; }
+  return O;
+};
+// 프테라노돈은 머리만 그림에서 쓰고 몸과 날개는 나는 모습으로 그린다
+const pteraHead = N => { const O = plane(44, 37); for (let y = 0; y < 37; y++) for (let x = 24; x < N.w; x++) if (y < 27 || (x >= 33 && x < 45 && y < 33) || (x >= 44 && y < 37)) O.d[y * 44 + x - 24] = at(N, x, y); return O; };
+Object.assign(SPEC, {
+  brachio: { h: 178, sx: 1.2, leg: [62, 1.3], head: [54, 9, 13, 11, .76], legs: [[20, 28, 65, 0, 1], [35, 46, 63, PI, 1], [28, 35, 62, PI, 0], [47, 56, 63, 0, 0]], neck: [47, 46, 53, 12, 8, 30, .75], nod: .5, up: .14, face: .2, eyes: [[54, 8, 2, 2]], tail: [18, 50, 68], cx: 34, pad: 46 },
+  diplo: { make: diploTail, h: 120, sx: 1.12, leg: [52, 1.3], head: [TL + 71, 7, 12, 9, .82], legs: [[TL + 20, TL + 29, 52, 0, 1], [TL + 38, TL + 47, 52, PI, 1], [TL + 30, TL + 37, 52, PI, 0], [TL + 48, TL + 57, 51, 0, 0]], neck: [TL + 53, 36, TL + 70, 9, 6, 28, .9], nod: 1.15, up: .25, face: .5, eyes: [[TL + 68, 5, 3, 3]], tail: [TL + 16, 30, 62], cx: TL + 36, pad: 40 },
+  trex: { h: 90, sx: 1.25, leg: [44, 1.28], head: [47, 13, 18, 15, .74], legs: [[15, 31, 45, 0, 1], [34, 50, 46, PI, 0]], neck: [36, 31, 48, 14, 6, 17, 1.5], nod: .75, up: .2, eyes: [[40, 7, 5, 4]], tail: [15, 20, 50], cx: 29, pad: 26 },
+  spino: { h: 82, sx: 1.25, leg: [40, 1.3], head: [54, 9, 15, 11, .78], legs: [[16, 28, 41, 0, 1], [30, 43, 42, PI, 0]], neck: [43, 25, 53, 9, 6, 15, 1.1], nod: .8, up: .25, gd: 1.5, eyes: [[47, 4, 3, 4]], tail: [15, 20, 44], cx: 29, pad: 24 },
+  theri: { h: 78, sx: 1.1, leg: [51, 1.25], head: [49, 9, 14, 11, .78], legs: [[21, 32, 52, 0, 1], [33, 47, 54, PI, 0]], neck: [43, 27, 49, 10, 5, 16, .8], nod: .7, up: .25, eyes: [[48, 7, 3, 4]], tail: [18, 38, 56], cx: 30, pad: 22, lim: 80 },
+  para: { h: 78, sx: 1.15, leg: [52, 1.3], head: [47, 16, 20, 18, .78], legs: [[19, 31, 53, 0, 1], [32, 45, 53, PI, 0]], neck: [41, 35, 47, 17, 6, 16, 1.2], nod: .8, up: .18, face: .5, eyes: [[44, 16, 5, 4]], tail: [18, 36, 58], cx: 28, pad: 24 },
+  trice: { h: 58, sx: 1.18, leg: [43, 1.3], head: [46, 19, 21, 21, .78], legs: [[11, 22, 44, 0, 1], [30, 41, 45, PI, 1], [42, 54, 44, 0, 0]], neck: [32, 30, 47, 20, 6, 18, 1.7], nod: .4, up: .12, eyes: [[44, 25, 5, 3]], tail: [11, 28, 46], cx: 28, pad: 18 },
+  stego: { h: 58, sx: 1.15, leg: [33, 1.4], head: [55, 25, 12, 10, .8], legs: [[15, 24, 34, 0, 1], [32, 41, 35, PI, 1], [25, 32, 35, PI, 0], [43, 53, 34, 0, 0]], neck: [45, 24, 56, 25, 4, 12, 1], nod: .55, up: .2, eyes: [[50, 23, 4, 3]], tail: [15, 8, 40], cx: 31, pad: 20 },
+  carno: { h: 58, sx: 1.25, leg: [43, 1.35], head: [49, 13, 17, 16, .72], legs: [[16, 30, 44, 0, 1], [33, 48, 45, PI, 0]], neck: [37, 29, 49, 14, 6, 17, 1.5], nod: .75, up: .25, eyes: [[45, 11, 4, 4]], tail: [15, 20, 48], cx: 29, pad: 20 },
+  ankylo: { h: 38, sx: 1.25, leg: [34, 1.2], head: [53, 25, 14, 13, .82], legs: [[11, 21, 35, 0, 1], [30, 42, 35, PI, 1], [22, 30, 37, PI, 0], [46, 58, 36, 0, 0]], neck: [41, 25, 54, 26, 5, 14, 1.3], nod: .4, up: .18, eyes: [[50, 24, 3, 4]], tail: [11, -8, 44], cx: 31, pad: 22 },
+  pachy: { h: 36, sx: 1.12, leg: [45, 1.3], head: [48, 13, 17, 16, .72], legs: [[20, 32, 46, 0, 1], [33, 46, 47, PI, 0]], neck: [40, 30, 48, 14, 5, 15, 1.3], nod: .7, up: .25, eyes: [[46, 12, 3, 4]], tail: [18, 30, 50], cx: 29, pad: 14 },
+  raptor: { h: 25, sx: 1.2, leg: [41, 1.3], head: [51, 9, 15, 12, .76], legs: [[20, 33, 42, 0, 1], [33, 47, 43, PI, 0]], neck: [42, 25, 50, 9, 5, 14, 1.2], nod: .8, up: .25, eyes: [[46, 5, 3, 3]], tail: [18, 8, 34], cx: 31, pad: 12, lim: 80 },
+  dimet: { h: 30, sx: 1.2, leg: [41, 1.12], head: [58, 26, 14, 11, .8], legs: [[14, 25, 42, 0, 1], [33, 44, 43, PI, 1], [48, 60, 41, 0, 0]], neck: [47, 30, 58, 27, 4, 12, 1], nod: .4, up: .3, eyes: [[50, 24, 4, 3]], tail: [11, 24, 58], cx: 33, pad: 14 },
+  plesio: { h: 62, head: [51, 8, 14, 10, .76], neck: [46, 40, 50, 9, 6, 20, .7], nod: .4, up: .25, face: .2, eyes: [[49, 5, 3, 3]], cx: 38, pad: 24 },
+  mosa: { h: 72, sx: 1.25, head: [51, 38, 20, 16, .84], eyes: [[41, 29, 4, 4]], cx: 34, pad: 42 },
+  pteraH: { from: 'ptera', make: pteraHead, h: 25, head: [20, 19, 15, 12, .9], eyes: [[16, 17, 4, 4]], cx: 15, pad: 3 },
+});
+// 말린 꼬리가 발보다 아래로 내려온 공룡도 발이 땅에 닿게 한다
+const dino = (n, k = 1) => { const A = getBody(n, k); if (!A.fix) { A.fix = 1; if (A.legs.length) A.ay = Math.max(...A.legs.map(L => L.f)) + 1; A.top = A.ay - A.pad; } return A; };
+
+// ── 나는 프테라노돈: 옆모습. 가죽 날개를 위아래로 치고, 바람을 탈 때는 편 채로 미끄러진다 ──
+const PT = { w: 124, h: 124, ax: 62, ay: 62 };
+const pteraFrame = (() => {
+  const memo = {}; return v => {
+    v = Math.round(v * 5) / 5; if (memo[v]) return memo[v]; const A = getBody('pteraH'), F = plane(PT.w, PT.h), cx = PT.ax, cy = PT.ay;
+    const wing = far => {
+      const a = art(PT.w, PT.h), C = far ? ['#343c54', '#434c66', '#525c78'] : ['#56607e', '#6c7896', '#8490ac', '#9ca8c0'], ox = cx + (far ? 12 : 6), oy = cy - 3, e = Math.abs(v), up = v >= 0 ? -1 : 1, L = far ? .88 : 1;
+      const wr = [ox + 9 * L, oy + up * (4 + 17 * e) * L], tip = [ox - (44 - 16 * e) * L, oy + up * (5 + 47 * e) * L], hip = [cx - 17 + (far ? 5 : 0), cy + 2], mid = [(tip[0] + hip[0]) / 2 + 7, (tip[1] + hip[1]) / 2 + up * 3];
+      const edge = [[ox, oy], [(ox + wr[0]) / 2 + 2, (oy + wr[1]) / 2], wr, [(wr[0] * 2 + tip[0]) / 3 + 1, (wr[1] * 2 + tip[1]) / 3 + up * 4], [(wr[0] + tip[0] * 2) / 3, (wr[1] + tip[1] * 2) / 3 + up * 3], tip];
+      a.poly([...edge, [(tip[0] + mid[0]) / 2 + 3, (tip[1] + mid[1]) / 2], mid, [(mid[0] + hip[0]) / 2 + 2, (mid[1] + hip[1]) / 2 + up], hip, [cx - 6, cy + 2]], (x, y) => { const d = Math.hypot(x - ox, y - oy) / 52, k = Math.atan2(y - oy, x - ox) * 7; return ramp(C, .78 - d * .5 + (Math.sin(k) > .8 ? -.25 : 0)); });
+      for (let i = 0; i + 1 < edge.length; i++) for (const q of [0, 1]) a.line(edge[i][0], edge[i][1] + q * -up, edge[i + 1][0], edge[i + 1][1] + q * -up, far ? '#606a88' : '#b4bed2');
+      return ink32(overArt(plane(PT.w, PT.h), a));
+    };
+    const lay = P => { for (let i = 0; i < P.d.length; i++) if (P.d[i]) F.d[i] = P.d[i]; };
+    lay(wing(1)); const b = art(PT.w, PT.h), C = ['#4c5674', '#66708e', '#8490ac', '#a4aec4', '#ccd2e0'];
+    for (const q of [0, 3]) { b.line(cx - 14, cy + 2 + q * .4, cx - 30, cy + 4 + q, '#66708e'); b.line(cx - 14, cy + 3 + q * .4, cx - 30, cy + 5 + q, '#4c5674'); b.rect(cx - 33, cy + 4 + q, 3, 1, '#7c5c50'); }
+    for (let x = -19; x <= 17; x++) { const u = (x + 19) / 36, r = Math.sin(Math.min(1, u * .9 + .12) * PI) * 6.5 + 1.2; for (let y = -r; y <= r; y++) b.put(cx + x, cy + y - u * 2, ramp(C, .36 + (y / r + 1) * .3)); }
+    const H = plane(PT.w, PT.h), hx = cx + 6, hy = cy - 19; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = at(A, x, y), X = hx + x, Y = hy + y; if (c && X < PT.w && Y >= 0) H.d[Y * PT.w + X] = c; }
+    lay(ink32(H)); lay(ink32(overArt(plane(PT.w, PT.h), b)));
+    lay(wing(0)); return memo[v] = toCv(F);
+  };
+})();
+// ───────── 공룡 시대: 왼쪽은 화산과 밀림, 오른쪽은 바다가 트인 해변 ─────────
+const HZ = 360, GY0 = 474, GY1 = 584, groundY = d => GY0 + d * (GY1 - GY0);
+let scene = null, layerBack = null, layerNight = -1, clouds = [], flies = [], quake = 0;
+const ease3 = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+// 바닷물이 닿는 선 (오른쪽으로 갈수록 가까이 들어온다)
+const shoreLine = x => HZ + 6 + (GY0 - 12 - HZ - 6) * ease3((x / W - .4) / .3);
+function buildScene() {
+  seed = 11;
+  scene = { volcano: { x: W * .205, y: HZ - 285 }, nest: { x: W * .1, y: GY0 + 30, egg: [0, 0, 0], t: [0, 0, 0] }, puddle: { x: W * .36, y: GY0 - 14, rx: 50, ry: 8 }, bones: { x: W * .82, y: GY0 + 14 }, palms: [{ x: W * .455, y: GY0 - 8, h: 168, lean: 62 }, { x: W * .5, y: GY0 - 2, h: 120, lean: 46 }] };
+  clouds = Array.from({ length: 4 }, (_, i) => ({ x: W * (.35 + srand() * .65), y: 0 + srand() * 150, s: .7 + srand() * .7, v: 3 + srand() * 4 }));
+  flies = Array.from({ length: 22 }, () => ({ x: srand() * W * .6, y: HZ + 30 + srand() * 190, ph: srand() * 9, sp: .4 + srand() }));
+}
+
+// ── 배경 그림 ──
+const TRK = ['#33221c', '#4c3428', '#6a4c38', '#8a684c', '#ac8a68'], JG = ['#143c28', '#1e5430', '#2e7038', '#4c9044', '#7cb458'], JD = ['#123430', '#1a4838', '#265e40', '#3a7a48', '#5c9a54'], CY = ['#1c4c2c', '#2c6c34', '#44903c', '#6cb44c', '#a4d468'];
+// 고사리 잎: 휘어 내려오는 줄기 양쪽에 작은 잎
+function frond(A, x, y, len, ang, cols, droop = .5) {
+  const n = Math.ceil(len), ax = Math.cos(ang), ay = Math.sin(ang);
+  for (let i = 0; i <= n; i++) { const u = i / n, px = x + ax * i, py = y + ay * i + u * u * len * droop, k = Math.sin(Math.PI * Math.min(1, u * .88 + .1)) * len * .2 + 1; for (let j = 0; j <= k; j++) { if (i % 2 === 0) { A.put(px + ax * j * .5 - j * .25 * Math.sign(ax || 1), py - j * .8, ramp(cols, .9 - j / k * .25 - u * .1)); A.put(px - j * .2 * Math.sign(ax || 1), py + j, ramp(cols, .42 - j / k * .25)); } } A.put(px, py, cols[1]); }
+}
+const fan = (A, x, y, r, cols, n = 9, droop = .55) => { const L = Array.from({ length: n }, (_, i) => -Math.PI * (i + .5) / n); L.sort((a, b) => Math.abs(Math.sin(b)) - Math.abs(Math.sin(a))); for (const a of L) frond(A, x, y, r * (.82 + .18 * Math.abs(Math.cos(a))), a, cols, droop); };
+const treeFern = (A, x, y, h, lean, r, cols = CY) => { limb(A, [[x, y], [x + lean * .3, y - h * .5], [x + lean, y - h]], Math.max(4, h * .07), Math.max(3, h * .05), TRK); fan(A, x + lean, y - h, r, cols, 11, .75); };
+const cycad = (A, x, y, r, cols = CY) => { for (let j = 0; j < r * .5; j++) for (let i = -r * .2; i <= r * .2; i++) A.put(x + i, y - j, ramp(TRK, .7 - (i / r + .2) + ((i + j) % 3 === 0 ? -.3 : 0))); fan(A, x, y - r * .5, r, cols, 11, .5); A.rect(x - 2, y - r * .5 - 5, 4, 6, '#d89c3c'); A.rect(x - 1, y - r * .5 - 6, 2, 6, '#f0c460'); };
+const horsetail = (A, x, y, h, cols) => { for (let j = 0; j < h; j++) { A.rect(x, y - j, 2, 1, j % 7 === 0 ? cols[0] : cols[3]); if (j % 7 === 1 && j > 5) for (let i = 1; i < 6 * (1 - j / h) + 2; i++) { A.put(x - i, y - j - i * .7, cols[2]); A.put(x + 1 + i, y - j - i * .7, cols[4]); } } A.rect(x - 1, y - h - 3, 3, 4, '#c8a050'); };
+// 칠레소나무처럼 꼭대기만 우산 모양인 높은 나무
+const arauc = (A, x, y, h, cols, rnd) => { limb(A, [[x, y], [x + 2, y - h * .5], [x, y - h]], h * .07, h * .03, TRK); for (let i = 0; i < 6; i++) { const u = i / 5, yy = y - h + h * .46 * u, r = h * (.1 + .15 * Math.sin((u * .8 + .2) * PI)); leaves(A, x, yy, r, h * .035, cols, rnd, 1); } };
+function paintDino() {
+  const w = cv.width, h = cv.height, A = art(w, h), n = night, dusk = Math.sin(clamp(n, 0, 1) * PI), rnd = seedR(91), X = x => x * S, Y = y => (y - TOP) * S, hz = Math.round(Y(HZ));
+  const top = mixc('#4ea4d4', '#0c1440', n), bot = mixc(mixc('#ffe2b4', '#3c3c78', n), '#ff8a5c', dusk * .6), N = (c, k = .7) => mixc(c, '#1a2450', n * k), NV = c => N(c, .35); rowsky(A, hz + 4, top, bot, 13);
+  if (n > .25) for (let i = 0; i < 120; i++) { const x = rnd() * w, y = rnd() * hz * .85; A.put(x, y, rnd() > .5 ? '#ffffff' : '#a8bce8'); }
+  const disc = (cx, cy, r, f) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r + r * .5) A.put(cx + i, cy + j, f(i, j)); };
+  if (n < .8) { const cx = Math.round(w * .66), cy = Math.round(62 + dusk * 70 + n * 20); for (const [r, k] of [[32, .16], [25, .3], [19, .5]]) disc(cx, cy, r, (i, j) => mixC(A.get(cx + i, cy + j) ?? bot, '#fff0b0', k)); disc(cx, cy, 13, (i, j) => i + j < -7 ? '#fffbe0' : i + j > 9 ? '#ffd870' : '#ffec9c'); }
+  if (n > .4) disc(Math.round(w * .62), 46, 13, (i, j) => grain((i + 40) >> 2, (j + 40) >> 2) > .72 ? '#d8d0a8' : i + j > 9 ? '#e4dcb4' : '#fdf6d8');
+  // 바다 건너 작은 섬
+  const isle = (cx, hw, hh, c, sd) => { for (let x = Math.round(cx - hw); x <= cx + hw; x++) { const u = (x - cx) / hw, t = (1 - u * u) * hh * (.75 + mott(x, sd, 7) * .5); for (let j = 0; j < t; j++) A.put(x, hz + 1 - j, N(j > t - 2 ? c[1] : c[0])); } };
+  isle(w * .78, 34, 11, ['#7c9cb0', '#98b4bc'], 4); isle(w * .9, 20, 7, ['#8cacbc', '#a4c0c4'], 9);
+  // 먼 산줄기와 큰 화산: 골짜기를 따라 빛과 그늘, 분화구에서 흘러내린 용암
+  const ridge = (x0, x1, hh, c, sd) => { for (let x = Math.max(0, x0 | 0); x < Math.min(w, x1); x++) { const e = ease3((x1 - x) / (w * .1)), y0 = hz - hh * e * (.55 + mott(x, sd, 34) * .7); for (let y = Math.round(y0); y < hz + 6; y++) A.put(x, y, N(ramp(c, .8 - (y - y0) / hh * .5 + (mott(x + y, y * .5 + sd, 7) - .5) * .4))); } };
+  ridge(0, w * .5, 42, ['#7088a4', '#8098b0', '#94aabc', '#a8bcc8'], 3);
+  const vx = Math.round(X(scene.volcano.x)), vy = Math.round(Y(scene.volcano.y)), vh = hz + 8 - vy, hw = w * .31, VC = ['#40344c', '#544460', '#6c5874', '#88708a', '#a48c9c'];
+  for (let x = Math.max(0, Math.round(vx - hw)); x < vx + hw; x++) {
+    const u = (x - vx) / hw, au = Math.abs(u), y0 = vy + (au < .075 ? 3 - Math.cos(u * 40) * 2 : Math.pow((au - .075) / .925, .62) * vh) + (mott(x, 5, 6) - .5) * 5;
+    for (let y = Math.round(y0); y < hz + 8; y++) { const d = y - vy, g = mott((x - vx) / (1 + d * .02) + 300, y * .1, 6), v = .58 - u * .55 + (g - .5) * .9 - (au < .02 ? .1 : 0), gr = clamp((d / vh - .55) * 2.2, 0, 1); A.put(x, y, NV(grain(x >> 1, y >> 1) < gr * .8 ? ramp(['#3c5c48', '#4c7050', '#608858', '#7ca064'], v) : ramp(VC, v))); }
+  }
+  const lava = (pts, w0) => { for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[i + 1], L = Math.ceil(Math.hypot(c - a, d - b)); for (let s = 0; s <= L; s++) { const u = (i + s / L) / (pts.length - 1), r = w0 * (1 - u * .7), cx = a + (c - a) * s / L + Math.sin(s * .5) * .8, cy = b + (d - b) * s / L; for (let k = -r - 1; k <= r + 1; k++) A.put(cx + k, cy, Math.abs(k) > r ? '#7c2420' : Math.abs(k) > r * .5 ? '#e8542c' : '#ffb848'); } } };
+  lava([[vx - 2, vy + 2], [vx - 8, vy + 22], [vx - 4, vy + 42], [vx - 16, vy + 66]], 2.6); lava([[vx + 5, vy + 3], [vx + 14, vy + 20], [vx + 16, vy + 36]], 1.8); lava([[vx - 6, vy + 18], [vx - 20, vy + 36], [vx - 24, vy + 48]], 1.5);
+  // 바다
+  const SEA = ['#1c6c9c', '#2484b0', '#38a0c0', '#5cbccc', '#90d8d8'].map(c => N(c, .6));
+  for (let x = Math.floor(w * .38); x < w; x++) { const e = Y(shoreLine(x / S)); for (let y = hz; y < e; y++) { const k = (y - hz) / (Y(GY0) - hz), near = clamp(1 - (e - y) / 12, 0, 1); A.put(x, y, y === hz ? SEA[0] : mott(x * (.16 + .1 * (1 - k)), y * 2.6, 3) > .8 ? SEA[4] : ramp(SEA, .12 + k * .42 + near * .4 + (mott(x * .2, y * 2.2, 5) - .5) * .28)); } }
+  // 땅: 왼쪽은 밀림 바닥, 오른쪽은 모래사장
+  const MO = ['#3c5c2c', '#4c7434', '#64903c', '#80a848', '#a0c05c'], SA = ['#c49a60', '#d8b274', '#e8c88c', '#f2daa4', '#f9eac0'];
+  for (let y = hz + 4; y < h; y++) for (let x = 0; x < w; x++) {
+    const wx = x / S, e = Y(shoreLine(wx)); if (x >= w * .4 && y < e) continue; const k = (y - hz) / (h - hz), sand = ease3((x / w - .3 - k * .03 + (mott(x, y * 2, 26) - .5) * .26 + (grain(x >> 1, y >> 1) - .5) * .05) / .16), v = .68 - k * .22 + (mott(x + 90, y * 3, 9 + k * 22) - .5) * .55 + (mott(x, y * 4 + 700, 5 + k * 10) - .5) * .3, wet = x > w * .42 ? clamp(1 - (y - e) / 6, 0, 1) : 0;
+    A.g[y * w + x] = sand > .5 ? (wet > .1 ? mixK(ramp(SA, v), '#a07c54', Math.round(wet * 4) / 8) : ramp(SA, v)) : ramp(MO, v);
+  }
+  // 밀림: 뒤에서 앞으로 겹겹이. 해변 쪽으로 갈수록 낮아진다
+  for (let i = 0; i < 46; i++) { const x = rnd() * w * .46, k = 1 - x / (w * .5); leaves(A, x, hz + 4 + rnd() * 6, 10 + rnd() * 9, 4 + k * 8, ['#3c6c58', '#4c7c5c', '#608c60', '#7ca468'].map(c => N(c, .4)), rnd, 1.3); }
+  for (let i = 0; i < 9; i++) { const x = w * (.005 + i * .05) + rnd() * 8; treeFern(A, x, hz + 22 + rnd() * 5, 26 + rnd() * 16, (rnd() - .5) * 12, 17 + rnd() * 5, JD); }
+  for (let i = 0; i < 30; i++) { const x = rnd() * w * .4; leaves(A, x, hz + 22 + rnd() * 8, 9 + rnd() * 8, 5 + rnd() * 4, JD, rnd, 1.2); }
+  arauc(A, w * .025, hz + 38, 150, JG, rnd); arauc(A, w * .075, hz + 30, 84, JG, rnd); arauc(A, w * .345, hz + 28, 84, JG, rnd); arauc(A, w * .39, hz + 26, 62, JD, rnd);
+  for (const [x, y, hh, l, r] of [[.05, 40, 58, 8, 30], [.14, 38, 40, -7, 25], [.29, 40, 50, 9, 28], [.41, 36, 32, 7, 20]]) treeFern(A, w * x, hz + y, hh, l, r);
+  for (const [x, y, r] of [[.1, 42, 17], [.185, 40, 15], [.235, 42, 19], [.335, 42, 14], [.43, 38, 11]]) cycad(A, w * x, hz + y, r);
+  for (let i = 0; i < 16; i++) { const x = w * (.01 + rnd() * .38); horsetail(A, x, hz + 40 + rnd() * 6, 12 + rnd() * 14, JG); }
+  for (const x of [.005, .07, .16, .21, .265, .31, .375]) fan(A, w * x, hz + 47 + rnd() * 4, 11 + rnd() * 4, JG, 9, .45);
+  // 온천
+  { const p = scene.puddle, px = X(p.x), py = Y(p.y), pr = p.rx * S, ps = p.ry * S, HT = ['#1c8c94', '#34b4b0', '#64d4c8', '#a8f0e0']; for (let y = Math.floor(py - ps - 4); y <= py + ps + 4; y++) for (let x = Math.floor(px - pr - 7); x <= px + pr + 7; x++) { const q = Math.hypot((x - px) / pr, (y - py) / ps) + (mott(x, y * 2, 8) - .5) * .25; if (q < 1) A.put(x, y, ramp(HT, .95 - q * .7)); else if (q < 1.5) A.put(x, y, q < 1.18 ? '#f0a040' : q < 1.32 ? '#d87c34' : '#b89868'); } }
+  // 바닷가 바위와 야자나무
+  rockAt(A, X(W * .63), Y(GY0 - 10), 26, 17, 'boulders', 'brown', 1, 0, rnd); rockAt(A, X(W * .975), Y(GY0 - 2), 40, 34, 'spire', 'brown', 1, 1, rnd); rockAt(A, X(W * .93), Y(GY0), 24, 14, 'lean', 'brown', 1, 0, rnd); rockAt(A, X(W * .015), Y(GY0 + 14), 30, 20, 'slabs', 'brown', 1, 0, rnd);
+  for (const p of scene.palms) { const x = X(p.x), y = Y(p.y), q = p.h * S, l = p.lean * S; limb(A, [[x, y], [x + l * .2, y - q * .4], [x + l * .6, y - q * .78], [x + l, y - q]], 6, 4, TRK); for (let j = 4; j < q * .9; j += 5) A.rect(x + l * Math.pow(j / q, 1.5) - 2, y - j, 4, 1, TRK[1]); fan(A, x + l, y - q, q * .42, CY, 11, .85); for (const [a, b] of [[-2, 2], [2, 3], [0, 4]]) { A.rect(x + l + a - 1, y - q + b, 3, 3, '#7c4c2c'); A.put(x + l + a - 1, y - q + b, '#b47c4c'); } fan(A, x - 2, y + 2, 9, CY, 7, .4); }
+  // 화석 뼈
+  { const b = scene.bones, x = X(b.x), y = Y(b.y), C = ['#b8a888', '#e8dcc0', '#fffaf0']; A.line(x - 22, y - 2, x + 16, y - 5, C[1]); A.line(x - 22, y - 1, x + 16, y - 4, C[0]); for (let i = 0; i < 6; i++) { const q = x - 14 + i * 5, hh = 9 - Math.abs(i - 2) * 1.5; for (let j = 0; j < hh; j++) { A.put(q + Math.sin(j / hh * 2.6) * 3, y - 5 - j, C[2]); A.put(q + 1 + Math.sin(j / hh * 2.6) * 3, y - 5 - j, C[0]); } } for (let j = -5; j <= 4; j++) for (let i = -7; i <= 8; i++) if ((i / 8) ** 2 + (j / 5) ** 2 < 1) A.put(x + 23 + i, y - 6 + j, ramp(C, .9 - (j + 5) * .08)); A.rect(x + 23, y - 8, 3, 3, '#3c3028'); A.rect(x + 28, y - 6, 2, 1, '#3c3028'); for (let i = 0; i < 5; i++) A.put(x + 21 + i * 2, y - 2, '#3c3028'); }
+  // 발자국, 조개, 꽃, 풀
+  for (let i = 0; i < 9; i++) { const x = w * .5 + i * 23, y = Y(GY0 + 62) + (i % 2) * 7 - i * 1.2; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [3, -1], [4, -1], [3, 1], [4, 1], [3, 3], [-2, 1]]) A.put(x + a, y + b, '#c49c64'); }
+  for (let i = 0; i < 26; i++) { const x = w * (.5 + rnd() * .5), y = Y(GY0 + 6) + rnd() * (h - Y(GY0) - 10), c = ['#fff4e4', '#f8b4a4', '#e8d0f0'][rnd() * 3 | 0]; A.rect(x, y, 3, 2, c); A.rect(x, y + 2, 3, 1, '#b88c5c'); }
+  for (let i = 0; i < 90; i++) { const x = rnd() * w * .42, y = Y(GY0) + rnd() * (h - Y(GY0)), k = 3 + rnd() * 5; if (Math.hypot((x - X(scene.puddle.x)) / 28, (y - Y(scene.puddle.y)) / 8) < 1) continue; for (const a of [-.6, -.2, .2, .6]) A.line(x, y, x + a * k, y - k * (1 - Math.abs(a) * .5), JG[2 + (rnd() * 3 | 0)]); }
+  const FC = ['#ff8cb4', '#ffe45c', '#ffffff', '#ff7c50']; for (let i = 0; i < 22; i++) { const x = rnd() * w * .36, y = Y(GY0) + 6 + rnd() * (h - Y(GY0) - 8), c = FC[rnd() * 4 | 0]; A.rect(x - 1, y - 1, 3, 1, c); A.rect(x, y - 2, 1, 3, c); A.put(x, y - 1, '#ffd23c'); A.rect(x, y + 1, 1, 2, '#4c7c34'); }
+  return toImg(A);
+}
+const cloudArt = lazyOne(() => [0, 1, 2].map(i => { const A = art(74, 30), r = seedR(31 + i * 7), C = ['#c8cce0', '#e0e0ec', '#f8f0f0', '#fffaf4', '#fffaf4']; for (const [x, y, a, b] of [[[36, 20, 26, 4], [24, 16, 12, 5]], [[34, 21, 28, 3], [44, 17, 13, 4]], [[36, 20, 20, 4], [34, 15, 11, 5]]][i]) leaves(A, x, y, a, b, C, r, 1.6); return toImg(A); }));
+// 앞쪽 풀: 공룡을 가리지 않게 구석에만
+const grassArt = swayFrames(10, 40, (A, ph) => { const r = seedR(5), w = A.w; for (const [x, k] of [[.01, 26], [.07, 18], [.13, 12], [.985, 15], [.94, 9]]) fan(A, x * w + Math.sin(ph + x * 9) * 1.4, 41, k, CY, 9, .5); for (let i = 0; i < 46; i++) { const x = r() * w * .36, k = 4 + r() * 7; for (let j = 0; j < k; j++) { const s = j / k; A.put(x + Math.sin(ph + x * .06 + s) * 2 * s * s, 39 - j, s > .5 ? '#7cb44c' : '#3c7834'); } } });
+
+// ── 움직이는 배경: 화산, 파도, 온천 ──
+const VOL = { t: 6, on: 0, puffs: [], bombs: [] }, HOT = { t: 15, on: 0 };
+function erupt(big) { VOL.on = big ? 5 : 2.6; VOL.big = big; quake = Math.max(quake, big ? 1.1 : .35); if (big) SFX.volcano(); }
+function geyser(snd) { HOT.on = 2.4; if (snd) SFX.geyser(); }
+function envUpd(dt, t) {
+  quake = Math.max(0, quake - dt); const v = scene.volcano;
+  VOL.t -= dt; if (VOL.t <= 0) { VOL.t = rand(11, 22); erupt(false); } VOL.on = Math.max(0, VOL.on - dt);
+  if (Math.random() < dt * (VOL.on ? 9 : 2.2) && VOL.puffs.length < 46) VOL.puffs.push({ x: v.x + rand(-9, 9), y: v.y, r: rand(5, 8), t: 0, m: rand(7, 11), vx: rand(7, 15), vy: VOL.on ? rand(-34, -22) : rand(-18, -11), s: rand(0, 9) | 0 });
+  for (const p of VOL.puffs) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy *= 1 - .16 * dt; p.r += dt * 3.2; } VOL.puffs = VOL.puffs.filter(p => p.t < p.m);
+  if (VOL.on && Math.random() < dt * (VOL.big ? 34 : 15)) VOL.bombs.push({ x: v.x + rand(-7, 7), y: v.y, vx: rand(-62, 62), vy: rand(-175, -80) * (VOL.big ? 1.15 : .8), r: Math.random() < .3 ? 3 : 2 });
+  for (const b of VOL.bombs) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 170 * dt; } VOL.bombs = VOL.bombs.filter(b => b.y < v.y + 30 + Math.abs(b.x - v.x) * 1.25);
+  HOT.t -= dt; if (HOT.t <= 0) { HOT.t = rand(22, 40); geyser(false); } HOT.on = Math.max(0, HOT.on - dt); const p = scene.puddle;
+  if (HOT.on && Math.random() < dt * 40) spawn('drop', p.x + rand(-9, 9), p.y - 4, { vx: rand(-40, 40), vy: rand(-330, -190), r: 5, max: 1.3, drag: .99 }); if (Math.random() < dt * (HOT.on ? 8 : 1.3)) spawn('puff', p.x + rand(-24, 24), p.y - 8, { r: 7, max: 2, vy: -30, vx: rand(-4, 8), c: '#eafaf4' });
+  for (const c of clouds) { c.x += c.v * dt; if (c.x > W + 120) c.x = W * .2; } updNest(dt);
+}
+function drawVolcano(t) {
+  const v = scene.volcano, X = sx(v.x), Y = sy(v.y), smoke = night > .5 ? ['#3a3650', '#4c4662', '#5e5674'] : ['#8c8494', '#aaa2ac', '#c6bec4'];
+  onPix(() => {
+    for (const p of VOL.puffs) { const a = p.t / p.m, r = Math.round(p.r * S), x = sx(p.x), y = sy(p.y); ctx.globalAlpha = a > .8 ? .25 : a > .6 ? .5 : .8; const C = p.t < .8 ? ['#8c3c30', '#c85c3c', '#f0903c'] : smoke; dot(x - r, y - r * .5, r * 2, r, C[0]); dot(x - r * .7, y - r * .9, r * 1.5, r * 1.5, C[1]); dot(x - r * .6, y - r * .8, r * .8, r * .6, C[2]); }
+    ctx.globalAlpha = .5 + .3 * Math.sin(t * 3); dot(X - 9, Y + 1, 18, 2, '#ffd060'); ctx.globalAlpha = 1;
+    if (VOL.on) { const hh = (VOL.big ? 26 : 13) * Math.min(1, VOL.on); for (let i = -4; i <= 4; i++) { const q = hh * (1 - Math.abs(i) / 5) * (.7 + .3 * Math.sin(t * 17 + i * 2)); dot(X + i * 2, Y + 2 - q, 2, q, Math.abs(i) > 2 ? '#e8502c' : Math.abs(i) > 0 ? '#ff9838' : '#fff0a0'); } }
+    for (const b of VOL.bombs) { const x = sx(b.x), y = sy(b.y); dot(x, y, b.r, b.r, '#ff8830'); dot(x, y, 1, 1, '#fff0a0'); dot(x - Math.sign(b.vx), y + (b.vy < 0 ? 2 : -2), 1, 2, '#c83c28'); }
+  });
+}
+function glowVolcano(t) { if (night < .15) return; const v = scene.volcano, X = sx(v.x), Y = sy(v.y), k = night * (.8 + .2 * Math.sin(t * 2.2)); onPix(() => { for (const [r, a] of [[46, .06], [36, .07], [26, .09], [15, .14]]) { ctx.globalAlpha = a * k * (VOL.on ? 1.8 : 1); ctx.fillStyle = '#ff6c30'; for (let j = -r; j <= r; j += 2) { const q = Math.round(Math.sqrt(r * r - j * j)); ctx.fillRect(X - q, Y + j, q * 2, 2); } } ctx.globalAlpha = .75 * k; const L = [[-2, 2, -8, 22], [-8, 22, -4, 42], [-4, 42, -16, 66], [5, 3, 14, 20], [14, 20, 16, 36], [-6, 18, -20, 36], [-20, 36, -24, 48]]; for (const [a, b, c, d] of L) for (let s = 0; s <= 16; s++) dot(X + a + (c - a) * s / 16 - 1, Y + b + (d - b) * s / 16, 3, 1.5, (s + Math.floor(t * 5)) % 5 ? '#ff7c34' : '#ffe080'); }); }
+// 파도: 물가를 따라 하얀 거품이 밀려왔다 빠진다
+function drawWaves(t) { onPix(() => { for (let x = Math.floor(cv.width * .42); x < cv.width; x += 2) { const e = sy(shoreLine(x / S)), k = clamp((x / cv.width - .42) * 5, 0, 1), o = Math.round(Math.sin(t * .9 + x * .012) * 2.4 * k + Math.sin(x * .09 + t * .4) * 1.1); ctx.globalAlpha = .55; dot(x, e - 3, 2, 3 + Math.max(0, o), '#7cd0d4'); ctx.globalAlpha = .95; dot(x, e + o, 2, 1, '#ffffff'); if ((x >> 1) % 5 < 3) dot(x, e + o - 2, 2, 1, '#d8f4f4'); const e2 = e - 9 - Math.round(((t * 1.4 + Math.sin(x * .03)) % 6)); ctx.globalAlpha = .5; if (Math.sin(x * .05 + 1) > -.2 && e2 > sy(HZ) + 3) dot(x, e2 + 5, 2, 1, '#e8fcfc'); } }); }
+
+// ── 공룡 ──
+//  sp 걷는 빠르기 · run 달리기 · d 앞뒤 자리(0 뒤 ~ 1 앞) · eat 먹이 · big 무게(화면에 함께 나오는 양)
+const DK = {
+  brachio: { sp: 15, run: 34, d: [0, .16], eat: 'leaf' }, diplo: { sp: 17, run: 42, d: [.02, .3], eat: 'leaf' }, trex: { sp: 30, run: 150, d: [.08, .6], eat: 'meat' }, spino: { sp: 27, run: 120, d: [.02, .35], eat: 'meat' }, theri: { sp: 22, run: 80, d: [.1, .6], eat: 'leaf' }, para: { sp: 27, run: 130, d: [.1, .6], eat: 'leaf' },
+  trice: { sp: 23, run: 170, d: [.3, .85], eat: 'leaf' }, stego: { sp: 18, run: 60, d: [.25, .8], eat: 'leaf' }, carno: { sp: 34, run: 250, d: [.25, .85], eat: 'meat' }, ankylo: { sp: 15, run: 50, d: [.45, .95], eat: 'leaf' }, pachy: { sp: 30, run: 170, d: [.5, 1], eat: 'leaf' }, raptor: { sp: 46, run: 240, d: [.45, 1], eat: 'meat' }, dimet: { sp: 15, run: 70, d: [.6, 1], eat: 'meat' },
+};
+const GROUPS = [['brachio', 3.2, [1, .42]], ['diplo', 3, [1]], ['trex', 2, [1]], ['spino', 2, [1]], ['theri', 1.5, [1]], ['para', 2, [1, .8]], ['trice', 1.8, [1, .5]], ['stego', 1.4, [1]], ['carno', 1.3, [1]], ['ankylo', 1, [1]], ['pachy', 1.2, [1, .94]], ['raptor', 1.3, [1, 1, .88]], ['dimet', .8, [1]]].map(([id, w, ks], i) => ({ id, w, ks, on: false, last: -i * 7 - Math.random() * 60, m: [] }));
+const GIANT = id => id === 'brachio' || id === 'diplo';
+const STAGE_W = 6.6; let dinos = [], foods = [], stageT = 20;
+class Dino {
+  constructor(id, k, x, d) { this.id = id; this.k = k; this.K = DK[id]; this.x = this.tx = x; this.d = this.td = d; this.dir = Math.random() < .5 ? 1 : -1; this.st = 'idle'; this.tm = rand(.5, 3); this.ph = rand(0, 9); this.nod = 0; this.mv = 0; this.dst = 0; this.hop = 0; this.act = null; this.at = 0; this.v = this.K.sp; const A = dino(id, k); this.half = (A.w / 2 - A.pad * .7) / S; this.hh = (A.top) / S; this.front = (A.x1 - 4) / S; }
+  get y() { return groundY(this.d); }
+  get busy() { return this.out || this.st === 'enter' || this.act || this.st === 'dash' || this.st === 'butt' || this.st === 'hold'; }
+  go(x, d, st, v) { this.tx = x; this.td = clamp(d, 0, 1); this.st = st; this.v = v ?? this.K.sp * (this.k < .7 ? 1.1 : 1); if (Math.abs(x - this.x) > 4) this.dir = x > this.x ? 1 : -1; }
+  spot() {   // 다른 공룡과 겹치지 않는 빈자리
+    let best = this.x, bs = -1e9; for (let i = 0; i < 10; i++) { const x = rand(GIANT(this.id) ? W * .46 : Math.min(W * .3, this.half * .7 + 20), W - Math.min(W * .3, this.half * .7 + 20)); let s = -Math.abs(x - this.x) * .1 + rand(0, 12); for (const b of dinos) if (b !== this && b.g !== this.g) s -= Math.max(0, 1 - Math.abs(b.tx - x) / (this.half + b.half + 20)) * 130; if (s > bs) { bs = s; best = x; } } return best;
+  }
+  pick() {
+    const [a, b] = this.K.d, L = this.lead; if (L && L !== this && !L.gone) { if (Math.random() < .6 || Math.abs(L.tx - this.x) > L.half + 120) { const s = this.side ?? (this.side = Math.random() < .5 ? -1 : 1); this.go(clamp(L.tx + s * (L.half * (L.k > this.k * 1.6 ? .55 : .9) + this.half * .8 + rand(0, 40)), 40, W - 40), clamp(L.td + rand(.08, .3), a, 1), 'walk', this.K.sp * 1.15); return; } }
+    const r = Math.random(); if (r < .5) this.go(this.spot(), rand(a, b), 'walk'); else if (r < .75) { this.st = 'graze'; this.tm = rand(2.5, 5); } else if (r < .83 && !this.baby) this.perform(true); else { this.st = 'idle'; this.tm = rand(1.5, 4); }
+  }
+  leave() { this.out = true; this.food = null; this.act = null; const s = this.x < W / 2 ? -1 : 1; this.go(s < 0 ? -this.half - 60 : W + this.half + 60, this.d, 'walk', this.K.sp * 1.25); }
+  update(dt, t) {
+    this.blink = (t * .7 + this.ph) % 4 < .14; let nod = 0, mv = 0;
+    if (this.hopT > 0) { this.hopT -= dt; this.hop = Math.max(0, Math.sin((1 - this.hopT / .6) * PI)) * (this.hh < 90 ? 26 : 12); } else this.hop = 0;
+    if (this.act) { this.at += dt; if (this.at > this.al) { this.act = null; this.st = 'idle'; this.tm = rand(.8, 2); } else nod = this.actNod(dt, t); }
+    else switch (this.st) {
+      case 'idle': this.tm -= dt; if (GIANT(this.id)) nod = Math.max(0, Math.sin(t * .35 + this.ph)) * .3; if (this.tm <= 0) this.pick(); break;
+      case 'graze': nod = this.K.eat === 'leaf' ? (this.id === 'brachio' ? .5 : 1) : .35; this.tm -= dt; if (this.tm <= 0) { this.st = 'idle'; this.tm = rand(1, 2.5); } break;
+      case 'eat': { const f = this.food; if (!f || f.gone) { this.st = 'idle'; this.tm = rand(.8, 1.8); this.food = null; break; } nod = this.id === 'brachio' ? 1 : .78 + .22 * Math.sin(t * 8); if (f.landed) { this.ct -= dt; if (this.ct <= 0) { this.ct = .4; f.amt -= .08; burst('crumb', f.x, f.y - 8, 3, 80, { r: 3, max: .6, c: f.kind === 'meat' ? '#d8485c' : '#7cc04c' }); if (Math.random() < .5) SFX.chomp(); if (f.amt <= 0) { removeFood(f); spawn('heart', this.x + this.front * .6 * this.dir, this.y - this.hh * .8, { r: 8, vy: -20 }); } } } break; }
+      case 'hold': if (!this.bout) { this.st = 'idle'; this.tm = 1; } nod = this.bn ?? 0; break;
+      default: mv = 1; this.step(dt);
+    }
+    if (this.startle > 0) { this.startle -= dt; }
+    this.nod += (nod - this.nod) * Math.min(1, dt * 5); this.mv += (mv - this.mv) * Math.min(1, dt * 8);
+    if ((this.st === 'dash' || this.st === 'butt') && Math.random() < dt * 14) spawn('puff', this.x - this.dir * this.half * .5, this.y, { r: 6, max: .6, vx: rand(-15, 15), vy: rand(-15, 0), c: this.x > W * .4 ? '#ecd4a0' : '#a8a070' });
+  }
+  step(dt) {
+    const dx = this.tx - this.x, dy = (this.td - this.d) * (GY1 - GY0), L = Math.hypot(dx, dy), v = this.v * dt; if (L <= Math.max(v, 1)) { this.x = this.tx; this.d = this.td; this.arrive(); return; }
+    this.x += dx / L * v; this.d += dy / L * v / (GY1 - GY0); this.dst += v;
+  }
+  arrive() {
+    if (this.out) { this.gone = true; return; }
+    if (this.st === 'food') { const f = this.food; if (f && !f.gone) { this.st = 'eat'; this.ct = .3; this.dir = f.x > this.x ? 1 : -1; } else { this.st = 'idle'; this.tm = 1; } return; }
+    if (this.st === 'butt') { this.st = 'hold'; this.bn = 0; return; }
+    this.st = 'idle'; this.tm = rand(1, 3);
+  }
+  // 누르거나 혼자서 하는 행동. quiet 이면 소리를 내지 않는다
+  perform(quiet) {
+    const id = this.id, s = quiet ? null : SFX[id], y = this.y - this.hh * .7, fx = this.x + this.dir * this.front * .8; const A = (n, l) => { this.act = n; this.at = 0; this.al = l; this.st = 'act'; this.fired = 0; this.food = null; };
+    const dash = (len, hop) => { const room = this.dir > 0 ? W - 50 - this.x : this.x - 50; if (room < len * .6) this.dir *= -1; this.go(clamp(this.x + this.dir * len, 50, W - 50), this.d, 'dash', this.K.run); if (hop) this.hopT = .6; };
+    if (this.baby) { this.hopT = .6; burst('heart', this.x, y, 3, 50, { r: 7 }); if (s) SFX.baby(); return; }
+    if (!quiet) { const o = rival(this); if (o) { bouts.push(new Bout(this, o, 'fight', true)); return; } }
+    switch (id) {
+      case 'trex': case 'spino': A(id === 'trex' ? 'roar' : 'fish', id === 'trex' ? 2 : 2.6); break;
+      case 'brachio': A('reach', 2.8); break; case 'diplo': A('whip', 2); break; case 'para': A('horn', 2.2); break; case 'stego': A('swing', 1.9); break; case 'ankylo': A('slam', 1.7); break; case 'theri': A('claw', 1.7); break; case 'dimet': A('bask', 2); break;
+      case 'trice': if (quiet) { A('stomp', 1.2); break; } dash(300); quake = Math.max(quake, .3); burst('puff', this.x, this.y, 7, 80, { r: 8, max: .8, c: '#dcc494' }); break;
+      case 'carno': dash(quiet ? 160 : 460); break;
+      case 'raptor': for (const b of this.g?.m ?? [this]) if (b === this || (b.dir !== undefined && !b.busy)) { b.act = null; b.food = null; b.dir = this.dir; b.go(clamp(b.x + this.dir * (quiet ? 140 : 330) + rand(-20, 20), 40, W - 40), b.d, 'dash', b.K.run * rand(.85, 1)); b.hopT = .6; } break;
+      case 'pachy': { const o = this.g?.m.find(b => b !== this && !b.busy && !b.gone); if (o) bouts.push(new Bout(this, o, 'bonk', !quiet)); else dash(180, true); break; }
+    }
+    if (s) s(); if (!quiet && !['trex', 'pachy'].includes(id)) burst(id === 'brachio' || id === 'dimet' ? 'heart' : 'star', this.x + this.dir * this.front * .4, y, 4, 60, { r: 7 });
+  }
+  once(at) { if (this.at >= at && this.fired < at) { this.fired = at; return true; } return false; }
+  actNod(dt, t) {
+    const a = this.at, hx = this.x + this.dir * this.front * .75, hy = this.y - this.hh * .8;
+    switch (this.act) {
+      case 'roar': if (this.once(.35)) { quake = .8; for (let i = 0; i < 3; i++) spawn('ring', hx, hy, { r: 10 + i * 9, max: .7 + i * .2 }); for (const b of dinos) if (b !== this && !b.busy && b.hh < 100 && Math.abs(b.x - this.x) < 420) { spawn('bang', b.x, b.y - b.hh - 8, { r: 8, max: .9, vy: -12 }); b.food = null; const q = b.x > this.x ? 1 : -1; b.go(clamp(b.x + q * 190, 40, W - 40), b.d, 'dash', Math.min(150, b.K.run)); } } return a < .35 ? .5 : -1;
+      case 'fish': if (this.once(.9)) burst('drop', hx, this.y - 20, 6, 120, { r: 5, vy: -60 }); return a < .9 ? a / .9 : -.6;
+      case 'reach': if (this.once(.8)) for (let i = 0; i < 9; i++) spawn('leaf', hx + rand(-30, 40), hy - rand(0, 40), { r: 7, max: 2.4, vy: rand(0, 25), c: i % 2 ? '#7cc04c' : '#4c9c40' }); return a < 1.9 ? -1 : 0;
+      case 'horn': if (this.once(.25)) { for (let i = 0; i < 3; i++) spawn('ring', hx - this.dir * 10, hy - 14, { r: 8 + i * 8, max: .8 + i * .2, c: '#ffe08a' }); const o = this.g?.m.find(b => b !== this && !b.busy); if (o && !this.echo) { o.echo = true; o.perform(true); } this.echo = false; } return -1;
+      case 'claw': if (this.once(.4) || this.once(.9)) { this.hopT = this.hopT > 0 ? this.hopT : .5; for (let i = 0; i < 5; i++) spawn('leaf', hx + rand(0, 30) * this.dir, this.y - rand(40, 100), { r: 6, max: 1.3, vx: this.dir * rand(40, 130), vy: rand(-60, 20), c: '#8cc454' }); } return Math.sin(a * 9) * .6;
+      case 'stomp': if (this.once(.3) || this.once(.8)) burst('puff', this.x + this.dir * 30, this.y, 4, 50, { r: 6, max: .6, c: '#dcc494' }); return .6;
+      case 'swing': if (this.once(.5) || this.once(1.1)) spawn('ring', this.x - this.dir * this.half * .9, this.y - this.hh * .5, { r: 8, max: .5 }); return .15;
+      case 'slam': if (this.once(.75)) { quake = Math.max(quake, .4); burst('puff', this.x - this.dir * this.half * .9, this.y, 8, 90, { r: 8, max: .7, c: '#dcc494' }); spawn('ring', this.x - this.dir * this.half * .9, this.y, { r: 8, max: .6 }); } return .1;
+      case 'whip': if (this.once(.95)) { spawn('ring', this.x - this.dir * this.half * 1.05, this.y - this.hh * .35, { r: 6, max: .5 }); burst('star', this.x - this.dir * this.half * 1.05, this.y - this.hh * .35, 5, 90, { r: 6 }); } return 0;
+      case 'bask': if (this.once(.4)) burst('star', this.x - this.dir * 6, this.y - this.hh, 5, 40, { r: 6, c: '#ffd070' }); return -1;
+    }
+    return 0;
+  }
+  get tail() {
+    const a = this.at; switch (this.act) { case 'swing': return Math.sin(a * 10) * 3.4; case 'slam': return a < .7 ? -a / .7 * 5 : a < 1.1 ? 3 : 0; case 'whip': return a < .8 ? a / .8 * 3 : a < 1.3 ? -4 : 0; } return Math.sin(T * 2 + this.ph) * 1.2;
+  }
+  tap() { if (this.busy && this.st !== 'enter') return; if (this.st === 'enter' || this.out) { this.hopT = .6; SFX[this.baby ? 'baby' : this.id]?.(); return; } this.perform(false); }
+  hit(x, y) { return inBox(this, x, y); }
+  render(t) {
+    const A = dino(this.id, this.k), run = this.v > this.K.sp * 2 && this.mv > .4, sh = this.act === 'roar' && this.at > .35 ? Math.round(Math.sin(t * 40)) / S : 0; shadow(this.x, this.y + 1, this.half * .72);
+    walker(this, A, { x: this.x + sh, y: this.y - this.hop, dir: this.dir, dist: this.dst, mv: this.mv, run, nod: this.nod, blink: this.blink || this.act === 'bask', tail: this.tail, tuck: this.hop > 9 ? 1 : 0 });
+    if (this.act === 'fish' && this.at > .95) { const p = A.mp(64, 14), X = sx(this.x) + Math.round((p[0] - A.ax + 1) * this.dir), Y = sy(this.y) + Math.round(p[1] - A.ay) - 5, f = Math.round(Math.sin(t * 22)); onPix(() => { dot(X - 4, Y - 1, 9, 5, INK); dot(X - 3, Y, 7, 3, '#90c8e8'); dot(X - 3, Y, 7, 1, '#d8f0fc'); dot(X + (f > 0 ? 4 : -6), Y - 1, 2, 5, '#5c98c8'); }); }
+  }
+}
+// ── 겨루기: 파키케팔로사우루스의 박치기(bonk), 육식 공룡끼리의 싸움(fight) ──
+let bouts = [], fightT = 14;
+const MIGHT = { trex: 10, spino: 9.5, carno: 6, raptor: 5, dimet: 3 };
+const rival = me => MIGHT[me.id] ? dinos.filter(b => b !== me && b.id !== me.id && MIGHT[b.id] && !b.baby && !b.busy && b.x > 20 && b.x < W - 20).sort((a, b) => Math.abs(a.x - me.x) - Math.abs(b.x - me.x))[0] : null;
+class Bout {
+  constructor(a, b, kind, loud) {
+    if (a.x > b.x) [a, b] = [b, a]; this.a = a; this.b = b; this.kind = kind; this.loud = loud; this.t = 0; this.all = 0; this.ph = 'come'; this.round = 0; this.win = Math.random() * (MIGHT[a.id] + MIGHT[b.id]) < MIGHT[a.id] ? a : b;
+    this.ga = a.front * (kind === 'bonk' ? .96 : .9); this.gb = b.front * (kind === 'bonk' ? .96 : .9); const far = kind === 'bonk' ? 130 : 0; this.c = clamp((a.x + b.x) / 2, this.ga * 1.7 + far + 20, W - this.gb * 1.7 - far - 20);
+    const d = clamp((a.d + b.d) / 2, Math.max(a.K.d[0], b.K.d[0]), Math.max(.3, Math.min(a.K.d[1], b.K.d[1]))); this.each((q, s, g) => { q.bout = this; q.act = null; q.food = null; q.bn = 0; q.go(this.c + s * (g + far), d, 'butt', kind === 'bonk' ? q.K.run * .5 : Math.min(q.K.run, 130)); });
+    if (kind === 'fight') for (const q of [a, b]) for (const m of q.g?.m ?? []) if (m !== q && !m.busy) { m.go(clamp(this.c + (q === a ? -1 : 1) * (q.half * 2 + rand(20, 70)), 40, W - 40), clamp(d + rand(.1, .3), 0, 1), 'walk', m.K.sp * 2); }
+  }
+  each(fn) { fn(this.a, -1, this.ga); fn(this.b, 1, this.gb); }
+  get there() { return this.a.st === 'hold' && this.b.st === 'hold'; }
+  next(p) { this.ph = p; this.t = 0; this.did = 0; }
+  face() { this.a.dir = 1; this.b.dir = -1; this.each(q => { q.bx = q.x; }); }
+  snd(k) { if (this.loud) SFX[k]?.(); }
+  end() { this.done = true; this.each(q => { q.bout = null; q.bn = 0; if (q.st === 'hold' || q.st === 'butt') { q.st = 'idle'; q.tm = rand(1, 2.5); } }); }
+  hitFx(x, y, big) { burst('star', x, y, big ? 9 : 6, 130, { r: 7 }); spawn('ring', x, y, { r: 7, max: .4 }); quake = Math.max(quake, big ? .35 : .15); }
+  update(dt) {
+    this.t += dt; this.all += dt; const { a, b, t } = this; if (a.gone || b.gone || a.out || b.out || this.all > 30) { this.end(); return; }
+    const hx = this.c, hy = Math.min(a.y, b.y) - Math.min(a.hh, b.hh) * .75;
+    if (this.ph === 'come') { if (t > 9) this.each(q => { if (q.st === 'butt') q.st = 'hold'; }); if (this.there) { this.face(); this.next(this.kind === 'bonk' ? 'ready' : 'glare'); } return; }
+    if (this.kind === 'bonk') {
+      if (this.ph === 'ready') { this.each(q => { q.bn = .6; if (Math.random() < dt * 9) spawn('puff', q.x - q.dir * 14, q.y, { r: 5, max: .5, c: '#dcc494' }); }); if (t > .6) { this.each((q, s, g) => { q.go(this.c + s * g, q.d, 'butt', q.K.run); }); this.next('rush'); } }
+      else if (this.ph === 'rush') { if (t > 4) this.each(q => { q.st = 'hold'; }); if (this.there) { this.face(); this.hitFx(hx, hy); this.snd('bonk'); this.round++; this.each(q => { q.hopT = .6; }); this.next('back'); } }
+      else if (this.ph === 'back') { const k = ease3(t / .5); this.each(q => { q.bn = -.5; q.x = q.bx - q.dir * (this.round < 2 ? 70 : 34) * k; }); if (t > .9) { if (this.round < 2) this.next('ready'); else { burst('heart', hx, hy - 20, 4, 50, { r: 7 }); this.end(); } } }
+      return;
+    }
+    if (this.ph === 'glare') {   // 마주 보고 포효
+      this.each((q, s) => { q.bn = t > .25 ? -1 : .4; }); if (t > .25 && !this.did) { this.did = 1; quake = .7; this.snd(a.hh > b.hh ? a.id : b.id); this.each(q => { for (let i = 0; i < 2; i++) spawn('ring', q.x + q.dir * q.front * .7, q.y - q.hh * .8, { r: 9 + i * 10, max: .7 + i * .2 }); }); for (const o of dinos) if (!o.busy && !MIGHT[o.id] && o.hh < 130 && Math.abs(o.x - this.c) < 260) { spawn('bang', o.x, o.y - o.hh - 8, { r: 8, max: .9, vy: -12 }); o.food = null; o.go(clamp(o.x + (o.x > this.c ? 1 : -1) * 200, 40, W - 40), o.d, 'dash', Math.min(140, o.K.run)); } } if (t > 1.3) this.next('round'); return;
+    }
+    if (this.ph === 'round') {   // 번갈아 달려들어 물고, 맞은 쪽은 밀려난다
+      const last = this.round === 3, at = last ? this.win : (this.round % 2 === 0) === (this.win === a) ? b : a, df = at === a ? b : a, k = t / .95, lunge = k < .25 ? -ease3(k / .25) * 16 : k < .42 ? lerp(-16, 34, ease3((k - .25) / .17)) : lerp(34, 0, ease3((k - .42) / .5)), push = k < .4 ? 0 : Math.sin(Math.min(1, (k - .4) / .6) * PI) * (last ? 46 : 26);
+      at.x = at.bx + at.dir * lunge; df.x = df.bx - df.dir * push; at.bn = k < .25 ? -.8 : k < .6 ? .7 : 0; df.bn = k < .4 ? 0 : -.7; if (k > .22 && !this.did && at.hh < df.hh * .8) { this.did = .5; at.hopT = .6; }
+      if (k > .4 && this.did !== 1) { this.did = 1; this.hitFx(this.c + at.dir * 14, hy, last); df.hopT = df.hh < 150 ? .6 : 0; this.snd('bite'); burst('puff', df.x, df.y, 5, 70, { r: 7, max: .6, c: '#e4cc98' }); }
+      if (k >= 1.05) { at.x = at.bx; df.x = df.bx; this.round++; this.next(last ? 'over' : 'round'); } return;
+    }
+    if (this.ph === 'over') {   // 진 쪽은 달아나고, 이긴 쪽은 포효한다
+      const w = this.win, l = w === a ? b : a; if (!this.did) { this.did = 1; this.snd(w.id); const s = l === a ? -1 : 1; for (let i = 0; i < 4; i++) spawn('drop', l.x, l.y - l.hh, { vx: rand(-60, 60), vy: rand(-120, -60), r: 4, max: .8 }); l.bout = null; const tx = clamp(l.x + s * 330, 40, W - 40), flee = Math.abs(tx - l.x) < 90 ? clamp(l.x - s * 420, 40, W - 40) : tx; l.go(flee, clamp(l.d + (Math.abs(tx - l.x) < 90 ? .25 : 0), 0, 1), 'dash', Math.min(l.K.run, 170)); } w.bn = -1; if (Math.random() < dt * 5) spawn('star', w.x + rand(-30, 30), w.y - w.hh - 6, { r: 6, vy: -24, c: '#ffe07a' }); if (t > 1.8) this.end();
+    }
+  }
+}
+function boutUpd(dt) {
+  for (const q of bouts) q.update(dt); bouts = bouts.filter(q => !q.done); fightT -= dt;
+  if (fightT <= 0) { fightT = 5; if (!bouts.length && !foods.length) { const L = dinos.filter(b => MIGHT[b.id] && !b.busy && !b.baby), me = L[Math.random() * L.length | 0], o = me && rival(me); if (o) { bouts.push(new Bout(me, o, 'fight', false)); fightT = rand(20, 35); } } }
+}
+
+// ── 무대: 무리가 번갈아 드나든다. 거대한 공룡은 한 번에 한 무리만 ──
+const used = () => GROUPS.reduce((s, g) => s + (g.on ? g.w : 0), 0);
+function fits(g) { const on = GROUPS.filter(q => q.on); return !g.on && !g.m.length && used() + g.w <= STAGE_W + .01 && !(GIANT(g.id) && on.some(q => GIANT(q.id))); }
+function enter(g, quiet, fx) {
+  g.on = true; g.until = T + rand(40, 75); const side = Math.random() < .5 ? -1 : 1, [a, b] = DK[g.id].d, d = rand(a, b); let x = fx;
+  g.m = g.ks.map((k, i) => { const c = new Dino(g.id, k, 0, clamp(d + i * .12, a, 1)); c.g = g; c.lead = null; return c; }); const L = g.m[0]; for (const c of g.m) c.lead = L;
+  if (x === undefined) x = L.spot(); g.m.forEach((c, i) => { const off = i ? (L.half * (c.k < .7 ? .6 : .95) + c.half * .9) * (i % 2 ? 1 : -1) * (i > 2 ? 2 : 1) : 0, tx = clamp(x + off, 40, W - 40); if (quiet) { c.x = c.tx = tx; } else { c.x = side < 0 ? -c.half - 40 - i * (c.half * 1.4 + 20) : W + c.half + 40 + i * (c.half * 1.4 + 20); c.go(tx, c.d, 'enter', c.K.sp * 1.3); } dinos.push(c); });
+}
+let pairT = 0;
+function addGroup(quiet, x) { const W8 = GROUPS.filter(g => !g.on && !g.m.length).sort((a, b) => a.last - b.last), on = GROUPS.filter(g => g.on), next = W8.find(g => !(GIANT(g.id) && on.some(q => GIANT(q.id)))), foe = T > pairT && on.filter(q => MIGHT[q.id]).length === 1 ? W8.find(q => MIGHT[q.id] && fits(q)) : null, g = foe ?? (next && fits(next) ? next : used() < 3.4 ? W8.find(fits) : null); if (!g) return false; if (foe) { pairT = T + 70; fightT = Math.min(fightT, 12); for (const q of on) if (MIGHT[q.id]) q.until = Math.max(q.until, T + 40); } enter(g, quiet, x); return true; }
+function init() { dinos = []; foods = []; const L = GROUPS.slice(); const first = ['brachio', 'trice', 'raptor']; first.forEach((id, i) => enter(L.find(g => g.id === id), true, W * [.6, .24, .42][i])); for (const g of GROUPS) if (g.id === 'trex') g.last = -999; stageT = 5; for (const [n, k] of GROUPS.flatMap(g => g.ks.map(k => [g.id, k])).concat(BABY.map(n => [n, .34]), [['plesio', 1], ['mosa', 1]])) dino(n, k); for (let v = -1; v <= 1.01; v += .2) pteraFrame(v); }
+function stageUpd(dt) {
+  for (const g of GROUPS) { if (g.on && T > g.until && (!foods.length || T > g.until + 20) && !g.m.some(c => c.act || c.bout || c.st === 'dash')) { g.on = false; g.last = T; for (const c of g.m) c.leave(); } if (!g.on && g.m.length) { g.m = g.m.filter(c => !c.gone); } }
+  dinos = dinos.filter(c => !c.gone); stageT -= dt; if (stageT <= 0) { stageT = rand(4, 9); addGroup(false); }
+}
+
+// ── 먹이: 고기와 잎을 번갈아. 최대 5개, 20초 뒤 사라짐 ──
+const FOOD_MAX = 5, FOOD_LIFE = 20, foodFade = a => clamp((FOOD_LIFE - a) / 3, 0, 1); let foodN = 0;
+function removeFood(f) { if (f.gone) return; f.gone = true; const i = foods.indexOf(f); if (i >= 0) foods.splice(i, 1); }
+function dropFood(px, py) {
+  const d = py > GY0 - 20 ? clamp((py - GY0) / (GY1 - GY0), .05, .95) : rand(.2, .8), ly = groundY(d), f = { kind: foodN++ % 2 ? 'leaf' : 'meat', x: clamp(px, 50, W - 50), d, ly, y: py > GY0 - 20 ? ly - 190 : Math.min(py, ly - 30), vy: 0, amt: 1, age: 0, landed: false, gone: false };
+  foods.push(f); while (foods.length > FOOD_MAX) removeFood(foods[0]); spawn('ring', f.x, f.y, { r: 6, max: .5 }); SFX.drop(); callFor(f);
+}
+function callFor(f) { const L = dinos.filter(b => !b.busy && !b.baby && b.K.eat === f.kind && (b.st !== 'eat' && b.st !== 'food')).sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x)).slice(0, 2); L.forEach((b, i) => { const s = i && L[0].fs ? -L[0].fs : b.x < f.x ? -1 : 1; b.fs = s; b.food = f; b.go(f.x + s * b.front * (b.id === 'brachio' || b.id === 'diplo' ? .92 : .8), clamp(f.d - .04, b.K.d[0], b.K.d[1] + .15), 'food', Math.min(b.K.run, Math.max(b.K.sp * 2.4, 60))); b.hopT = b.hh < 90 ? .6 : 0; }); }
+function foodUpd(dt) { for (const f of foods.slice()) { f.age += dt; if (f.age > FOOD_LIFE) { removeFood(f); continue; } if (!f.landed) { f.vy += 620 * dt; f.y += f.vy * dt; if (f.y >= f.ly) { f.y = f.ly; if (f.vy > 120) f.vy *= -.3; else f.landed = true; if (Math.abs(f.vy) < 60) f.landed = true; SFX.land(); } } else if (Math.random() < dt * .5 && !dinos.some(b => b.food === f)) callFor(f); } }
+const foodArt = lazyOne(() => ({
+  meat: ['......mmmm....', '.....mMMMmm...', '....mMMMMmmd..', '....mMMmmmmd..', '....mmmmmmdd..', '.ww.dmmmmdd...', 'wwwwbbdddd....', '.wwwb.........', 'wwww..........', '.ww...........'], leaf: ['......g...g...', '..g..gGg.gGg..', '.gGg.gGggGGg..', '.gGGggGGgGg.g.', '..gGGgGGGGggGg', 'ggggGGGGGGGGg.', 'gGGGGGGGGGgg..', '.gggGGGGgg....', '....bbbb......', '.....bb.......'] }));
+const foodImg = lazyOne(() => { const P = { m: '#d8485c', M: '#f48c90', d: '#9c2c44', w: '#fff6e4', b: '#e0c8a8', g: '#3c8c3c', G: '#7cc850' }, o = {}; for (const [k, R] of Object.entries(foodArt())) { const A = art(16, 12); R.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') A.put(x + 1, y + 1, k === 'leaf' && r[x] === 'b' ? '#a87040' : P[r[x]]); }); o[k] = toImg(outlineArt(A)); } return o; });
+function drawFood(f) { shadow(f.x, f.ly + 1, 15); const im = foodImg()[f.kind], m = ctx.getTransform(), X = Math.round(m.e + m.a * f.x) - 8, Y = Math.round(m.f + m.d * f.y) - 11, c = Math.round(12 * (1 - clamp(f.amt, .25, 1))); onPix(() => ctx.drawImage(im, 0, c, 16, 12 - c, X, Y + c, 16, 12 - c)); }
+
+// ── 공룡알 둥지: 누르면 알이 깨지고 새끼가 나온다 ──
+const BABY = ['trice', 'trex', 'para', 'stego'];
+function updNest(dt) { const n = scene.nest; for (let i = 0; i < 3; i++) { if (n.egg[i] === 1) { n.t[i] += dt; if (n.t[i] > 1.1) { n.egg[i] = 2; n.t[i] = 0; const x = n.x + (i - 1) * 24, b = new Dino(BABY[Math.random() * 4 | 0], .34, x, .42); b.baby = true; b.K = { ...b.K, sp: 26, run: 90, d: [.4, 1] }; b.life = rand(22, 34); b.hopT = .6; dinos.push(b); burst('star', x, n.y - 24, 7, 90, { r: 6 }); SFX.baby(); } } else if (n.egg[i] === 2) { n.t[i] += dt; if (n.t[i] > 30) { n.egg[i] = 0; n.t[i] = 0; } } } for (const b of dinos) if (b.baby && !b.out) { b.life -= dt; if (b.life <= 0 && !b.act) b.leave(); } }
+function tapNest() { const n = scene.nest, i = [1, 0, 2].find(i => n.egg[i] === 0); if (i === undefined || dinos.filter(b => b.baby).length > 2) { SFX.rustle(); return; } n.egg[i] = 1; n.t[i] = 0; SFX.crack(); }
+function drawNest(t) {
+  const n = scene.nest, X = sx(n.x), Y = sy(n.y); shadow(n.x, n.y + 2, 62); onPix(() => {
+    const C = ['#5c3c20', '#7c5830', '#a07c44', '#c4a060']; for (let i = -26; i <= 26; i++) { const k = Math.sqrt(1 - (i / 27) ** 2) * 4; dot(X + i, Y - 7 - k * .6, 1, 4, C[0]); }
+    for (let i = 0; i < 3; i++) { const s = n.egg[i], ex = X + (i - 1) * 10 + (s === 1 ? Math.round(Math.sin(t * 34)) : 0), ey = Y - 6 - (i === 1 ? 2 : 0), cc = [['#f4e8d0', '#d0b890', '#a87c54'], ['#d4ecdc', '#98c4ac', '#5c9c80'], ['#f8dcc8', '#dcaC90'.toLowerCase(), '#b87458']][i]; const top = s === 2 ? 4 : 11; for (let j = 0; j < top; j++) { const r = Math.round(Math.sqrt(Math.max(0, 1 - ((j - 4.5) / 6.6) ** 2)) * 5); dot(ex - r - 1, ey - j, r * 2 + 2, 1, INK); dot(ex - r, ey - j, r * 2, 1, cc[0]); dot(ex + r - 2, ey - j, 2, 1, cc[1]); if (s === 2 && j === 3) for (let q = -r; q < r; q += 3) dot(ex + q, ey - j - 1, 2, 1, cc[0]); } if (s !== 2) { dot(ex - 2, ey - top, 4, 1, INK); dot(ex - 3, ey - 6, 2, 2, cc[2]); dot(ex + 1, ey - 8, 2, 1, cc[2]); dot(ex, ey - 3, 2, 2, cc[2]); } if (s === 1) { dot(ex - 2, ey - 7, 1, 2, INK); dot(ex - 1, ey - 6, 1, 2, INK); dot(ex, ey - 7, 1, 2, INK); dot(ex + 1, ey - 6, 2, 1, INK); } }
+    for (let i = -27; i <= 27; i++) { const k = Math.sqrt(1 - (i / 28) ** 2) * 5, g = grain(i + 60, 3); dot(X + i, Y - 4 + k * .6 - g * 3, 1, 5 + g * 2, C[1 + (g * 3 | 0)]); if (i % 4 === 0) dot(X + i - 2, Y - 3 + k * .5, 5, 1, C[(i + 40) % 3]); }
+  });
+}
+
+// ── 바다 공룡: 가끔 물 위로 얼굴을 내밀고, 누르면 크게 뛰어오르거나 잠수한다 ──
+let PEEK = -7 / 8, PEEKH = 52;
+class SeaDino {
+  constructor(id, wait) { this.id = id; this.st = 'under'; this.tm = wait; this.up = 0; this.ph = rand(0, 9); this.x = W * .8; this.y = HZ + 60; this.dir = -1; }
+  update(dt, t) {
+    this.blink = (t * .7 + this.ph) % 4 < .14; this.tm -= dt; const sp = this.id === 'mosa' ? 11 : 9;
+    if (this.st === 'under') { this.up = Math.max(0, this.up - dt * 1.1); if (this.tm <= 0) { const o = sea.find(s => s !== this); this.y = this.id === 'mosa' ? HZ + 74 : HZ + 48; for (let i = 0; i < 8; i++) { this.x = rand(W * .66, W * .9); if (o.st === 'under' || Math.abs(o.x - this.x) > 190) break; } this.dir = this.x > W * .78 ? -1 : 1; this.st = 'peek'; this.tm = rand(8, 13); burst('drop', this.x, this.y - 4, 7, 90, { r: 5, vy: -60 }); } }
+    else if (this.st === 'peek') { this.up = Math.min(1, this.up + dt * .8); this.x += this.dir * sp * dt; if (this.x < W * .62 || this.x > W * .94 || this.tm <= 0) this.dive(); }
+    else if (this.st === 'leap') { const k = this.lt += dt / 1.9; this.x += this.dir * 78 * dt; if (k >= 1) { burst('drop', this.x, this.y - 6, 18, 190, { r: 6, vy: -130 }); for (let i = 0; i < 3; i++) spawn('ring', this.x, this.y, { r: 14 + i * 14, max: .8 + i * .2 }); this.st = 'under'; this.up = 0; this.tm = rand(14, 26); if (this.loud) SFX.splash(); } }
+  }
+  dive() { this.st = 'under'; this.tm = rand(11, 24); }
+  get seen() { return this.st === 'leap' || this.up > .05; }
+  tap() { SFX[this.id](); if (this.id === 'mosa') { if (this.st === 'leap') return; this.st = 'leap'; this.lt = 0; this.loud = true; this.dir = this.x > W * .78 ? -1 : 1; burst('drop', this.x, this.y - 4, 14, 170, { r: 6, vy: -110 }); } else { burst('heart', this.x + this.dir * 20, this.y - 60, 4, 60, { r: 8 }); burst('drop', this.x, this.y - 4, 10, 120, { r: 5, vy: -80 }); this.nodT = 1.4; } }
+  hit(x, y) { return this.seen && inBox(this, x, y); }
+  render(t) {
+    if (!this.seen) return; const A = dino(this.id), bob = Math.sin(t * 1.5 + this.ph);
+    if (this.id === 'mosa') {
+      const leap = this.st === 'leap', k = leap ? this.lt : 0, ang = leap ? Math.round(lerp(-7, 5, k)) / 8   : PEEK, cx = A.ax, cy = A.ay - 36, img = frame(A, 's' + ang + (this.blink ? 1 : 0), () => ink32(turn(pose(A, { blink: this.blink }), ang, cx, cy))), lift = leap ? Math.sin(k * PI) * 66 - 30 : this.up * PEEKH - 50 + bob;
+      const cut = Math.round(cy + lift + 2); put(this, A, img, this.x, this.y, this.dir, cx, cut, cut); this._box = leap ? [this.x - 110, this.y - 190, this.x + 110, this.y + 10] : [this.x - 90, this.y - 66, this.x + 100, this.y + 12];
+      ripple(this.x + (leap ? 0 : this.dir * 24), this.y + 1, leap ? 50 : 58 * this.up, t);
+    } else {
+      this.nodT = Math.max(0, (this.nodT ?? 0) - 1 / 30); const nd = this.nodT > 0 ? -step5(.5 + .5 * Math.sin(t * 9)) : step5(Math.max(0, Math.sin(t * .6 + this.ph)) * .6), img = frame(A, ['w', nd, this.blink ? 1 : 0].join(), () => pose(A, { nod: nd < 0 ? nd / 5 * .25 : nd / 5 * .4, blink: this.blink })), full = Math.round(A.mp(0, 42)[1]), cut = Math.round(A.pad + (full - A.pad) * this.up + bob * .8);
+      put(this, A, img, this.x, this.y, this.dir, A.ax, cut, cut); ripple(this.x, this.y + 1, 44 * this.up, t);
+    }
+  }
+}
+let sea = [];
+// ── 하늘: 프테라노돈이 일정한 빠르기로 가로지른다. 누르면 바다로 내려꽂혔다 올라온다 ──
+class Ptera {
+  constructor(i) { this.i = i; this.wait = i ? 22 : 2; this.on = false; this.ph = i * 3; }
+  update(dt, t) { if (!this.on) { this.wait -= dt; if (this.wait <= 0) { this.on = true; this.dir = Math.random() < .5 ? 1 : -1; this.x = this.dir > 0 ? -140 : W + 140; this.by = rand(10, 150); this.y = this.by; this.sp = rand(62, 80); this.dive = 0; } return; } this.x += this.dir * this.sp * dt; if (this.dive > 0) { const a = this.dive; this.dive = Math.max(0, this.dive - dt / 3.4); if (a > .5 && this.dive <= .5 && this.x > W * .55) { burst('drop', this.x, HZ + 60, 8, 130, { r: 5, vy: -90 }); SFX.splash(); } } const k = Math.sin(this.dive * PI); this.y = lerp(this.by + Math.sin(t * .8 + this.ph) * 14, HZ + 20, k * k); if (this.x < -160 || this.x > W + 160) { this.on = false; this.wait = rand(8, 24); } }
+  hit(x, y) { return this.on && inBox(this, x, y); }
+  tap() { SFX.ptera(); if (!this.dive) this.dive = 1; }
+  render(t) { if (!this.on) return; const g = (t * .22 + this.ph) % 1, glide = g > .55 && !this.dive, v = glide ? .2 + Math.sin(t * 2) * .05 : Math.sin(t * 6.4 + this.ph), im = pteraFrame(clamp(v, -1, 1)), m = ctx.getTransform(), X = Math.round(m.a * this.x + m.e), Y = Math.round(m.d * (this.y - (glide ? 0 : v * 4)) + m.f); ctx.save(); ctx.setTransform(this.dir, 0, 0, 1, X, Y); ctx.drawImage(im, -PT.ax, -PT.ay); ctx.restore(); this._box = [this.x - 92, this.y - 74, this.x + 92, this.y + 66]; }
+}
+let pteras = [];
+// ── 화산 둘레를 멀리서 도는 작은 익룡 떼 ──
+function drawFlock(t) { const v = scene.volcano, c = night > .5 ? '#8c98c0' : '#4c4864'; onPix(() => { for (let i = 0; i < 5; i++) { const a = t * .09 + i * .34, X = sx(v.x + 70) + Math.cos(a) * 92, Y = sy(v.y + 30) + Math.sin(a) * 20 + (i % 2) * 5, f = Math.round(Math.sin(t * 5 + i * 2) * 2); dot(X, Y, 3, 1, c); dot(X - 2, Y - (f > 0 ? 1 : 0), 2, 1, c); dot(X + 3, Y - (f > 0 ? 1 : 0), 2, 1, c); dot(X - 4, Y - f, 2, 1, c); dot(X + 5, Y - f, 2, 1, c); } }); }
+
+// ── 매 순간 ──
+let update = function (dt, t) {
+  ambTick(); ambMelody(); if (!sea.length) { sea = [new SeaDino('plesio', 3), new SeaDino('mosa', 12)]; pteras = [new Ptera(0), new Ptera(1)]; }
+  envUpd(dt, t); stageUpd(dt); foodUpd(dt); for (const b of dinos) b.update(dt, t); boutUpd(dt); for (const s of sea) s.update(dt, t); for (const p of pteras) p.update(dt, t); updParticles(dt);
+}
+function tapDino(x, y) {
+  for (const p of pteras) if (p.hit(x, y)) { p.tap(); return true; }
+  for (const b of dinos.slice().sort((a, c) => c.y - a.y)) if (b.hit(x, y)) { b.tap(); return true; }
+  for (const s of sea) if (s.hit(x, y)) { s.tap(); return true; } return false;
+}
+let sceneTap = function (x, y) {
+  const n = scene.nest, p = scene.puddle, b = scene.bones, v = scene.volcano; if (Math.abs(x - n.x) < 70 && y > n.y - 50 && y < n.y + 16) { tapNest(); return true; }
+  if (Math.abs(x - p.x) < 62 && Math.abs(y - p.y) < 24) { geyser(true); return true; } if (Math.abs(x - b.x) < 70 && y > b.y - 44 && y < b.y + 8) { burst('star', b.x, b.y - 24, 9, 90, { r: 6, c: '#fff0c0' }); SFX.bone(); return true; }
+  if (y < HZ + 6 && y > v.y - 50 && Math.abs(x - v.x) < 40 + (y - v.y) * .8) { erupt(true); for (const d of dinos) if (!d.busy && d.st === 'idle') d.hopT = d.hh < 90 ? .6 : 0; return true; }
+  if (x > W * .44 && y > HZ && y < shoreLine(x)) { burst('drop', x, y, 7, 100, { r: 5, vy: -70 }); spawn('ring', x, y, { r: 8, max: .7 }); SFX.splash(); return true; }
+  if (x < W * .44 && y > HZ - 40 && y < GY0 - 16) { for (let i = 0; i < 7; i++) spawn('leaf', x + rand(-40, 40), y - rand(0, 50), { r: 7, max: 1.8, vy: rand(0, 20), c: i % 2 ? '#7cc04c' : '#3c8c40' }); SFX.rustle(); return true; }
+  for (const q of scene.palms) if (Math.abs(x - q.x - q.lean) < 60 && Math.abs(y - q.y + q.h) < 46) { for (let i = 0; i < 6; i++) spawn('leaf', q.x + q.lean + rand(-40, 40), q.y - q.h, { r: 7, max: 1.8, c: '#8ccc54' }); SFX.rustle(); return true; } return false;
+}
+// ───────── 작은 식구들: 곤충·작은 동물 (초원·정글 공용 도구) ─────────
+// 그림은 글자로 찍은 도트 2장(움직임), 모두 오른쪽을 본다. mode: walk 땅을 돌아다님 · fly 날아다님 · climb 나무줄기 · hang 거미줄
+const CRIT = {};
+const critArt = (k, v) => { const d = CRIT[k]; d.im ??= {}; return d.im[v] ??= d.art.map(s => { const R = s.split('/'), w = Math.max(...R.map(r => r.length)), A = art(w + 2, R.length + 2), P = { ...d.pal, ...(d.vars?.[v] ?? {}) }; R.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') A.put(x + 1, y + 1, P[r[x]]); }); return toImg(d.bare ? A : outlineArt(A)); }); };
+// 물(정글 연못·초원 웅덩이)은 가장자리를 따라 돌아간다
+const shoreY = (x, y) => { const p = scene.pond ?? scene.puddle, u = (x - p.x) / (p.rx + 26); if (Math.abs(u) >= 1) return y; const e = (p.ry + 12) * Math.sqrt(1 - u * u); return Math.abs(y - p.y) >= e ? y : y >= p.y || p.y - e < GY0 - 20 ? p.y + e : p.y - e; };
+class Critter {
+  constructor(kind, i) { this.kind = kind; this.d = CRIT[kind]; this.i = i; this.ph = rand(0, 9); this.v = i % (this.d.vars?.length ?? 1); this.dir = Math.random() < .5 ? 1 : -1; this.rt = 0; this.stop = 0; this.wait = Math.random() < (this.d.near ?? .6) ? 0 : rand(5, 25); this.gone = this.wait > 0; this.n = this.d.n ?? 1; this.place(true); }
+  get out() { return this.n * (this.d.gap ?? 30) + 40; }
+  place(quiet) {
+    const d = this.d; this.stop = 0;
+    if (d.mode === 'climb') { const t = scene.trunks[(this.i + (Math.random() * 3 | 0)) % 3]; this.tr = t; this.y = rand(180, 400); this.up = Math.random() < .5 ? -1 : 1; return; }
+    if (d.mode === 'hang') { this.x = W * (this.i ? .74 : .41); this.top = -120; this.y = rand(60, 200); this.ty = rand(60, 260); return; }
+    this.x = quiet ? rand(60, W - 60) : this.dir > 0 ? -30 : W + 30; const [a, b] = d.y(); this.y = this.by = rand(a, b);
+    if (d.mode === 'fly') this.aim();
+  }
+  aim() { const [a, b] = this.d.y(), r = this.d.x ? this.d.x() : [40, W - 40]; this.tx = rand(r[0], r[1]); this.ty = rand(a, b); }
+  update(dt, t) {
+    const d = this.d; this.rt = Math.max(0, this.rt - dt); if (this.gone) { this.wait -= dt; if (this.wait <= 0 && !(d.day && night > .6)) { this.gone = false; this.dir = Math.random() < .5 ? 1 : -1; this.place(false); } return; }
+    const fast = this.rt > 0 ? 3 : 1;
+    if (d.mode === 'climb') { if (this.stop > 0 && !this.rt) { this.stop -= dt; return; } this.y += this.up * d.sp * fast * dt; if (this.y < 120) this.up = 1; if (this.y > 430) this.up = -1; if (Math.random() < dt * .25) this.stop = rand(2, 6); if (Math.random() < dt * .05) this.up *= -1; const k = (GY0 - this.y) / (GY0 + 120); this.x = this.tr.x + this.tr.lean * k; return; }
+    if (d.mode === 'hang') { if (this.rt > 0) this.y += (-10 - this.y) * Math.min(1, dt * 3); else { const e = this.ty - this.y; this.y += Math.sign(e) * Math.min(Math.abs(e), 16 * dt); if (Math.abs(e) < 2 && Math.random() < dt * .3) this.ty = rand(60, 270); } return; }
+    if (d.mode === 'fly') {
+      if (d.day && night > .6) { this.tx = this.x < W / 2 ? -80 : W + 80; if (this.x < -40 || this.x > W + 40) { this.gone = true; this.wait = 5; return; } }
+      if (this.stop > 0 && !this.rt) { this.stop -= dt; return; } const dx = this.tx - this.x, dy = this.ty - this.y, L = Math.hypot(dx, dy); if (L < 8) { this.aim(); this.stop = Math.random() < .5 ? rand(.5, 2.5) : 0; return; }
+      this.x += dx / L * d.sp * fast * dt; this.y += dy / L * d.sp * fast * dt + Math.sin(t * 5 + this.ph) * (d.bob ?? 14) * dt; if (Math.abs(dx) > 6) this.dir = Math.sign(dx); return;
+    }
+    if (this.stop > 0 && !this.rt) { this.stop -= dt; return; }
+    this.x += this.dir * d.sp * fast * dt; if (d.stop !== 0 && Math.random() < dt * (d.stop ?? .25)) this.stop = rand(1, 4);
+    if (this.dir > 0 ? this.x > W + this.out : this.x < -this.out) { this.gone = true; this.wait = rand(6, 22); }
+  }
+  // 무리는 앞선 하나를 줄지어 따라간다
+  each(fn, t) { const g = this.d.gap ?? 30; for (let i = 0; i < this.n; i++) fn(this.x - this.dir * i * g * (1 + (i % 2) * .15), this.y + (i ? Math.sin(i * 2.3 + this.ph) * (this.d.spread ?? 10) : 0), i); }
+  hit(px, py) { if (this.gone) return false; let r = false; this.each((x, y) => { if (this.d.mode === 'walk') y = shoreY(x, y); if (Math.abs(px - x) < 26 && py > y - 40 && py < y + 14) r = true; }); return r; }
+  tap() { this.rt = 1.1; const f = this.d.note ?? 1500; for (let i = 0; i < 3; i++) tone(f * (1 + i * .16), f * (1.3 + i * .16), .07, { at: i * .09, vol: .13 }); burst(this.d.fx ?? 'star', this.x, this.y - 16, 4, 50, { r: 5 }); if (this.d.mode === 'fly') this.aim(); if (this.d.mode === 'walk' && this.d.turn) this.dir *= -1; }
+  render(t) {
+    if (this.gone) return; const d = this.d, F = critArt(this.kind, this.v), fly = d.mode === 'fly', mov = fly || this.stop <= 0 || this.rt > 0;
+    if (d.mode === 'hang') { const X = sx(this.x), Y = sy(this.y); onPix(() => { ctx.globalAlpha *= .35; dot(X, 0, 1, Math.max(0, Y - 3), '#e8f4f0'); }); }
+    this.each((x, y, i) => {
+      if (d.mode === 'walk') y = shoreY(x, y);
+      const f = mov ? Math.floor(t * (d.fps ?? 6) * (this.rt > 0 ? 1.8 : 1) + i * .7 + this.ph) % F.length : 0, im = F[f], hop = d.hop && mov ? Math.abs(Math.sin(t * d.hop + i + this.ph)) * (d.jump ?? 10) : 0, tp = this.rt > 0 && !fly ? Math.abs(Math.sin(this.rt * 9)) * 12 : 0;
+      if (d.mode === 'walk') shadow(x, y + 1, im.width * .5 / S0 * .6);
+      const m = ctx.getTransform(), X = Math.round(m.a * x + m.e), Y = Math.round(m.d * (y - hop - tp) + m.f), up = d.mode === 'climb' && this.up > 0 ? -1 : 1;
+      ctx.save(); ctx.setTransform(d.mode === 'climb' ? 1 : this.dir, 0, 0, up, X, Y); ctx.drawImage(im, -(im.width >> 1), d.mode === 'walk' ? 1 - im.height : -(im.height >> 1)); ctx.restore();
+    }, t);
+  }
+}
+let critters = null;
+const updCore = update; update = function (dt, t) { updCore(dt, t); if (!critters) critters = Object.entries(CRIT).flatMap(([k, d]) => Array.from({ length: d.count ?? 1 }, (_, i) => new Critter(k, i))); for (const c of critters) c.update(dt, t); };
+const tapCore = sceneTap; sceneTap = function (x, y) { const c = critters?.find(c => c.hit(x, y)); if (c) { c.tap(); return true; } return tapCore(x, y); };
+const crits = fly => (critters ?? []).filter(c => !c.gone && (c.d.mode !== 'walk') === fly);
+// 두 화면에 모두 나오는 나비
+const FLY2 = ['BB...BB/BWb.bWB/.BBkBB./.bbkbb./..b.b..', '.B...B./.Bb.bB./..BkB../..bkb../..b.b..'];
+CRIT.butterfly = { art: FLY2, bare: 1, pal: { B: '#ff9a3c', b: '#e0602c', W: '#ffe08a', k: '#241820' }, vars: [{}, { B: '#4cb4ff', b: '#2468d8', W: '#c8f0ff' }, { B: '#ffffff', b: '#e8d8f0', W: '#ffd84c' }, { B: '#ff78b4', b: '#c83c88', W: '#ffd8ec' }], mode: 'fly', count: 3, sp: 34, fps: 7, y: () => [GY0 - 60, GY1 - 30], day: 1, note: 2100, near: 1 };
+
+// ── 작은 식구 ──
+delete CRIT.butterfly;
+Object.assign(CRIT, {
+  meganeura: { art: ['.....ww..ww..../......ww.ww..../ccccccccccCCe../......ww.ww..../.....ww..ww....', '.............../....wwwwwww..../ccccccccccCCe../....wwwwwww..../...............'], bare: 1, pal: { w: '#f4fcff', c: '#3c8c6c', C: '#6cd0a0', e: '#241820' }, vars: [{}, { c: '#c8503c', C: '#ff8c5c' }], mode: 'fly', count: 2, sp: 88, fps: 15, y: () => [HZ + 20, GY0 + 50], day: 1, note: 2300, near: 1 },
+  compy: { art: ['........ggg./........gGeg/.......gggww/g.....ggg.../.gggggggga../..ggGgggw.../....gg.g..../....g..g..../....kk.kk...', '........ggg./........gGeg/g......gggww/.g....ggg.../..gggggggga./..ggGgggw.../....ggg...../...g...g..../...kk..kk...'], pal: { g: '#5ca05c', G: '#98d078', e: '#241820', w: '#f4f0c8', a: '#3c7848', k: '#3c5038' }, mode: 'walk', n: 4, gap: 30, spread: 14, sp: 74, fps: 9, stop: .35, y: () => [GY0 + 30, GY1 - 4], note: 1900 },
+  crab: { art: ['r.......r/rr.....rr/.r.e.e.r./..rRRRr../.rRRRRRr./r.r.r.r.r', '.r.....r./rr.....rr/.r.e.e.r./..rRRRr../.rRRRRRr./.r.r.r.r.'], pal: { r: '#d8483c', R: '#ff8060', e: '#241820' }, mode: 'walk', count: 2, sp: 20, fps: 7, stop: .6, turn: 1, y: () => [GY0 + 30, GY1 + 4], note: 1200 },
+  ammo: { art: ['...sss..../..sSSSs.../.sSsssSs../.sSsSsSsp./.sSSsSspep/..sssssppp/....p.p.p.', '...sss..../..sSSSs.../.sSsssSs../.sSsSsSsp./.sSSsSspep/..sssssppp/...p.p.p..'], pal: { s: '#a8643c', S: '#e8b47c', p: '#f0c8b0', e: '#241820' }, mode: 'walk', sp: 6, fps: 3, stop: .2, y: () => [GY0 + 50, GY1 + 2], note: 800 },
+  beetle: { art: ['...bbb.../..bBBbb.k/.bBbbbbkk/.bbbbbbk./..k.k.k..', '...bbb.../..bBBbb.k/.bBbbbbkk/.bbbbbbk./.k.k.k...'], pal: { b: '#2c64a8', B: '#7cc4f4', k: '#2a2438' }, mode: 'walk', sp: 11, fps: 5, y: () => [GY0 + 40, GY1 + 6], note: 1400 },
+});
+
+// ── 소리 ──
+const SFX = {
+  trex: () => { voice(95, 150, .45, { vol: .5, att: .12, growl: [24, .45], fm: [[380, 3, 1], [850, 4, .8], [1600, 5, .4]] }); voice(150, 46, 1.6, { at: .4, vol: .5, growl: [22, .45], fm: [[320, 3, 1], [760, 4, .7], [1400, 5, .3]] }); noise(1.7, { filter: 'lowpass', f0: 900, f1: 160, vol: .32, att: .2 }); },
+  spino: () => { voice(170, 90, .7, { at: .9, vol: .4, growl: [30, .4], fm: [[500, 4, 1], [1100, 4, .6]] }); noise(.4, { at: .85, f0: 1400, f1: 500, q: .8, vol: .24 }); },
+  carno: () => { for (const at of [0, .32]) voice(150, 95, .3, { at, vol: .4, growl: [34, .4], fm: [[500, 3, 1], [1200, 4, .6]] }); },
+  raptor: () => { for (const at of [0, .16, .34]) voice(620 + at * 500, 980, .13, { at, vol: .26, vib: [45, 60], fm: [[1400, 5, 1], [2800, 6, .6]] }); },
+  brachio: () => { voice(70, 105, .9, { vol: .5, att: .2, vib: [4, 4], fm: [[160, 3, 1], [380, 4, .6]] }); voice(105, 62, 1.3, { at: .9, vol: .45, vib: [4, 4], fm: [[160, 3, 1], [380, 4, .6]] }); },
+  diplo: () => { voice(85, 66, .7, { vol: .4, att: .15, fm: [[180, 3, 1], [420, 4, .5]] }); noise(.05, { at: .95, filter: 'highpass', f0: 2600, vol: .5 }); noise(.25, { at: .97, f0: 1800, f1: 500, q: .7, vol: .2 }); },
+  para: () => { for (const [f, at] of [[196, 0], [233, .5], [196, 1]]) voice(f, f * 1.03, .55, { at: .2 + at, vol: .34, att: .08, vib: [5, 4], type: 'square', fm: [[420, 3, 1], [820, 4, .6]] }); },
+  trice: () => { noise(.2, { f0: 700, q: .8, vol: .35 }); voice(135, 84, .6, { at: .15, vol: .42, growl: [18, .4], fm: [[340, 3, 1], [800, 4, .6]] }); },
+  stego: () => { voice(115, 88, .6, { vol: .36, growl: [16, .35], fm: [[300, 3, 1], [650, 4, .5]] }); for (const at of [.35, .9]) noise(.25, { at, f0: 500, f1: 1800, q: .8, vol: .2, att: .1 }); },
+  ankylo: () => { voice(120, 95, .4, { vol: .3, fm: [[320, 3, 1], [700, 4, .5]] }); tone(110, 42, .35, { at: .75, vol: .55 }); noise(.25, { at: .75, filter: 'lowpass', f0: 700, f1: 150, vol: .4 }); },
+  pachy: () => { voice(330, 260, .2, { vol: .22, vib: [20, 20], fm: [[800, 4, 1]] }); }, bonk: () => { tone(420, 150, .14, { vol: .5, type: 'triangle' }); noise(.06, { f0: 1200, q: 1.5, vol: .4 }); sparkle(4, .12); },
+  theri: () => { for (const at of [0, .28]) voice(430, 300, .24, { at, vol: .28, vib: [28, 30], fm: [[900, 5, 1], [1900, 5, .5]] }); for (const at of [.4, .9]) noise(.15, { at, f0: 1500, f1: 3600, q: 1, vol: .18 }); },
+  dimet: () => { noise(.7, { filter: 'highpass', f0: 3000, q: .7, vol: .14, att: .1 }); voice(140, 110, .5, { at: .3, vol: .25, growl: [20, .4], fm: [[400, 4, 1]] }); },
+  ptera: () => { for (const at of [0, .35]) { voice(1250, 820, .32, { at, vol: .22, growl: [60, .35], fm: [[1700, 5, 1], [3300, 5, .6]] }); } },
+  plesio: () => { voice(300, 430, .5, { vol: .26, att: .1, vib: [6, 10], fm: [[600, 4, 1], [1200, 5, .4]] }); voice(430, 280, .7, { at: .5, vol: .24, vib: [6, 10], fm: [[600, 4, 1], [1200, 5, .4]] }); bubbles(5, .1, .7); },
+  mosa: () => { voice(75, 120, .5, { vol: .46, growl: [20, .4], fm: [[240, 3, 1], [600, 4, .6]] }); noise(.9, { f0: 900, f1: 2200, q: .6, vol: .28, att: .1 }); },
+  bite: () => { noise(.09, { f0: 900, q: 1.5, vol: .4 }); tone(170, 70, .16, { vol: .4 }); voice(190, 120, .25, { at: .05, vol: .28, growl: [30, .4], fm: [[520, 3, 1], [1200, 4, .6]] }); },
+  baby: () => { for (const at of [0, .14, .3]) voice(880, 1250, .1, { at, vol: .24, fm: [[1500, 5, 1], [2600, 6, .5]] }); }, crack: () => { for (const at of [0, .25, .55, .8]) noise(.04, { at, f0: 2600, q: 2, vol: .3 }); },
+  volcano: () => { noise(3.4, { filter: 'lowpass', f0: 260, f1: 90, vol: .7, att: .1 }); tone(62, 30, 2.4, { vol: .5 }); for (let i = 0; i < 6; i++) noise(.2, { at: .3 + i * .4, f0: 400 + i * 60, q: .7, vol: .2 }); }, geyser: () => { noise(2, { f0: 900, f1: 3000, q: .5, vol: .3, att: .3 }); bubbles(8, 0, 1.6); },
+  splash: () => { noise(.45, { f0: 1400, f1: 500, q: .8, vol: .24 }); bubbles(4, .05, .4); }, rustle: () => { noise(.5, { f0: 3200, f1: 1800, q: .6, vol: .14, att: .08 }); }, land: () => { tone(210, 70, .14, { vol: .2 }); }, chomp: () => { noise(.05, { f0: 750, q: 3, vol: .28 }); tone(190, 120, .06, { type: 'square', vol: .05 }); }, drop: () => { tone(900, 1200, .08, { vol: .1 }); }, bone: () => { arp([60, 64, 67, 72, 76], .07, { type: 'triangle', vol: .22 }); },
+};
+AMB.event = function () { const r = Math.random(); if (r < .3) { const f = rand(90, 130); tone(f, f * .8, 1.4, { vol: .05, att: .3, vib: [4, 4] }); } else if (r < .65) noise(2.6, { filter: 'lowpass', f0: 700, f1: 260, vol: .06, att: 1 }); else if (night < .5) for (let i = 0; i < 3; i++) tone(rand(1500, 2100), rand(1300, 2300), .09, { at: i * .14, vol: .03 }); else for (let i = 0; i < 8; i++) tone(4100, 4100, .035, { at: i * .07, vol: .018 }); };
+
+function render(t) {
+  if (!layerBack || layerBack.width !== cv.width || Math.abs(night - layerNight) > .05) { layerNight = night; layerBack = paintDino(); }
+  const qx = quake > 0 ? Math.round(Math.sin(t * 47) * Math.min(2, quake * 3)) : 0, qy = quake > 0 ? Math.round(Math.cos(t * 39) * Math.min(1.4, quake * 2)) : 0;
+  ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerBack, 0, 0); if (qx || qy) ctx.drawImage(layerBack, qx, qy); ctx.setTransform(S, 0, 0, S, qx, -TOP * S + qy);
+  drawFlock(t); drawVolcano(t); for (const c of clouds) { ctx.globalAlpha = .9 * (1 - night * .8); blit(cloudArt()[Math.round(c.s * 10) % 3], c.x, c.y - 60, 37, 15); ctx.globalAlpha = 1; }
+  for (const s of sea.slice().sort((a, b) => a.y - b.y)) s.render(t); drawWaves(t);
+  const items = [[scene.nest.y, () => drawNest(t)]]; for (const b of dinos) items.push([b.y, () => b.render(t)]); for (const f of foods) items.push([f.ly + 1, () => { ctx.globalAlpha = foodFade(f.age); drawFood(f); ctx.globalAlpha = 1; }]); for (const c of crits(false)) items.push([c.y, () => c.render(t)]);
+  items.sort((a, b) => a[0] - b[0]); for (const i of items) i[1](); for (const c of crits(true)) c.render(t); for (const p of pteras) p.render(t);
+  const g = grassArt(t); onPix(() => ctx.drawImage(g, 0, cv.height - 40));
+  if (night > .01) { ctx.fillStyle = `rgba(10,16,56,${.48 * night})`; ctx.fillRect(-20, TOP - 20, W + 40, VH + 40); } glowVolcano(t);
+  if (night > .3) fireflies(flies, f => [f.x + Math.sin(t * f.sp + f.ph) * 30, f.y + Math.cos(t * f.sp * 1.3 + f.ph) * 14, (.5 + .5 * Math.sin(t * 2 + f.ph)) * night], '#c8f078');
+  for (const p of P) drawParticle(p);
+}
+
+// ───────── 입력, 시계, 반복 ─────────
+function resize() {
+  ROT = innerHeight > innerWidth; DPR = 300 / Math.max(1, ROT ? innerWidth : innerHeight); document.documentElement.classList.toggle('rot', ROT);
+  cv.width = Math.round((ROT ? innerHeight : innerWidth) * DPR); cv.height = Math.round((ROT ? innerWidth : innerHeight) * DPR);
+  S = cv.height / VH; W = cv.width / S;
+  const first = !scene; buildScene(); layerBack = null;
+  if (first) init();
+}
+addEventListener('resize', resize); resize();
+cv.addEventListener('pointerdown', e => {
+  const px = ROT ? e.clientY : e.clientX, py = ROT ? innerWidth - e.clientX : e.clientY, x = px * DPR / S, y = py * DPR / S + TOP;
+  document.getElementById('hint').style.opacity = 0; audio();
+  if (tapDino(x, y)) return;
+  if (sceneTap(x, y)) return;
+  dropFood(x, y);
+});
+const sndBtn = document.getElementById('snd');
+const sndShow = () => { sndBtn.textContent = muted ? '소리 꺼짐' : '소리 켜짐'; sndBtn.style.opacity = muted ? 0.6 : 1; };
+sndBtn.addEventListener('pointerdown', e => { e.stopPropagation(); muted = !muted; store.set('dnMute', muted ? '1' : '0'); sndShow(); audio(); ambSync(); if (!muted) arp([72, 79], 0.1); });
+sndShow();
+const forcedHour = new URLSearchParams(location.search).get('hour');
+function dayLevel() { const now = new Date(), h = forcedHour !== null ? +forcedHour : now.getHours() + now.getMinutes() / 60; return h >= 7 && h < 18 ? 1 : (h >= 20 || h < 5) ? 0 : h >= 18 ? 1 - (h - 18) / 2 : (h - 5) / 2; }
+function clock() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  document.getElementById('clock').innerHTML = `${p(d.getHours())}:${p(d.getMinutes())}<small>${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일</small>`;
+  night = 1 - dayLevel(); document.getElementById('clock').style.color = night > 0.5 ? '#fff' : '#111';
+}
+clock(); setInterval(clock, 10000);
+let last = performance.now();
+(function loop(now) { requestAnimationFrame(loop); if (now - last < 31) return; const dt = Math.min(0.08, (now - last) / 1000); last = now; T += dt; update(dt, T); render(T); })(last);
+
+// ───────── 앱(PWA) 부분 ─────────
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', keepAwake);
+addEventListener('pointerdown', () => { if (!wake || wake.released) keepAwake(); });
+keepAwake();
+async function lockLandscape() { try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) { } }
+try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
+addEventListener('pointerdown', lockLandscape, { once: true });
+addEventListener('orientationchange', () => setTimeout(resize, 200));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body>
+</html>

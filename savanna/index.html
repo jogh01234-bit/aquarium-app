@@ -27,7 +27,7 @@
 <body>
 <div id="stage">
 <canvas id="c"></canvas>
-<div id="pick"><a href="../">바다</a><a href="./" class="on">초원</a><a href="../jungle/">정글</a></div>
+<div id="pick"><a href="../">바다</a><a href="./" class="on">초원</a><a href="../jungle/">정글</a><a href="../dino/">공룡</a></div>
 <div id="clock"></div>
 <div id="snd"></div>
 <div id="hint">빈 곳을 누르면 고기가 떨어져요 · 동물·호수·나무를 누르면 반응해요</div>
@@ -1406,8 +1406,8 @@ function grow2(A) {   // 도트 전용 2배 확대: 모서리를 매끈하게 �
   }
   return B;
 }
-function thin32(A, n) {   // 바깥 검은 테두리를 벗긴다 (나중에 한 점 두께로 다시 두른다)
-  for (; n > 0; n--) { const g = A.d.slice(); for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = A.d[y * A.w + x]; if (c && lum32(c) < 62 && !(at(A, x - 1, y) && at(A, x + 1, y) && at(A, x, y - 1) && at(A, x, y + 1))) g[y * A.w + x] = 0; } A.d = g; }
+function thin32(A, n, lim = 62) {   // 바깥 검은 테두리를 벗긴다 (나중에 한 점 두께로 다시 두른다)
+  for (; n > 0; n--) { const g = A.d.slice(); for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const c = A.d[y * A.w + x]; if (c && lum32(c) < lim && !(at(A, x - 1, y) && at(A, x + 1, y) && at(A, x, y - 1) && at(A, x, y + 1))) g[y * A.w + x] = 0; } A.d = g; }
   return A;
 }
 function ink32(A) {
@@ -1419,7 +1419,7 @@ function toCv(P) { const c = newCanvas(P.w, P.h), k = c.getContext('2d'), im = k
 const R2 = 1.8;
 // 비율 고치기: 머리는 가운데로 오므리고, 다리와 몸길이는 늘린다. 이음매 없이 부드럽게 이어진다
 function body(name, k = 1, map = null) {
-  const s = SPEC[name], N = s.make ? s.make(native(s.from ?? name, map)) : native(s.from ?? name, map), G = thin32(grow2(grow2(N)), s.thin ?? 4), hd = s.head, sX = s.sx ?? 1, [by, lf] = s.leg ?? [N.h, 1];
+  const s = SPEC[name], N = s.make ? s.make(native(s.from ?? name, map)) : native(s.from ?? name, map), G = thin32(grow2(grow2(N)), s.thin ?? 4, s.lim), hd = s.head, sX = s.sx ?? 1, [by, lf] = s.leg ?? [N.h, 1];
   const nh = by + (N.h - by) * lf, K = s.h * k / nh, PAD = Math.ceil(s.pad ?? s.h * k * .22);
   const fwd = (x, y) => {
     if (hd) { const dx = (x - hd[0]) / hd[2], dy = (y - hd[1]) / hd[3], r = Math.hypot(dx, dy); if (r > 0 && r < R2) { const q = (r < 1 ? r * hd[4] : hd[4] + (r - 1) * (R2 - hd[4]) / (R2 - 1)) / r; x = hd[0] + dx * q * hd[2]; y = hd[1] + dy * q * hd[3]; } }
